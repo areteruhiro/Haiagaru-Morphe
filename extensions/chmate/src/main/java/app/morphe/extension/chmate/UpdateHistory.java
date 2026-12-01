@@ -121,6 +121,7 @@ final class UpdateHistory {
         new LiveSettings(SettingsProfiles.prefs(activity),GifAutoFetch::changed).choice(gifFetch,GifAutoFetchPolicy.KEY);
         BoardUrlPicker.addSettings(body,activity);
         StorageUsage.addButton(body,activity);
+        MediaCacheMaintenance.addSettings(body,activity);
         AppTrafficUsage.addSettings(body,activity);
         toggle(body,activity,SettingsProfiles.prefs(activity),"リンクカードの長押しで操作メニューを表示",SiteCards.LONG_PRESS,true,SiteCards::changed);
         toggle(body,activity,SettingsProfiles.prefs(activity),"ドメインのみの文章からリンクカードを作らない",SiteCards.EXPLICIT_ONLY,true,SiteCards::changed);

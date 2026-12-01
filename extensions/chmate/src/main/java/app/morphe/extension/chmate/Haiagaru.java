@@ -1020,6 +1020,7 @@ public final class Haiagaru {
         }
         BackgroundPostingUi.migrateSetting(startupPreferences);
         LocalAutoBackup.initialize(appContext);
+        MediaCacheMaintenance.schedule(appContext);
         HistoryLimits.initialize(appContext);
         ImgurWebUpload.init(appContext);
         MediaUploadHosts.init(appContext);
@@ -3557,6 +3558,7 @@ public final class Haiagaru {
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
         StorageUsage.addButton(layout,activity);
+        MediaCacheMaintenance.addSettings(layout,activity);
         AppTrafficUsage.addSettings(layout,activity);
         LinearLayout basics=SettingsSection.add(layout,text("基本設定・言語", "Basics and language"),text("言語、広告、設定リンク、初期設定", "Language, ads, setting links and defaults"),true);
         LinearLayout sites=SettingsSection.add(layout,text("外部掲示板・板一覧", "External boards and board list"),text("使うサイトと板一覧の分類", "Sites to use and board grouping"),true);
@@ -4558,6 +4560,7 @@ public final class Haiagaru {
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(videoLandscapeImmersive, "videoLandscapeImmersive");
 
         StorageUsage.addButton(layout,activity);
+        MediaCacheMaintenance.addSettings(layout,activity);
         TextView fetchHelp=new TextView(activity);fetchHelp.setText("ChMate標準の「サムネイル・画像」の自動ダウンロードは、通常の画像を端末へ取得する設定です。「ChMate標準に任せる」は画像URLをChMateへ渡し、画像本体の回線・サイズ条件はChMateに従います。アルバムの画像URLを調べる通信は別途発生します。Wi-Fi限定時も直接の動画・GIFリンクは残し、タップして手動で開けます。以下はHaiagaruが追加するアルバム展開・動画/GIFプレビューの取得設定です。通常の画像ダウンロードを許可する設定ではありません。追加画像を取得できても、ChMate側の自動ダウンロード条件によってサムネイルが表示されない場合があります。動画・GIFはサムネイル作成のためにも本体を受信する場合があります。");layout.addView(fetchHelp);
         EditText previewFileLimit = addTextField(layout,activity,
                 "Haiagaru追加取得の1ファイル上限（MB、0は機能別上限）",

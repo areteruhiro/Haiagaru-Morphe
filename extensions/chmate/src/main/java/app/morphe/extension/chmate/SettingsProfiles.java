@@ -193,6 +193,8 @@ public final class SettingsProfiles {
         booleanKey(ThreadTitleActions.SHOW_REPORTER);defaultValue(ThreadTitleActions.SHOW_REPORTER,true);
         booleanKey(EdgeReporterOptions.COPY_SUFFIX);defaultValue(EdgeReporterOptions.COPY_SUFFIX,true);
         booleanKey(SelectionMenuPriority.KEY);defaultValue(SelectionMenuPriority.KEY,false);
+        booleanKey(MediaCacheMaintenance.NATIVE_ONLY);defaultValue(MediaCacheMaintenance.NATIVE_ONLY,false);
+        choiceKey(MediaCacheMaintenance.DAYS,new HashSet<>(Arrays.asList(0,1,3,7,30)));defaultValue(MediaCacheMaintenance.DAYS,0);
         numberKey("previewFileLimitMb",0,1024);
         for(String key:new String[]{MobileMediaPolicy.IMAGE,MobileMediaPolicy.LIST,MobileMediaPolicy.WEB,MobileMediaPolicy.X}){choiceKey(key,new HashSet<>(MobileMediaPolicy.IMAGE.equals(key)?Arrays.asList(0,1,2,3):Arrays.asList(0,1,2)));defaultValue(key,MobileMediaPolicy.IMAGE.equals(key)?3:2);}
         choiceKey("urlVideoFetchMode",new HashSet<>(Arrays.asList(0,1,2,3,4,5)));defaultValue("urlVideoFetchMode",4);

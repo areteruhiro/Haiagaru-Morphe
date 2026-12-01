@@ -1,6 +1,7 @@
 package app.morphe.patches.chmate
 
 import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.util.smali.ExternalLabel
@@ -47,6 +48,56 @@ internal fun BytecodePatchContext.patchThreadArchiveOrder(version: String) {
             return v0
         """.trimIndent())
         comparator.methods.remove(compare);comparator.methods.add(native);comparator.methods.add(wrapper)
+    }
+    if(version!="0.8.10.191 dev") {
+        val search=mutableClassDefBy(if(version=="0.8.10.226 dev")"Lo/getDynamicShowType\$IconCompatParcelizer;" else "Ljp/syoboi/a2chMate/feature/archive/ArchiveListViewModel\$read;")
+            .methods.single { it.name=="invokeSuspend" }
+        val ins=search.implementation!!.instructions.toList()
+        val start=ins.indexOfFirst { ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.let { ref -> ref.definingClass==(if(version=="0.8.10.226 dev")"Lo/cBI;" else "Lo/zzbuy;") && ref.name==(if(version=="0.8.10.226 dev")"a" else "b") } == true }
+        check(start>0)
+        search.addInstructions(start,"""
+            invoke-static {v1, v2, v3}, Lapp/morphe/extension/chmate/ArchiveRecursiveSearch;->expand(Ljava/lang/Object;Ljava/lang/String;Z)Ljava/lang/Object;
+            move-result-object v1
+            check-cast v1, $type
+        """.trimIndent())
+    }
+    if(version!="0.8.10.191 dev") {
+        val ui=mutableClassDefBy(if(version=="0.8.10.226 dev")"Lo/onResourceUpdated;" else "Lo/QWA4;")
+        val render=ui.methods.single { it.name=="invoke" && it.parameterTypes.size==3 }
+        val instructions=render.implementation!!.instructions.toList()
+        val index=instructions.indexOfFirst { op ->
+            val ref=(op as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+            ref?.definingClass==(if(version=="0.8.10.226 dev")"Lo/findViewHolderForItemId;" else "Lo/isNestedScrollingEnabled;") && ref.parameterTypes.size==13
+        }
+        check(index>=0)
+        val call=instructions[index] as com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+        val stateRegister=call.startRegister+1
+        // This call supplies null/default lazy state. Bind it to the existing
+        // ViewModel instead, so recreated content retains the user's scroll.
+        val model=ui.fields.single { it.type==(if(version=="0.8.10.226 dev")"Lo/getDynamicShowType;" else "Ljp/syoboi/a2chMate/feature/archive/ArchiveListViewModel;") }
+        val stateType=if(version=="0.8.10.226 dev")"Lo/isAccessibilityEnabled;" else "Lo/saveOldPositions;"
+        render.addInstructions(index,"""
+            move-object/from16 v$stateRegister, p0
+            iget-object v$stateRegister, v$stateRegister, ${ui.type}->${model.name}:${model.type}
+            invoke-static {v$stateRegister}, Lapp/morphe/extension/chmate/ArchiveScrollState;->get(Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v$stateRegister
+            check-cast v$stateRegister, $stateType
+            if-eqz v$stateRegister, :archive_native_default_state
+            and-int/lit8 v${call.startRegister+12}, v${call.startRegister+12}, -0x3
+            :archive_native_default_state
+        """.trimIndent())
+    }
+    if(version=="0.8.10.242 dev") {
+        val cookie=mutableClassDefBy("Lo/getScoreBar;")
+        cookie.methods.forEach { method ->
+            val calls=method.implementation?.instructions?.toList() ?: return@forEach
+            calls.withIndex().filter { (_,op) ->
+                val ref=(op as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                ref?.definingClass=="Landroid/webkit/CookieManager;" && ref.name=="getInstance"
+            }.asReversed().forEach { (index,_) ->
+                method.replaceInstruction(index,"invoke-static {}, Lapp/morphe/extension/chmate/WebCookieAccess;->get()Landroid/webkit/CookieManager;")
+            }
+        }
     }
     println("Thread archive chronological sorting: $version")
 }
