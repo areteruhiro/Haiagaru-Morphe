@@ -33,3 +33,10 @@
 ## 未解決を成功扱いにしない項目
 
 JavaスタックのないANR（元行3/6/52–54）、242の標準DB行mapperのNULL（59）、板設定の不明定義ID（70）、標準画像ビューア（72）、191 provider不整合（10）、242のPostData URL欠落（57）は追加資料・再現が必要。OS detachログは既存対策後の再発（91）があり、原因確定していない。Synthetic行4/5は障害ではない。
+
+## 再照合
+
+- 元行55/56：MobileMediaPolicy.wifiのBinder連発。1dc94492 / 1.54.0-dev.6以降で修正済み。docs/mobile-media-policy-performance-20261125.mdの実機3版各100000判定・Binder0回を照合し修正済みへ移動。
+- 元行13：メモのBackDispatcherOwner欠落。3698fa73 / 1.53.0でnull guard導入済み。コード照合済み（今回再現なし）として移動。
+- 元行72：画像Viewer NPEの行51165はViewModelではなくVN10.f(VN10)の画面binding dの非null assertion。画像完了callback b(zzbfo, boolean)の行1157から呼ばれる。binding破棄後はcallbackの画面更新だけを停止する追加修正。
+- 修正済み代表8件、残り37件（合成試験2件を含む）、重複削除46件。91=8+37+46。

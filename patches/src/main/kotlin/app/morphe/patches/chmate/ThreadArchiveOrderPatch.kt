@@ -137,6 +137,23 @@ internal fun BytecodePatchContext.patchThreadArchiveOrder(version: String) {
             if-nez v0, :haiagaru_attached_list
             return-void
         """.trimIndent(),ExternalLabel("haiagaru_attached_list",original))
+        // A decoded image can finish after the viewer clears its view binding.
+        val imageCallback=mutableClassDefBy("Lo/VN10\$IconCompatParcelizer;")
+        val complete=imageCallback.methods.single { it.name=="b" && it.parameterTypes==listOf("Lo/zzbfo;","Z") }
+        val completeCode=complete.implementation!!.instructions.toList()
+        val bind=completeCode.indexOfFirst { insn ->
+            val ref=(insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+            ref?.definingClass=="Lo/VN10;" && ref.name=="f" && ref.returnType=="Lo/getStarFillDrawable;"
+        }
+        check(bind>=2)
+        // v0 is loaded with the fragment by the original instruction immediately
+        // before the getter. Use it only before that original defining instruction.
+        complete.addInstructionsWithLabels(bind-2,"""
+            iget-object v0, p0, Lo/VN10${'$'}IconCompatParcelizer;->c:Lo/VN10;
+            iget-object v0, v0, Lo/VN10;->d:Lo/getStarFillDrawable;
+            if-nez v0, :haiagaru_viewer_binding_alive
+            return-void
+        """.trimIndent(),ExternalLabel("haiagaru_viewer_binding_alive",completeCode[bind-2]))
         val coroutine=mutableClassDefBy("Ljp/syoboi/a2chMate/ui/reslist/ResListFragment\$accessensureViewModelStore;")
         val resume=coroutine.methods.single { it.name=="invokeSuspend" }
         val code=resume.implementation!!.instructions.toList()
