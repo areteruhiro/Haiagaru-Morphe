@@ -102,11 +102,21 @@ final class FoldLayout {
         schedule();
     }
 
+    static boolean manualToggle(View view) {
+        Activity a=NativeToolTabs.activity(view.getContext());
+        if(a==null||!browser(a)||switching||a.isFinishing()||a.isDestroyed())return false;
+        if(!a.hasWindowFocus()||a.getCurrentFocus() instanceof android.widget.EditText){android.widget.Toast.makeText(a,"入力を閉じてから表示モードを切り替えてください",android.widget.Toast.LENGTH_SHORT).show();return true;}
+        FeatureSwitches.prefs(a).edit().putBoolean(KEY,false).apply();
+        FoldWindowTracker.stopAll();
+        change(a,!nativePrefs(a).getBoolean(MODE,false));return true;
+    }
     private static void evaluate(Activity a) {
         if (!enabled() || switching || a == null || !browser(a) || a.isFinishing() || a.isDestroyed()) return;
         Boolean posture = FoldWindowTracker.tablet(a);
         if (posture == null) return;
-        boolean desired = posture;
+        change(a,posture);
+    }
+    private static void change(Activity a,boolean desired) {
         boolean previous = nativePrefs(a).getBoolean(MODE, false);
         boolean tabletScreen = TABLET.equals(a.getClass().getName());
         boolean homeScreen = HOME.equals(a.getClass().getName());

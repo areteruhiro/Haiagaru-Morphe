@@ -5347,6 +5347,11 @@ val haiagaruPatch = resourcePatch(
                 directCopy.setAttributeNS("http://schemas.android.com/apk/res/android", "android:defaultValue", "0")
                 directCopy.setAttributeNS("http://schemas.android.com/apk/res/android", "android:summary", "ツールバーの長押しコピーと同じON／OFF切替です。初期は未割り当て。未使用のジェスチャーを割り当ててください")
                 anchor.parentNode.insertBefore(directCopy, quickFilters.nextSibling)
+                val tablet = directCopy.cloneNode(true) as org.w3c.dom.Element
+                tablet.setAttributeNS("http://schemas.android.com/apk/res/android", "android:title", "タブレットモード ON／OFF")
+                tablet.setAttributeNS("http://schemas.android.com/apk/res/android", "android:key", "haiagaruGestureTabletMode")
+                tablet.setAttributeNS("http://schemas.android.com/apk/res/android", "android:summary", "標準のスマホ／タブレット表示を切り替えます。折りたたみ自動切替はOFFにします。初期は未割り当てです")
+                anchor.parentNode.insertBefore(tablet, directCopy.nextSibling)
             }
         }
         if (replaceImageNgTflite && imageNgLibraryFile.value.orEmpty().isNotBlank() && packageMetadata.versionName == "0.8.10.191 dev") {

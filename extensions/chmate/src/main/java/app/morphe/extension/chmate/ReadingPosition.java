@@ -78,6 +78,7 @@ public final class ReadingPosition {
 
     public static void register(Object fragment) {
         ReporterArchiveLookup.opened(fragment);
+        HiddenIdNg.opened(fragment);
         try {
             Session old = SESSIONS.remove(fragment);
             if (old != null) old.close();
