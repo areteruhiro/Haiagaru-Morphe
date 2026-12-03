@@ -69,7 +69,7 @@ final class FoldLayout {
                     switching = false;
                     Uri thread = pendingThread; pendingThread = null;
                     Uri board = pendingBoard; pendingBoard = null;
-                    if ((thread != null || board != null) && enabled()) MAIN.post(() -> {
+                    if (thread != null || board != null) MAIN.post(() -> {
                         if (!a.isFinishing() && !a.isDestroyed()) a.startActivity(new Intent(Intent.ACTION_VIEW, thread)
                                 .setData(thread != null ? thread : board)
                                 .setClassName(a.getPackageName(), thread != null ? THREAD : BOARD));
@@ -116,6 +116,38 @@ final class FoldLayout {
         if (posture == null) return;
         change(a,posture);
     }
+    private static Uri visibleTabletTarget(Activity a){
+        try{
+            Object manager=a.getClass().getMethod("getSupportFragmentManager").invoke(a);
+            java.util.List<?> fragments=(java.util.List<?>)manager.getClass().getMethod("getFragments").invoke(manager);
+            String version=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
+            Uri board=null;
+            for(Object f:fragments){
+                if(f==null)continue;
+                View root=(View)f.getClass().getMethod("getView").invoke(f);
+                if(root==null||!root.isShown()||!Boolean.TRUE.equals(f.getClass().getMethod("isResumed").invoke(f)))continue;
+                String name=f.getClass().getName();
+                if(name.equals("o.pa")||name.equals("jp.syoboi.a2chMate.ui.reslist.ResListFragment")){
+                    String url=NativeThreadContext.url(NativeThreadContext.board(f,version),version,1);
+                    if(url!=null)return Uri.parse(url);
+                }
+                // Native board models are Parcelable BBSUrlInfo values. Read their
+                // explicit URL, not an arbitrary last-opened board from the Activity.
+                for(java.lang.reflect.Field field:NativeFields.all(f.getClass())){
+                    if(!field.getType().getName().equals("jp.syoboi.a2chMate.client.BBSUrlInfo"))continue;
+                    field.setAccessible(true);Object info=field.get(f);if(info==null)continue;
+                    String text=info.toString();
+                    if(text.matches("https?://[^/]+/[A-Za-z0-9_-]+/?"))board=Uri.parse(text);
+                }
+                android.os.Bundle args=(android.os.Bundle)f.getClass().getMethod("getArguments").invoke(f);
+                if(args!=null&&(name.contains("ThreadList")||name.contains("Board")))for(String key:args.keySet()){
+                    Object value=args.get(key);String text=value instanceof Uri||value instanceof String||value!=null&&value.getClass().getName().equals("jp.syoboi.a2chMate.client.BBSUrlInfo")?value.toString():null;
+                    if(text!=null&&text.matches("https?://[^/]+/[A-Za-z0-9_-]+/?"))board=Uri.parse(text);
+                }
+            }
+            return board;
+        }catch(Exception error){android.util.Log.w("HaiagaruFold","Cannot resolve selected tablet page",error);return null;}
+    }
     private static void change(Activity a,boolean desired) {
         boolean previous = nativePrefs(a).getBoolean(MODE, false);
         boolean tabletScreen = TABLET.equals(a.getClass().getName());
@@ -131,6 +163,10 @@ final class FoldLayout {
         Intent destination = new Intent().setClassName(a.getPackageName(), HOME);
         // Retain the active board when it is a standalone board list.
         Uri board = BOARD.equals(a.getClass().getName()) ? a.getIntent().getData() : null;
+        if(tabletScreen){
+            Uri visible=visibleTabletTarget(a);
+            if(visible!=null){if(BoardUrlPicker.threadUrl(visible.toString())){thread=visible;board=null;}else{board=visible;thread=null;}}
+        }
         nativePrefs(a).edit().putBoolean(MODE, desired).apply();
         switching = true; switchingTask = a.getTaskId(); pendingThread = thread; pendingBoard = board;
         final int token = ++transition;
