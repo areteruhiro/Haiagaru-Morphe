@@ -1,0 +1,21 @@
+# 2026-12-04 クラッシュログ整理・修正
+
+## 修正
+
+- NativeNgStore.update(before, null)を削除操作として使用すると、191標準NGWord.c(Item, Item)はnullをリストに挿入・置換する。ﾜｯﾁｮｲ期限切れ削除は有効項目を保持した全体保存へ変更。
+- 既存nullを含むNGリストは反射snapshotで除外。標準NGWordのIterator.next→Item cast後にもnullなら同じループのhasNextへ戻るガードを追加。valid NGの条件・フラグは維持。
+- GifAutoFetchのWeakHashMapはsize確認後にGCで空になり得る。iterator.hasNext確認→next→removeへ変更。
+- 投稿後本文消去は終了済みeditorでも送信本文と同じなら実行。cc/net/orgのエッヂホストに対応。送信中の別本文は保持。
+
+## 確認
+
+- :patches:buildAndroid (Lint/R8)成功。
+- 191/226/242へ同一MPP適用・署名照合成功。
+- VerifyNgNullGuardsで実生成APKのNGループのガード、元レジスター、hasNext分岐先を確認。191/226=各5、242=1。242の標準ループ構造は旧版と異なる。
+- 実機はADB未接続。ユーザーは今回、接続前のプレリリースを指定。Frida/起動/画面操作は今回未実施。検証済みと扱わない。
+
+## シート整理
+
+元シートから修正済みシートへArchiveSearchScreenのClassCastException 1件と1.54.0-dev.1のVerifyError 38件を移動。コピー前後の38件のクリップボードTSVは完全一致を確認。元ログはbuild/crash-triage-20261204/sheet-snapshot.jsonにローカル保存（Git対象外）。
+
+未特定ANR・標準画面のクラッシュは修正済み扱いにしない。MEGA BadToken、242 Cookie初期化、detach対策は1.58.0-dev.1で対策実装済みだが実機確認待ち。

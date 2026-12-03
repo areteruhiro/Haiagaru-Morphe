@@ -57,7 +57,11 @@ final class GifAutoFetch {
             source = MODELS.get(model);
             if (source == null || !Objects.equals(source.body, body)) {
                 source = new Source(body,source);
-                if (MODELS.size() >= 4096) MODELS.remove(MODELS.keySet().iterator().next());
+                // GC may empty a WeakHashMap after size() but before next().
+                if (MODELS.size() >= 4096) {
+                    Iterator<Object> oldest = MODELS.keySet().iterator();
+                    if (oldest.hasNext()) { oldest.next(); oldest.remove(); }
+                }
                 MODELS.put(model, source);
             }
         }

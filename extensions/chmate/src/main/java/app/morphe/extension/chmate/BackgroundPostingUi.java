@@ -134,10 +134,9 @@ public final class BackgroundPostingUi {
         if (!isEdgeThread(binding.postTarget)) return;
         EditText body = binding.body.get();
         String submitted = binding.submittedBody;
-        if (body == null || submitted == null) return;
+        if (submitted == null) return;
         Runnable clear = () -> {
-            Activity editor = binding.editor.get();
-            if (editor != null && !editor.isDestroyed() && submitted.contentEquals(body.getText())) {
+            if (body != null && (body.getText().length()==0 || submitted.contentEquals(body.getText()))) {
                 body.setText("");
                 body.setSelection(0);
                 Object fragment = binding.fragment.get();
@@ -154,7 +153,8 @@ public final class BackgroundPostingUi {
 
     private static boolean isEdgeThread(String address) {
         try {
-            return "bbs.eddibb.cc".equalsIgnoreCase(android.net.Uri.parse(address).getHost());
+            String host=android.net.Uri.parse(address).getHost();
+            return "bbs.eddibb.cc".equalsIgnoreCase(host)||"bbs.eddibb.net".equalsIgnoreCase(host)||"bbs.eddibb.org".equalsIgnoreCase(host);
         } catch (RuntimeException invalid) { return false; }
     }
 

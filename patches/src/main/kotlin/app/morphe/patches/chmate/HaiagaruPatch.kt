@@ -542,6 +542,26 @@ private fun BytecodePatchContext.patchNgBoardScopes() {
         it.opcode == Opcode.IPUT_OBJECT && (it as TwoRegisterInstruction).registerA == lastParameter
     }.let { (it as ReferenceInstruction).reference as FieldReference }
     val store = mutableClassDefBy("Ljp/syoboi/a2chMate/ng/NGWord;")
+    // Recover null live entries left by old deletion calls without dropping valid rules.
+    store.methods.forEach methodLoop@ { method ->
+        val code = method.implementation?.instructions?.toList() ?: return@methodLoop
+        code.indices.filter { index ->
+            val previous = code.getOrNull(index - 2) as? ReferenceInstruction
+            val call = previous?.reference as? MethodReference
+            code[index].opcode == Opcode.CHECK_CAST &&
+                ((code[index] as ReferenceInstruction).reference as? TypeReference)?.type == itemType &&
+                code.getOrNull(index - 1)?.opcode == Opcode.MOVE_RESULT_OBJECT &&
+                call?.definingClass == "Ljava/util/Iterator;" && call.name == "next"
+        }.reversed().forEach castLoop@ { index ->
+            val loop = (index - 1 downTo 0).firstOrNull { previous ->
+                val ref = (code[previous] as? ReferenceInstruction)?.reference as? MethodReference
+                ref?.definingClass == "Ljava/util/Iterator;" && ref.name == "hasNext"
+            } ?: return@castLoop
+            val register = (code[index] as OneRegisterInstruction).registerA
+            method.addInstructionsWithLabels(index + 1, "if-eqz v$register, :haiagaru_next_ng",
+                ExternalLabel("haiagaru_next_ng", code[loop]))
+        }
+    }
     val filters = store.methods.filter {
         val p = it.parameterTypes.map(CharSequence::toString)
         it.returnType == itemType && p.size == 2 && p[0] == "Ljava/lang/String;"
