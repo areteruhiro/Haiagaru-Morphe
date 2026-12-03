@@ -19,3 +19,17 @@
 元シートから修正済みシートへArchiveSearchScreenのClassCastException 1件と1.54.0-dev.1のVerifyError 38件を移動。コピー前後の38件のクリップボードTSVは完全一致を確認。元ログはbuild/crash-triage-20261204/sheet-snapshot.jsonにローカル保存（Git対象外）。
 
 未特定ANR・標準画面のクラッシュは修正済み扱いにしない。MEGA BadToken、242 Cookie初期化、detach対策は1.58.0-dev.1で対策実装済みだが実機確認待ち。
+
+## 追加調査・次候補
+
+- 191のCookieManager初期化にも242と同じ割込回避を適用。226は元クラス未照合のため変更しない。
+- タブアダプターのdisposeで標準側が解除済みのObserverを再解除する例外を処理。
+- HaiagaruDialogの終了済みActivity表示を停止し、show直前のウィンドウトークン失効も処理。
+- 242のKotlin RegexコンストラクターのPatternを128件・各4096文字まで共有。Matcherは共有しない。元flags・構文エラー・置換結果をホストで確認。
+- 242のAsyncListDiffer相当処理は比較前の入力をArrayListへ複製。別処理が元リストをclearして範囲外アクセスする経路を防ぐ。
+- 242のResListFragment coroutineはViewが破棄済みならUnitで終了。既存v0（coroutine suspended比較用）は保持。
+- 242のRoidonListFragment.b(boolean)はdetach済みならUI更新しない。元先頭定義前のv0だけ使用。
+
+## 未解決を成功扱いにしない項目
+
+JavaスタックのないANR（元行3/6/52–54）、242の標準DB行mapperのNULL（59）、板設定の不明定義ID（70）、標準画像ビューア（72）、191 provider不整合（10）、242のPostData URL欠落（57）は追加資料・再現が必要。OS detachログは既存対策後の再発（91）があり、原因確定していない。Synthetic行4/5は障害ではない。

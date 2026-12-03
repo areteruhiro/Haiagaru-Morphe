@@ -87,9 +87,14 @@ internal fun BytecodePatchContext.patchThreadArchiveOrder(version: String) {
             :archive_native_default_state
         """.trimIndent())
     }
-    if(version=="0.8.10.242 dev") {
-        val cookie=mutableClassDefBy("Lo/getScoreBar;")
-        cookie.methods.forEach { method ->
+    if(version in listOf("0.8.10.191 dev", "0.8.10.226 dev", "0.8.10.242 dev")) {
+        val cookieType = when(version) {
+            "0.8.10.191 dev" -> "Lo/MaxSegmentCollectionImplBuilderImpl;"
+            "0.8.10.226 dev" -> null
+            else -> "Lo/getScoreBar;"
+        }
+        val cookie = cookieType?.let { mutableClassDefBy(it) }
+        cookie?.methods?.forEach { method ->
             val calls=method.implementation?.instructions?.toList() ?: return@forEach
             calls.withIndex().filter { (_,op) ->
                 val ref=(op as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -98,6 +103,57 @@ internal fun BytecodePatchContext.patchThreadArchiveOrder(version: String) {
                 method.replaceInstruction(index,"invoke-static {}, Lapp/morphe/extension/chmate/WebCookieAccess;->get()Landroid/webkit/CookieManager;")
             }
         }
+    }
+    if(version=="0.8.10.242 dev") {
+        // Kotlin Regex stores only immutable Pattern; preserve exact flags and exceptions.
+        val regex=mutableClassDefBy("Lo/zzchn;")
+        regex.methods.filter { it.name=="<init>" }.forEach { method ->
+            val code=method.implementation?.instructions?.toList() ?: return@forEach
+            code.withIndex().filter { (_,insn) ->
+                val ref=(insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                ref?.definingClass=="Ljava/util/regex/Pattern;" && ref.name=="compile"
+            }.asReversed().forEach { (index,insn) ->
+                val call=insn as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+                val ref=(insn as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                val args=if(call.registerCount==1) "{v${call.registerC}}" else "{v${call.registerC}, v${call.registerD}}"
+                val parameters=ref.parameterTypes.joinToString("")
+                method.replaceInstruction(index,"invoke-static $args, Lapp/morphe/extension/chmate/NativeRegexCache;->compile($parameters)Ljava/util/regex/Pattern;")
+            }
+        }
+        // Async diff must own snapshots; native producers can clear their live lists.
+        val diff=mutableClassDefBy("Lo/isMultiplexedokhttp\$2;")
+        val constructor=diff.methods.single { it.name=="<init>" }
+        for(parameter in listOf(2,3)) constructor.addInstructions(0,"""
+            invoke-static/range {p$parameter .. p$parameter}, Lapp/morphe/extension/chmate/NativeListSnapshot;->copy(Ljava/util/List;)Ljava/util/List;
+            move-result-object p$parameter
+        """.trimIndent())
+        val listFragment=mutableClassDefBy("Ljp/syoboi/a2chMate/fragment/RoidonListFragment;")
+        val active=listFragment.methods.single { it.name=="b" && it.parameterTypes==listOf("Z") && it.returnType=="V" }
+        val original=active.implementation!!.instructions.first()
+        // First original instruction defines v0, so its incoming value is dead.
+        active.addInstructionsWithLabels(0,"""
+            invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->isAdded()Z
+            move-result v0
+            if-nez v0, :haiagaru_attached_list
+            return-void
+        """.trimIndent(),ExternalLabel("haiagaru_attached_list",original))
+        val coroutine=mutableClassDefBy("Ljp/syoboi/a2chMate/ui/reslist/ResListFragment\$accessensureViewModelStore;")
+        val resume=coroutine.methods.single { it.name=="invokeSuspend" }
+        val code=resume.implementation!!.instructions.toList()
+        val at=code.indexOfFirst { insn ->
+            val ref=(insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+            ref?.definingClass=="Landroidx/fragment/app/Fragment;" && ref.name=="getViewLifecycleOwner"
+        }
+        check(at>=0)
+        val receiver=(code[at] as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction).registerC
+        // The original move-result overwrites this receiver immediately after the call.
+        resume.addInstructionsWithLabels(at,"""
+            invoke-virtual {v$receiver}, Landroidx/fragment/app/Fragment;->getView()Landroid/view/View;
+            move-result-object v1
+            if-nez v1, :haiagaru_reader_view_alive
+            sget-object v1, Lo/zzbwq;->INSTANCE:Lo/zzbwq;
+            return-object v1
+        """.trimIndent(),ExternalLabel("haiagaru_reader_view_alive",code[at]))
     }
     println("Thread archive chronological sorting: $version")
 }
