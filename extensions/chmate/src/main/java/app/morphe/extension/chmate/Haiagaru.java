@@ -3889,15 +3889,18 @@ public final class Haiagaru {
         Switch edgeReporterBoardList=addSwitch(search,activity,
                 text(EdgeReporterOptions.BOARD_LABEL,"Edge reporter IDs: board thread list"),EdgeReporterOptions.board());
         Switch reporterSearchEnabled = addSwitch(search, activity,
-                "記者ID・スレ名の期間指定検索を有効にする",
-                FeatureSwitches.enabled("reporterSearchEnabled", true));
-        new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(reporterSearchEnabled, "reporterSearchEnabled");
+                "記者ID・スレ名の期間指定検索を有効にする", ReporterSearchUi.enabled());
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterId, EdgeReporterOptions.MENU);
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterBoardList, EdgeReporterOptions.BOARD);
         Button reporterSearch = new Button(activity);
         reporterSearch.setText("記者ID・スレ名から過去スレを検索");
         reporterSearch.setOnClickListener(v -> ReporterSearchUi.show(activity, null));
         search.addView(reporterSearch);
+        Runnable updateReporterSearch = () -> reporterSearch.setVisibility(
+                ReporterSearchUi.enabled() ? View.VISIBLE : View.GONE);
+        updateReporterSearch.run();
+        new LiveSettings(FeatureSwitches.prefs(activity), updateReporterSearch)
+                .toggle(reporterSearchEnabled, ReporterSearchUi.ENABLED);
         TextView reporterHelp=new TextView(activity);
         reporterHelp.setText("長押し・NG追加・Threadsと、板を開いたスレ一覧への表示を別々に設定できます。既存の設定は両方へ引き継ぎます。表示を変えた後は一覧を開き直してください。未取得の記者IDは板を更新すると反映されます。");search.addView(reporterHelp);
 
@@ -4180,6 +4183,11 @@ public final class Haiagaru {
         uaHelp.setText(text("閲覧・投稿・認証に選択したAndroid版を適用し、機種名はこの端末から取得します。3つのテンプレートはAndroid版だけが異なり、ChMateが付ける識別名と版番号は保持します。Cookie・SessionIDを保持します。開いている認証画面のUAは変更しないため、認証中の切替は避けてください。UAの変更は、投稿制限や認証の解除を保証するものではありません。",
                 "Applies the selected Android release to reading, posting and authentication and reads the model name from this device. The three templates differ only by Android release; ChMate's client name and version are retained. Cookies and SessionID are preserved. Existing authentication windows keep their original UA, so avoid switching during authentication. UA does not guarantee removal of restrictions or authentication."));
         layout.addView(uaHelp);
+        live.toggle(addSwitch(layout, activity, FiveChPostingHelp.LABEL,
+                preferences.getBoolean(FiveChPostingHelp.ENABLED, false)), FiveChPostingHelp.ENABLED);
+        TextView postingHelp = new TextView(activity);
+        postingHelp.setText(FiveChPostingHelp.DESCRIPTION);
+        layout.addView(postingHelp);
         Switch boardCookies=addSwitch(layout,activity,text("Cookieを板ごとに管理する","Manage cookies separately for each board"),preferences.getBoolean(BoardCookies.KEY,false));
         live.toggle(boardCookies,BoardCookies.KEY);
         TextView cookieHelp=new TextView(activity);
@@ -6069,9 +6077,11 @@ public final class Haiagaru {
     }
 
     public static int mediaAutoFetchMode() {
+        if (MobileMediaPolicy.manualMediaOnly()) return 3;
         return MobileMediaPolicy.videoMode(MobileMediaPolicy.videoConfigured(),MobileMediaPolicy.wifi());
     }
     public static int gifAutoFetchMode() {
+        if (MobileMediaPolicy.manualMediaOnly()) return 3;
         return MobileMediaPolicy.gifMode(MobileMediaPolicy.gifConfigured(),MobileMediaPolicy.wifi(),mediaImageFetchEnabled());
     }
 

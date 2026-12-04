@@ -54,10 +54,11 @@ public final class SettingsProfiles {
         booleanKey(StockChmatePosting.SHOW_MENU);defaultValue(StockChmatePosting.SHOW_MENU,true);
         numberKey(StockChmatePosting.DISPLAY_MODE,0,1);defaultValue(StockChmatePosting.DISPLAY_MODE,1);
         booleanKey(ThreadPostingNames.ENABLED);defaultValue(ThreadPostingNames.ENABLED,false);
-        for(String key:new String[]{"settingsOptionLinksEnabled","reporterSearchEnabled"}){
+        for(String key:new String[]{"settingsOptionLinksEnabled",ReporterSearchUi.ENABLED}){
             booleanKey(key);defaultValue(key,true);
         }
         booleanKey(ExternalBoardGroups.KEY);defaultValue(ExternalBoardGroups.KEY,false);
+        booleanKey(FiveChPostingHelp.ENABLED);defaultValue(FiveChPostingHelp.ENABLED,false);
         booleanKey(BrowserUaTemplates.ENABLED);defaultValue(BrowserUaTemplates.ENABLED,false);
         booleanKey(ResponseMultiSelection.COPY_POPUP);defaultValue(ResponseMultiSelection.COPY_POPUP,false);
         booleanKey(DirectCopyGesture.KEY);defaultValue(DirectCopyGesture.KEY,false);
@@ -194,6 +195,10 @@ public final class SettingsProfiles {
         booleanKey(ThreadTitleActions.SHOW_REPORTER);defaultValue(ThreadTitleActions.SHOW_REPORTER,true);
         booleanKey(EdgeReporterOptions.COPY_SUFFIX);defaultValue(EdgeReporterOptions.COPY_SUFFIX,true);
         booleanKey(SelectionMenuPriority.KEY);defaultValue(SelectionMenuPriority.KEY,false);
+        booleanKey(MediaCacheMaintenance.INCLUDE_NATIVE);defaultValue(MediaCacheMaintenance.INCLUDE_NATIVE,true);
+        booleanKey(MediaCacheMaintenance.MANUAL_FETCH);defaultValue(MediaCacheMaintenance.MANUAL_FETCH,false);
+        choiceKey(MediaCacheMaintenance.LIMIT_MB,new HashSet<>(Arrays.asList(0,128,256,512,1024,2048,4096)));
+        defaultValue(MediaCacheMaintenance.LIMIT_MB,0);
         booleanKey(MediaCacheMaintenance.NATIVE_ONLY);defaultValue(MediaCacheMaintenance.NATIVE_ONLY,false);
         choiceKey(MediaCacheMaintenance.DAYS,new HashSet<>(Arrays.asList(0,1,3,7,30)));defaultValue(MediaCacheMaintenance.DAYS,0);
         numberKey("previewFileLimitMb",0,1024);

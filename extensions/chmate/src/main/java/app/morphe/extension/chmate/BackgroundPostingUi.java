@@ -434,7 +434,9 @@ public final class BackgroundPostingUi {
         Binding binding = BINDINGS.get(fragment);
         if (binding == null) return;
         synchronized (binding) {
-            if (binding.succeeded || binding.failed || (!binding.waiting && !binding.hidden)) return;
+            if (binding.succeeded) return;
+            FiveChPostingHelp.offer(binding.editor.get(), binding.postTarget, detail);
+            if (binding.failed || (!binding.waiting && !binding.hidden)) return;
             binding.failed = true;
             binding.waiting = false;
             binding.nextReader = null;

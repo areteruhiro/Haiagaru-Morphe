@@ -19,7 +19,7 @@ import org.jsoup.nodes.Element;
 final class SiteBoardGateway {
     static final String PREFS="haiagaru.site-boards";
     static boolean backupSetting(String key){
-        return "enabled".equals(key)||"boards".equals(key)||key.startsWith("boardEnabled:")
+        return "enabled".equals(key)||"boards".equals(key)||key.startsWith("boardEnabled:")||key.startsWith("listLimit:")||key.startsWith("cookies:")
             ||key.startsWith("bbs.haiagaru_")&&key.endsWith(".enable");
     }
     static final String KEY_PATTERN="h(?:[bfa])?[a-f0-9]{32}";

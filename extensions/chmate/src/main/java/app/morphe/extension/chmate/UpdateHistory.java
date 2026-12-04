@@ -313,7 +313,7 @@ final class UpdateHistory {
             case ANIMAN: addSite(content, activity, "animanch"); break;
             case REPORTER_SEARCH:
                 toggle(content, activity, FeatureSwitches.prefs(activity), "記者ID・スレ名の期間指定検索",
-                        "reporterSearchEnabled", true, null); break;
+                        ReporterSearchUi.ENABLED, true, null); break;
             case REPORTER_MENU:
                 toggle(content, activity, FeatureSwitches.prefs(activity), "エッヂ・オルグ板の記者IDをレスメニューに表示",
                         EdgeReporterOptions.MENU, true, null); break;
@@ -525,6 +525,13 @@ final class UpdateHistory {
                 images.setOnClickListener(view -> activity.startActivity(
                         new Intent(activity, RegisteredImageNgSettingsActivity.class)));
                 content.addView(images); break;
+            case FIVE_CH_POSTING_HELP:
+                toggle(content, activity, SettingsProfiles.prefs(activity), FiveChPostingHelp.LABEL,
+                        FiveChPostingHelp.ENABLED, false, null);
+                break;
+            case MEDIA_CACHE_BUDGET:
+                MediaCacheMaintenance.addSettings(content, activity);
+                break;
             case TEMPORARY_ID_NG:
                 LiveSettings.Toggle oneDayId = new LiveSettings.Toggle(activity);
                 oneDayId.setText(TemporaryIdNg.OPTION_TITLE);
