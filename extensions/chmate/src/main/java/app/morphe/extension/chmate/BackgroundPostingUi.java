@@ -33,9 +33,11 @@ public final class BackgroundPostingUi {
         final WeakReference<Object> reader;
         final String thread;
         final String postTarget;
+        final boolean keepEditorUntilSuccess;
         Object[] previousTasks;
         int attempt;
         boolean waiting;
+        boolean refreshOnSuccess;
         boolean hidden;
         boolean failed;
         boolean succeeded;
@@ -53,6 +55,7 @@ public final class BackgroundPostingUi {
             this.reader = activeReader == null ? new WeakReference<>(null) : activeReader;
             this.thread = thread;
             this.postTarget = postTarget;
+            this.keepEditorUntilSuccess = keepEditorUntilSuccess(postTarget);
         }
     }
 
@@ -90,8 +93,17 @@ public final class BackgroundPostingUi {
 
     /** The reader's original post-result path is already issuing its update. */
     public static void nativeReload(Object reader) {
-        // A concurrent native request may have started before the post was
-        // accepted. Keep the post-success refresh queued until it finishes.
+        Binding pending = POST_REFRESH.get(reader);
+        if (pending == null || !pending.keepEditorUntilSuccess) return;
+        // The visible editor finishes through ChMate's own result path.
+        // Keep the fallback if a refresh that predates the post is still active.
+        try {
+            if (!readerDownloading(reader, pending.version)) POST_REFRESH.remove(reader);
+        } catch (ReflectiveOperationException ignored) { }
+    }
+
+    static boolean keepEditorUntilSuccess(String url) {
+        return HiddenIdRules.fiveCh(url) || GlobalTitleSearchRules.pink(url);
     }
 
     public static void nativePosted(Object callback) {
@@ -106,7 +118,7 @@ public final class BackgroundPostingUi {
         }
         clearStatusToast(binding.parent.get());
         clearSubmittedEdgeDraft(binding);
-        if (!binding.hidden || binding.thread == null) return;
+        if (binding.thread == null || !(binding.hidden || binding.refreshOnSuccess)) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(() -> {
                 openNextEditor(binding);
@@ -234,11 +246,17 @@ public final class BackgroundPostingUi {
             binding.succeeded = false;
             binding.nextReader = null;
             binding.submittedBody = body == null ? null : body.getText().toString();
-            if (editor == null || !enabled(editor) || !validParent(editor, binding.parent.get())) return;
             binding.attempt++;
-            binding.waiting = true;
+            binding.waiting = false;
+            binding.refreshOnSuccess = false;
             binding.hidden = false;
             binding.failed = false;
+            if (editor == null || !enabled(editor) || !validParent(editor, binding.parent.get())) return;
+            if (binding.keepEditorUntilSuccess) {
+                binding.refreshOnSuccess = true;
+                return;
+            }
+            binding.waiting = true;
             binding.previousTasks = taskObjects(binding.fragment.get(), binding.version);
         }
     }

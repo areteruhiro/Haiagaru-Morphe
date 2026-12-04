@@ -10,6 +10,10 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 internal fun BytecodePatchContext.patchThreadArchiveOrder(version: String) {
     val extension="Lapp/morphe/extension/chmate/ThreadArchiveOrder;"
@@ -145,15 +149,29 @@ internal fun BytecodePatchContext.patchThreadArchiveOrder(version: String) {
             val ref=(insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
             ref?.definingClass=="Lo/VN10;" && ref.name=="f" && ref.returnType=="Lo/getStarFillDrawable;"
         }
-        check(bind>=2)
-        // v0 is loaded with the fragment by the original instruction immediately
-        // before the getter. Use it only before that original defining instruction.
-        complete.addInstructionsWithLabels(bind-2,"""
-            iget-object v0, p0, Lo/VN10${'$'}IconCompatParcelizer;->c:Lo/VN10;
-            iget-object v0, v0, Lo/VN10;->d:Lo/getStarFillDrawable;
-            if-nez v0, :haiagaru_viewer_binding_alive
+        check(bind >= 0 && completeCode[bind + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
+        val viewer = mutableClassDefBy("Lo/VN10;")
+        val bindingField = viewer.fields.single { it.name == "d" && it.type == "Lo/getStarFillDrawable;" }
+        val accessor = MutableMethod(ImmutableMethod(
+            viewer.type, "haiagaruBindingOrNull",
+            listOf(ImmutableMethodParameter(viewer.type, emptySet(), null)),
+            bindingField.type, AccessFlags.STATIC.value, emptySet(), emptySet(),
+            ImmutableMethodImplementation(2, emptyList(), emptyList(), emptyList())
+        ))
+        // DEX private field access belongs to the declaring class, even for nested callbacks.
+        accessor.addInstructions(0, """
+            iget-object v0, p0, ${viewer.type}->${bindingField.name}:${bindingField.type}
+            return-object v0
+        """.trimIndent())
+        viewer.methods.add(accessor)
+        val viewerRegister = (completeCode[bind] as FiveRegisterInstruction).registerC
+        val bindingRegister = (completeCode[bind + 1] as OneRegisterInstruction).registerA
+        complete.replaceInstruction(bind,
+            "invoke-static {v$viewerRegister}, ${viewer.type}->haiagaruBindingOrNull(${viewer.type})${bindingField.type}")
+        complete.addInstructionsWithLabels(bind + 2, """
+            if-nez v$bindingRegister, :haiagaru_viewer_binding_alive
             return-void
-        """.trimIndent(),ExternalLabel("haiagaru_viewer_binding_alive",completeCode[bind-2]))
+        """.trimIndent(), ExternalLabel("haiagaru_viewer_binding_alive", completeCode[bind + 2]))
         val coroutine=mutableClassDefBy("Ljp/syoboi/a2chMate/ui/reslist/ResListFragment\$accessensureViewModelStore;")
         val resume=coroutine.methods.single { it.name=="invokeSuspend" }
         val code=resume.implementation!!.instructions.toList()

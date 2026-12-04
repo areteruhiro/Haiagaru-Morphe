@@ -1010,6 +1010,7 @@ public final class Haiagaru {
             startupPreferences.edit().putBoolean(QuickFilterOptions.TRANSPARENT,false)
                     .putBoolean("bottomFilterOpaqueMigrationV1",true).apply();
         WacchoiSuffixNg.scheduleExpiry(appContext);
+        TemporaryIdNg.schedule(appContext);
         runtimePackageName = appContext.getPackageName();
         // Provider and Application callbacks run in the same process. Migrate before
         // ChMate reads its preferences, then avoid reopening every XML file again.
@@ -4840,14 +4841,15 @@ public final class Haiagaru {
         live.toggle(autoNgRedIds, RedIdAutoNg.KEY);
         RedIdAutoNg.addExclusionsButton(layout, activity);
         EdgeLevelSettings.add(layout,activity);
-        Switch disableFirstResponseNg = addSwitch(layout, activity,
-                text(">>1 レスNGを無効化する", "Exclude the first response from NG"),
-                preferences.getBoolean(FirstResponseNg.KEY, FirstResponseNg.DEFAULT));
-        live.toggle(disableFirstResponseNg, FirstResponseNg.KEY);
+        Switch firstResponseNg = addSwitch(layout, activity,
+                text(">>1 レスをNG対象にする", "Apply NG rules to response 1"), !FirstResponseNg.disabled());
+        firstResponseNg.setTag(SettingLinkEntry.KEY_TAG, FirstResponseNg.KEY);
+        firstResponseNg.setOnCheckedChangeListener((button, enabled) ->
+                preferences.edit().putBoolean(FirstResponseNg.KEY, !enabled).apply());
         TextView firstResponseNgHelp = new TextView(activity);
         firstResponseNgHelp.setText(text(
-                "オンにすると1レス目をNGの表示対象から外します。設定を変更したらスレを開き直してください。",
-                "Keeps response 1 visible when it matches an NG rule. Reopen the thread after changing this setting."));
+                "オンにすると1レス目にもNG判定を適用します。変更後はスレを開き直してください。",
+                "When on, NG rules also apply to response 1. Reopen the thread after changing this setting."));
         layout.addView(firstResponseNgHelp, rowParams(activity));
         Switch hideChainedAbone = addSwitch(layout, activity,
                 text("連鎖あぼーんを常に非表示", "Always hide chained aboon rows"),
@@ -4892,6 +4894,13 @@ public final class Haiagaru {
                 "When on, response-based ID, NGName and NG word registration offers a thread-only choice. When off, ChMate's native registration runs unchanged. The recommended preset turns this off."));
         threadScopedNgHelp.setTextSize(13);
         layout.addView(threadScopedNgHelp, rowParams(activity));
+        Switch temporaryIdNg = addSwitch(layout, activity, TemporaryIdNg.OPTION_TITLE,
+                TemporaryIdNg.showOption(activity));
+        live.toggle(temporaryIdNg, TemporaryIdNg.SHOW_OPTION);
+        TextView temporaryIdNgHelp = new TextView(activity);
+        temporaryIdNgHelp.setText(TemporaryIdNg.OPTION_HELP);
+        temporaryIdNgHelp.setTextSize(13);
+        layout.addView(temporaryIdNgHelp, rowParams(activity));
         Switch wacchoiNgFirstMenu = addSwitch(layout, activity,
                 "ワッチョイ長押しメニューをNG登録優先の順番にする",
                 preferences.getBoolean("wacchoiNgFirstMenu", false));

@@ -525,6 +525,15 @@ final class UpdateHistory {
                 images.setOnClickListener(view -> activity.startActivity(
                         new Intent(activity, RegisteredImageNgSettingsActivity.class)));
                 content.addView(images); break;
+            case TEMPORARY_ID_NG:
+                LiveSettings.Toggle oneDayId = new LiveSettings.Toggle(activity);
+                oneDayId.setText(TemporaryIdNg.OPTION_TITLE);
+                oneDayId.setChecked(TemporaryIdNg.showOption(activity));
+                oneDayId.setTag(SettingLinkEntry.KEY_TAG, TemporaryIdNg.SHOW_OPTION);
+                oneDayId.setOnCheckedChangeListener((button, on) ->
+                        FeatureSwitches.prefs(activity).edit().putBoolean(TemporaryIdNg.SHOW_OPTION, on).apply());
+                content.addView(oneDayId);
+                break;
             case THREAD_SCOPED_NG:
                 Switch threadScopeToggle=new LiveSettings.Toggle(activity);
                 threadScopeToggle.setText("NG登録時に「このスレのみを対象にする」を表示");

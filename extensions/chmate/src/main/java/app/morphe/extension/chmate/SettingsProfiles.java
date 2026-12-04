@@ -64,6 +64,7 @@ public final class SettingsProfiles {
         booleanKey(WacchoiClipboard.STRIP_PARENTHESES);defaultValue(WacchoiClipboard.STRIP_PARENTHESES,false);
         booleanKey("videoLandscapeImmersive");defaultValue("videoLandscapeImmersive",false);
         booleanKey(BoardCookies.KEY);defaultValue(BoardCookies.KEY,false);
+        booleanKey(TemporaryIdNg.SHOW_OPTION);defaultValue(TemporaryIdNg.SHOW_OPTION,TemporaryIdNg.DEFAULT);
         booleanKey(FirstResponseNg.KEY);defaultValue(FirstResponseNg.KEY,FirstResponseNg.DEFAULT);
         booleanKey(MediaViewerBackGesture.DOUBLE_BACK);
         booleanKey(NativeImagePaging.ENABLED);defaultValue(NativeImagePaging.ENABLED,false);

@@ -30,7 +30,7 @@ final class ReleaseFeatureOptions {
         READING_POSITION_CARD_DEFAULT("1.47.0"), EXTRA_QUICK_FILTERS("1.47.0"), KYODEMO_TOOLBAR_PALETTE("1.49.0"),
         ANIMANCH_HEART("1.49.0"), CRASH_REPORTING("1.49.0"), GIGAFILE_BUTTON("1.49.0"), GIGAFILE_LINK_MODE("1.49.0"),
         FUTABA_DIRECT_POSTING("1.49.0"), FUTABA_OFFICIAL_POSTING("1.49.0"), EXPERT_PERFORMANCE("1.49.2"), BACKGROUND_POSTING_OPT_IN("1.50.4"),
-        SHORT_BOARD_THREADS("1.50.0"), THREAD_TAB_GROUPS("1.52.0"), HIDE_IMAGE_BOTTOM_ACTIONS("1.52.0"), DIRECT_COPY_GESTURE("1.52.0"), DIRECT_BOARD("1.54.0"), WIFI_MEDIA_FETCH_OPTIONS("1.54.0"), POSTER_ID_CHAIN_OPTIMIZATION("1.55.0");
+        SHORT_BOARD_THREADS("1.50.0"), THREAD_TAB_GROUPS("1.52.0"), HIDE_IMAGE_BOTTOM_ACTIONS("1.52.0"), DIRECT_COPY_GESTURE("1.52.0"), DIRECT_BOARD("1.54.0"), WIFI_MEDIA_FETCH_OPTIONS("1.54.0"), POSTER_ID_CHAIN_OPTIMIZATION("1.55.0"), TEMPORARY_ID_NG("1.58.0");
 
         final String version;
         Option(String version) { this.version = version; }
@@ -51,7 +51,7 @@ final class ReleaseFeatureOptions {
                 case EXTRA_QUICK_FILTERS:case KYODEMO_TOOLBAR_PALETTE:return "表示・検索";
                 case CONDITIONAL_REFRESH:return "スレ更新";
                 case X_POST_TRUNCATION_MODE:return "表示・検索";
-                case WACCHOI_NG_EXPIRY:return "NG・文字列置換";
+                case WACCHOI_NG_EXPIRY:case TEMPORARY_ID_NG:return "NG・文字列置換";
                 case POSTER_ID_CHAIN_OPTIMIZATION:return "NG・文字列置換";
                 case KEYWORD_NAMES:case GLOBAL_SEARCH_BACKGROUND:case GLOBAL_SEARCH_HISTORY:case GLOBAL_SEARCH_PARTIAL:
                 case HOME_THREAD_ORDER:case KEYWORD_MENU:case HOME_NOTES_MENU:return "表示・検索";
@@ -115,6 +115,7 @@ final class ReleaseFeatureOptions {
                 case FILTER_TRANSPARENT_BACKGROUND:return "下部フィルターパネルの背景を透明にするか、テーマ色の不透明背景を使うか切り替えます。";
                 case IMAGE_PAGING_GESTURES:return "ONではHaiagaruの方向指定を使い、OFFではChMate標準の画像切り替え操作を使います。初期状態はOFFです。";
                 case GIF_DEDICATED_VIEWER:return "GIFをHaiagaru専用ビューアで開くか切り替えます。初期状態はOFFです。";
+                case TEMPORARY_ID_NG:return TemporaryIdNg.OPTION_HELP;
                 case THREAD_SCOPED_NG:return "NG ID・名前・ワードを登録時にこのスレだけへ限定できます。ﾜｯﾁｮｲ上下4桁NGはこの板だけにも限定できます。スレ削除時は対応するスレ限定NGを削除します。";
                 case X_POST_TRUNCATION_MODE:return "Xの全文が取得できない場合に省略の可能性を知らせる基準を、詳細な280ポイント判定か簡易な420バイト判定から選べます。返信先の@ユーザー名は判定から除きます。";
                 case WACCHOI_NG_EXPIRY:return "5chは次の日曜日、エッヂはUnix週境界（木曜日）に、ワッチョイ関連NGを自動解除する期限を登録ごとに設定できます。";
