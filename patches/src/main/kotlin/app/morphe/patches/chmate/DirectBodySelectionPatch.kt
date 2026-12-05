@@ -22,6 +22,12 @@ internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
     if (version == "0.8.10.242 dev") {
         val start = owner.methods.single { it.name == "d" && it.parameterTypes.isEmpty() && it.returnType == "V" }
         start.addInstructions(0,"invoke-static {p0}, Lapp/morphe/extension/chmate/CardTextSelection;->begin(Ljava/lang/Object;)V")
+        val selectionChanged = owner.methods.single {
+            it.name == "onSelectionChanged" && it.parameterTypes == listOf("I", "I")
+        }
+        selectionChanged.addInstructions(0, """
+            invoke-static/range {p0 .. p2}, Lapp/morphe/extension/chmate/CardTextSelection;->selectionChanged(Landroid/widget/TextView;II)V
+        """.trimIndent())
         check(owner.methods.none { it.name == "requestRectangleOnScreen" })
         val rectangle=MutableMethod(ImmutableMethod(type,"requestRectangleOnScreen",
             listOf(ImmutableMethodParameter("Landroid/graphics/Rect;",emptySet(),null),ImmutableMethodParameter("Z",emptySet(),null)),
@@ -41,7 +47,7 @@ internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
 
         // RecyclerView scrolls to the focused child's full bounds independently of
         // TextView.requestRectangleOnScreen. Keep normal focus delivery and skip
-        // only that reveal while the response's long-press selection is starting.
+        // only automatic reveals tied to a row entering, adjusting or leaving selection.
         val recycler = mutableClassDefBy("Landroidx/recyclerview/widget/RecyclerView;")
         val reveal = recycler.methods.single {
             it.name == "requestChildOnScreen" &&
@@ -72,7 +78,7 @@ internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
             return v0
         """.trimIndent(), ExternalLabel("native_child_rectangle", childFirst))
         reveal.addInstructionsWithLabels(0, """
-            invoke-static/range {p2 .. p2}, Lapp/morphe/extension/chmate/CardTextSelection;->suppressScroll(Ljava/lang/Object;)Z
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/CardTextSelection;->suppressChildRectangle(Landroid/view/View;Landroid/view/View;)Z
             move-result v0
             if-eqz v0, :native_focus_reveal
             return-void

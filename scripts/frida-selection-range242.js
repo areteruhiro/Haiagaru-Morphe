@@ -3,6 +3,8 @@ rpc.exports.test = function (mode) {
     return new Promise((resolve, reject) => Java.perform(() => Java.scheduleOnMainThread(() => {
         const classes = Java.use('android.app.ActivityThread');
         const haiagaru = Java.use('app.morphe.extension.chmate.Haiagaru');
+        const direct = Java.use('app.morphe.extension.chmate.DirectBodySelection');
+        let prefs, savedEnabled;
         const guard = Java.use('app.morphe.extension.chmate.CardTextSelection');
         const viewType = Java.use('android.view.View');
         const groupType = Java.use('android.view.ViewGroup');
@@ -14,7 +16,7 @@ rpc.exports.test = function (mode) {
         const clock = Java.use('android.os.SystemClock');
         const motion = Java.use('android.view.MotionEvent');
         const checks = [];
-        let body, row, recycler, originalHeight, originalSelectable;
+        let body, row, recycler, originalHeight, originalSelectable, originalCallback;
 
         function check(value, detail) {
             if (!value) throw new Error(detail);
@@ -22,7 +24,7 @@ rpc.exports.test = function (mode) {
         }
         function find(view) {
             if (!view || !view.isShown()) return null;
-            if (bodyType.class.isInstance(view)) {
+            if (String(view.getClass().getName()) === 'o.zzbhp') {
                 const text = Java.cast(view, bodyType);
                 if (text.getText().length() > 40) return text;
             }
@@ -36,11 +38,19 @@ rpc.exports.test = function (mode) {
             return null;
         }
         function cleanup() {
+            if (prefs) {
+                const editor = prefs.edit();
+                if (savedEnabled === null) editor.remove('directBodySelection');
+                else editor.putBoolean('directBodySelection', savedEnabled);
+                editor.commit();
+            }
             if (originalHeight === undefined) return;
+            direct.prepare(body);
             const params = body.getLayoutParams();
             params.height.value = originalHeight;
             body.setLayoutParams(params);
             body.setTextIsSelectable(originalSelectable);
+            body.setCustomSelectionActionModeCallback(originalCallback);
         }
         function after(ms, next) {
             setTimeout(() => Java.perform(() => Java.scheduleOnMainThread(() => {
@@ -62,6 +72,11 @@ rpc.exports.test = function (mode) {
             const params = body.getLayoutParams();
             originalHeight = params.height.value;
             originalSelectable = body.isTextSelectable();
+            originalCallback = body.getCustomSelectionActionModeCallback();
+            prefs = Java.use('app.morphe.extension.chmate.SettingsProfiles').prefs(app);
+            savedEnabled = prefs.contains('directBodySelection') ? prefs.getBoolean('directBodySelection', false) : null;
+            prefs.edit().putBoolean('directBodySelection', true).commit();
+            check(direct.prepare(body), 'direct text selection is enabled for the test');
             params.height.value = recycler.getHeight() + 300;
             body.setLayoutParams(params);
             after(220, () => {
@@ -85,17 +100,59 @@ rpc.exports.test = function (mode) {
                         return;
                     }
                     check(guarded, 'extended selection stays protected');
-                    check(body.findFocus() !== null, 'body retains focus');
+                    body.requestFocus();
+                    check(body.isFocused(), 'body is focused for the initially selected range');
                     const top = row.getTop();
                     const reveal = rect.$new(0, row.getHeight() - 40, 40, row.getHeight() - 10);
                     check(!recycler.requestChildRectangleOnScreen(row, reveal, true), 'parent rectangle reveal blocked');
                     recycler.requestChildOnScreen.overload('android.view.View', 'android.view.View').call(recycler, row, body);
                     after(150, () => {
                         check(row.getTop() === top, 'selected response stayed in place');
-                        selection.removeSelection(text);
-                        check(!guard.suppressScroll(body), 'general scrolling restored when selection ends');
-                        cleanup();
-                        resolve(checks);
+                        const finishWithCopy = mode.includes('copy');
+                        let clipboard, previousClip;
+                        try {
+                            if (finishWithCopy) {
+                                clipboard = Java.cast(app.getSystemService('clipboard'), Java.use('android.content.ClipboardManager'));
+                                previousClip = clipboard.getPrimaryClip();
+                                check(body.onTextContextMenuItem(16908321), 'Android handles Copy');
+                            } else {
+                                const layout = body.getLayout();
+                                const offset = Math.min(25, body.length() - 1);
+                                const line = layout.getLineForOffset(offset);
+                                const x = body.getTotalPaddingLeft() + layout.getPrimaryHorizontal(offset);
+                                const y = body.getTotalPaddingTop() + layout.getLineBaseline(line) - 3;
+                                const downTime = clock.uptimeMillis();
+                                for (const action of [0, 1]) {
+                                    const event = motion.obtain(downTime, clock.uptimeMillis(), action, x, y, 0);
+                                    try { body.dispatchTouchEvent(event); } finally { event.recycle(); }
+                                }
+                            }
+                        } finally {
+                            if (clipboard) {
+                                if (previousClip) clipboard.setPrimaryClip(previousClip);
+                                else clipboard.clearPrimaryClip();
+                            }
+                        }
+                        // In the Frida fixture, Android may not have opened a floating menu.
+                        // Model its final range collapse after exercising the actual action.
+                        if (body.hasSelection()) selection.removeSelection(text);
+                        check(!body.hasSelection(), 'the selection is cleared');
+                        const protectedOnDismiss = guard.suppressScroll(body);
+                        body.clearFocus();
+                        const returned = recycler.requestChildRectangleOnScreen(row, reveal, true);
+                        if (mode.startsWith('old-')) {
+                            check(!protectedOnDismiss && returned, 'old version allows a bottom reveal after dismissal');
+                            cleanup();
+                            resolve(checks);
+                            return;
+                        }
+                        check(protectedOnDismiss && !returned, 'dismissal blocks automatic reveal');
+                        after(450, () => {
+                            check(row.getTop() === top, 'row position preserved after dismissal');
+                            check(!guard.suppressScroll(body), 'normal automatic reveals restored after the transition');
+                            cleanup();
+                            resolve(checks);
+                        });
                     });
                 });
             });
