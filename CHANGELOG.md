@@ -1,3 +1,40 @@
+# Haiagaru 1.58.0-dev.16 (2026-12-05)
+
+### 修正
+
+爆サイのスレ一覧にもChMate側の120秒の読み取り待機を適用しました。追加ページの取得を打ち切る場合は、取得済みの一覧を表示します。「爆サイのスレ一覧の取得間隔を空ける」とミリ秒単位の設定は引き続き使えます。
+
+Haiagaru設定の「通信・詳しい設定」から「爆サイにログイン（Zauth）」を開き、LINEとX（旧Twitter）の公式ログイン画面に進めるようにしました。入力欄をタップするとキーボードが開き、表示領域が調整されます。
+
+
+## 謝辞
+
+ご支援いただいている皆様、ありがとうございます。README掲載の支援者の皆様へ感謝申し上げます。
+
+- Kitadai 様
+- ポジ 様
+- yujirox 様
+- ﾜｯﾁｮｲ 8f01-uDul 様
+- toya0717 様
+- MUMEI 様
+- タケヨシキ 様
+- 無名 様
+- ｵｲｺﾗﾐﾈｵ 様
+- Red Frame X 様
+- ﾜｯﾁｮｲ 3f3c-gNc7 様
+- chikuwadon 様（外部チェッカーとの連携をご快諾いただき、ありがとうございます）
+- rikunode 様（226／242のDroid＋ツールバー対応）
+- tesu tesu（ﾜｯﾁｮｲ 12fb-0bb6 ID:.0MKHNvk00）様（エッヂのNG判定高速化の調査・情報提供）
+
+## 開発継続へのご支援のお願い
+
+開発の継続を応援していただける場合は、よろしければ[GitHubのStar](https://github.com/areteruhiro/Haiagaru-Morphe)だけでもお願いします。励みになります。さらにご支援いただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_FSEj08sDQx0enogO)
+
+皆様からのご報告・検証・ご支援が開発の励みになっています。
+
 # Haiagaru 1.58.0-dev.15 (2026-12-05)
 
 ### 追加機能
