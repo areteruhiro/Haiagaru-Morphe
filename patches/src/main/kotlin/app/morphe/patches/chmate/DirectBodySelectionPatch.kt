@@ -55,6 +55,22 @@ internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
         check(implementation.registerCount > 3 && first.opcode == Opcode.IF_EQZ &&
             (first as com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction).registerA ==
                 implementation.registerCount - 1)
+        val childRectangle = recycler.methods.single {
+            it.name == "requestChildRectangleOnScreen" &&
+                it.parameterTypes == listOf("Landroid/view/View;", "Landroid/graphics/Rect;", "Z") &&
+                it.returnType == "Z"
+        }
+        val childImplementation = checkNotNull(childRectangle.implementation)
+        val childFirst = childImplementation.instructions.first()
+        check(childImplementation.registerCount > 4 && childFirst.opcode == Opcode.IGET_OBJECT &&
+            (childFirst as com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction).registerA == 0)
+        childRectangle.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/CardTextSelection;->suppressChildRectangle(Landroid/view/View;Landroid/view/View;)Z
+            move-result v0
+            if-eqz v0, :native_child_rectangle
+            const/4 v0, 0x0
+            return v0
+        """.trimIndent(), ExternalLabel("native_child_rectangle", childFirst))
         reveal.addInstructionsWithLabels(0, """
             invoke-static/range {p2 .. p2}, Lapp/morphe/extension/chmate/CardTextSelection;->suppressScroll(Ljava/lang/Object;)Z
             move-result v0

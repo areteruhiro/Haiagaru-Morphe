@@ -6,10 +6,15 @@ import java.io.IOException;import java.util.*;import java.util.regex.*;import or
 final class BakusaiPagination {
  interface Fetch {String get(String url)throws IOException;}
  static SiteBoardProtocol.ThreadPage thread(SiteBoardProtocol.Board board,String id,String initial,Fetch fetch)throws IOException{
+  return thread(board,id,initial,fetch,pages->{});
+ }
+ static SiteBoardProtocol.ThreadPage thread(SiteBoardProtocol.Board board,String id,String initial,Fetch fetch,
+         java.util.function.IntConsumer remaining)throws IOException{
   String origin=board.threadUrl(id);Pattern route=Pattern.compile("https://bakusai\\.com/thr_res/acode=[0-9]{1,3}/"+Pattern.quote(board.path.replaceFirst("^acode=[0-9]+/","")+"tid="+id+"/")+"p=([1-9][0-9]{0,2})/tp=[0-9]{1,3}/");
   TreeMap<Integer,SiteBoardProtocol.Entry> responses=new TreeMap<>();Set<String> visited=new HashSet<>(),unavailableCodes=new TreeSet<>();ArrayDeque<String> pending=new ArrayDeque<>();pending.add(origin);String title=null;int expected=0;boolean initialLatest=true,emptySource=false,repeatedPage=false;BakusaiAccessError initialError=null;
   while(!pending.isEmpty()){
    String url=pending.removeFirst();if(!visited.add(url))continue;if(visited.size()>200)throw new IOException("爆サイのページ数が取得上限を超えました");
+   if(!url.equals(origin))remaining.accept(pending.size()+1);
    Document doc=Jsoup.parse(url.equals(origin)?initial:fetch.get(url),url);doc.outputSettings().prettyPrint(false);
    if(url.equals(origin)){Element selected=doc.selectFirst("form select[name=p] option[selected]");if(selected!=null&&selected.attr("value").matches("[1-9][0-9]{0,2}")){initialLatest=selected.attr("value").equals("1");visited.add(origin+"p="+selected.attr("value")+"/tp=1/");}}
    String errorCode=BakusaiAccessError.code(doc);
