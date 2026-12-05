@@ -53,6 +53,30 @@ public final class SiteBoardSettingsActivity extends Activity {
         TextView help = new TextView(activity);
         help.setText("初期設定はオフです。閲覧・返信にログイン状態を使う場合はオフにしてください。オンの間、Haiagaruから爆サイにCookieを送らず、受信したCookieも保存しません。");
         rows.addView(help);
+
+        LiveSettings live = new LiveSettings(gateway.prefs, () -> {});
+        LiveSettings.Toggle pace = new LiveSettings.Toggle(activity);
+        pace.setText("爆サイのスレ一覧の取得間隔を空ける");
+        pace.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.PACE_BAKUSAI_LIST, true));
+        rows.addView(pace);
+
+        TextView delayLabel = new TextView(activity);
+        delayLabel.setText("爆サイのスレ一覧の取得間隔（ミリ秒）");
+        rows.addView(delayLabel);
+        EditText delay = new EditText(activity);
+        delay.setSingleLine(true);
+        delay.setHint("2500");
+        delay.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        delay.setText(Integer.toString(gateway.configuredBakusaiListInterval()));
+        delay.setEnabled(pace.isChecked());
+        rows.addView(delay);
+        live.toggle(pace, SiteBoardGateway.PACE_BAKUSAI_LIST, () -> delay.setEnabled(pace.isChecked()));
+        live.number(delay, SiteBoardGateway.BAKUSAI_LIST_INTERVAL, 1,
+                SiteBoardGateway.MAX_BAKUSAI_LIST_INTERVAL);
+
+        TextView pacingHelp = new TextView(activity);
+        pacingHelp.setText("初期設定はオン、2500ミリ秒です。1〜10000で設定できます。オフにすると一覧専用の待機を省きます。スレ本文の取得間隔と、サイトの制限応答に従う待機は維持します。");
+        rows.addView(pacingHelp);
     }
 
     private void selectListLimitBoard(){

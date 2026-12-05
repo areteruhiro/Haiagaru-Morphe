@@ -20,7 +20,7 @@ rpc.exports.test = mode => new Promise((resolve, reject) => Java.perform(() => {
         }
         return null;
     }
-    if (mode === 'settings') {
+    if (mode === 'settings' || mode === 'pacing-settings') {
         Java.scheduleOnMainThread(() => {
             const checks = [];
             function check(value, label) { if (!value) throw Error(label); checks.push(label); }
@@ -57,6 +57,44 @@ rpc.exports.test = mode => new Promise((resolve, reject) => Java.perform(() => {
                 } finally {
                     if (wasPresent) prefs.edit().putBoolean(key, old).commit();
                     else prefs.edit().remove(key).commit();
+                }
+                if (mode === 'pacing-settings') {
+                    const pace = Java.cast(find(page, '爆サイのスレ一覧の取得間隔を空ける'), Switch);
+                    const EditText = Java.use('android.widget.EditText');
+                    function findDelay(view) {
+                        if (EditText.class.isInstance(view) && String(Java.cast(view, EditText).getHint()) === '2500')
+                            return Java.cast(view, EditText);
+                        if (!Group.class.isInstance(view)) return null;
+                        const group = Java.cast(view, Group);
+                        for (let i = 0; i < group.getChildCount(); i++) {
+                            const found = findDelay(group.getChildAt(i));
+                            if (found) return found;
+                        }
+                        return null;
+                    }
+                    const delay = findDelay(page);
+                    const paceKey = 'paceBakusaiList';
+                    const msKey = 'bakusaiListIntervalMs';
+                    const originalPace = prefs.contains(paceKey) ? prefs.getBoolean(paceKey, true) : null;
+                    const originalMs = prefs.contains(msKey) ? prefs.getInt(msKey, 2500) : null;
+                    try {
+                        pace.setChecked(true);
+                        TextView.setText.overload('java.lang.CharSequence').call(delay, '725');
+                        check(gateway.bakusaiListInterval() === 725, 'the input persists the requested milliseconds');
+                        pace.setChecked(false);
+                        check(!delay.isEnabled() && gateway.bakusaiListInterval() === 0,
+                            'the toggle disables list pacing and the delay field');
+                        pace.setChecked(true);
+                        check(delay.isEnabled() && gateway.bakusaiListInterval() === 725,
+                            're-enabling restores the saved delay');
+                    } finally {
+                        const editor = prefs.edit();
+                        if (originalPace === null) editor.remove(paceKey);
+                        else editor.putBoolean(paceKey, originalPace);
+                        if (originalMs === null) editor.remove(msKey);
+                        else editor.putInt(msKey, originalMs);
+                        editor.commit();
+                    }
                 }
                 resolve(checks);
             } catch (error) { reject(error); }

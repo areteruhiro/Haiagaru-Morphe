@@ -19,6 +19,11 @@ final class BakusaiReadProgress implements AutoCloseable {
     private static BakusaiReadProgress visible;
 
     private final Runnable tick = this::render;
+    private final boolean paced;
+
+    BakusaiReadProgress() { this(true); }
+
+    BakusaiReadProgress(boolean paced) { this.paced = paced; }
     private volatile long estimatedEnd;
     private volatile boolean closed;
     private WeakReference<Activity> owner;
@@ -32,7 +37,12 @@ final class BakusaiReadProgress implements AutoCloseable {
 
     void remaining(int pages) {
         if (pages <= 0 || closed) return;
-        estimatedEnd = SystemClock.elapsedRealtime() + pages * SiteBoardGateway.BAKUSAI_READ_INTERVAL_MS;
+        waiting(pages * SiteBoardGateway.BAKUSAI_READ_INTERVAL_MS);
+    }
+
+    void waiting(long delay) {
+        if (delay <= 0 || closed) return;
+        estimatedEnd = SystemClock.elapsedRealtime() + delay;
         MAIN.removeCallbacks(tick);
         MAIN.post(tick);
     }
@@ -82,7 +92,8 @@ final class BakusaiReadProgress implements AutoCloseable {
         if (seconds != 0) MAIN.postDelayed(tick, 1000);
     }
 
-    private static String message(String status) {
+    private String message(String status) {
+        if (!paced) return "爆サイのスレ一覧を取得中…";
         return "レート制限にならないようにゆっくり読み込みしています。\n" + status;
     }
 

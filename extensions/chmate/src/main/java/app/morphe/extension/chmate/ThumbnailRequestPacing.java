@@ -48,7 +48,7 @@ final class ThumbnailRequestPacing {
 
     static final class Gate {
         private final long interval;
-        private long nextRequest, retryAt;
+        private long lastRequest, nextRequest, retryAt;
         Gate() { this(INTERVAL_MS); }
         Gate(long interval) { this.interval = interval; }
 
@@ -57,15 +57,21 @@ final class ThumbnailRequestPacing {
         }
 
         synchronized <T> T fetch(long minimumInterval, Request<T> request) throws IOException {
+            return fetchWithInterval(Math.max(interval, minimumInterval), request);
+        }
+
+        synchronized <T> T fetchWithInterval(long delay, Request<T> request) throws IOException {
             long now = SystemClock.elapsedRealtime();
+            long allowedAt = lastRequest == 0 ? now : Math.max(nextRequest, lastRequest + delay);
             if (retryAt > now) throw new Deferred(retryAt);
             try {
-                if (nextRequest > now) Thread.sleep(nextRequest - now);
+                if (allowedAt > now) Thread.sleep(allowedAt - now);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Thumbnail request interrupted", interrupted);
             }
-            nextRequest = SystemClock.elapsedRealtime() + Math.max(interval, minimumInterval);
+            lastRequest = SystemClock.elapsedRealtime();
+            nextRequest = lastRequest + delay;
             return request.get(this);
         }
 

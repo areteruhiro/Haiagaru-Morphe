@@ -19,8 +19,21 @@ import org.jsoup.nodes.Element;
 public final class SiteBoardGateway {
     static final String PREFS="haiagaru.site-boards";
     static final String BLOCK_BAKUSAI_COOKIES="blockBakusaiCookies";
+    static final String PACE_BAKUSAI_LIST = "paceBakusaiList";
+    static final String BAKUSAI_LIST_INTERVAL = "bakusaiListIntervalMs";
+    static final int MAX_BAKUSAI_LIST_INTERVAL = 10_000;
+
+    int bakusaiListInterval() {
+        if (!prefs.getBoolean(PACE_BAKUSAI_LIST, true)) return 0;
+        return configuredBakusaiListInterval();
+    }
+
+    int configuredBakusaiListInterval() {
+        return Math.max(1, Math.min(MAX_BAKUSAI_LIST_INTERVAL,
+                prefs.getInt(BAKUSAI_LIST_INTERVAL, BAKUSAI_READ_INTERVAL_MS)));
+    }
     static boolean backupSetting(String key){
-        return "enabled".equals(key)||"boards".equals(key)||BLOCK_BAKUSAI_COOKIES.equals(key)||key.startsWith("boardEnabled:")||key.startsWith("listLimit:")||key.startsWith("cookies:")
+        return "enabled".equals(key)||"boards".equals(key)||BLOCK_BAKUSAI_COOKIES.equals(key)||PACE_BAKUSAI_LIST.equals(key)||BAKUSAI_LIST_INTERVAL.equals(key)||key.startsWith("boardEnabled:")||key.startsWith("listLimit:")||key.startsWith("cookies:")
             ||key.startsWith("bbs.haiagaru_")&&key.endsWith(".enable");
     }
     static final String KEY_PATTERN="h(?:[bfa])?[a-f0-9]{32}";
@@ -37,7 +50,7 @@ public final class SiteBoardGateway {
         private static final Pattern QUOTE_REFERENCE=Pattern.compile(">>[1-9][0-9]{0,5}");
     }
     private static volatile SiteBoardGateway instance;
-    static final long BAKUSAI_READ_INTERVAL_MS = 2500;
+    static final int BAKUSAI_READ_INTERVAL_MS = 2500;
     static final int BAKUSAI_DAT_READ_TIMEOUT_MS = 120_000;
     private static final long BAKUSAI_PAGINATION_BUDGET_MS = 90_000;
     final SharedPreferences prefs;final Transport transport;
@@ -555,7 +568,7 @@ public final class SiteBoardGateway {
                 if(isRanking(board)){send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.subject(rankingTopics()));return;}
                 if(board.kind.equals("futaba")&&board.host.equals("www.2chan.net")&&board.path.equals("script"))throw new IOException("ふたばの「配布」はスクリプト配布ページのため、スレ一覧はありません。元のURLをブラウザで開いてください");
                 if ("bakusai".equals(board.kind)) {
-                    try (BakusaiReadProgress progress = new BakusaiReadProgress()) {
+                    try (BakusaiReadProgress progress = new BakusaiReadProgress(bakusaiListInterval() != 0)) {
                         progress.start();
                         data = subject(key, board, progress);
                     }
@@ -606,7 +619,7 @@ public final class SiteBoardGateway {
         if (progress != null) {
             topics = BakusaiCatalogue.topics(board, listing, url -> {
                 if (!boardEnabled(key)) throw new IOException("使用しない板です");
-                progress.remaining(1);
+                progress.waiting(bakusaiListInterval());
                 return page(url);
             }, listLimit(key));
         } else if ("futaba".equals(board.kind)) {
@@ -1051,7 +1064,10 @@ public final class SiteBoardGateway {
         private Response bakusaiRead(Context context,String url,String userAgent,SiteBoardProtocol.Board opening,String id)throws IOException{
             try{
                 boolean slowerThumbnails=context!=null&&ThreadListThumbnailSettings.pacedHosts(context).contains("bakusai.com");
-                return bakusaiReads.fetch(slowerThumbnails?2000:0,gate->{
+                boolean listing = context == null && URI.create(url).getPath().startsWith("/thr_tl/");
+                long delay = listing ? bakusaiListInterval()
+                        : Math.max(BAKUSAI_READ_INTERVAL_MS, slowerThumbnails ? 2000 : 0);
+                return bakusaiReads.fetchWithInterval(delay,gate->{
                     Response response=request(url,null,null,null,userAgent,opening,id);
                     if(response.status==429||response.status==503&&response.retryAfter!=null)gate.defer(response.retryAfter);
                     return response;
