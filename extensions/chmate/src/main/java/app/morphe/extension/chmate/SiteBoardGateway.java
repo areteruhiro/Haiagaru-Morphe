@@ -941,7 +941,7 @@ final class SiteBoardGateway {
     private static String hashBytes(byte[] bytes){try{byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder out=new StringBuilder();for(byte b:digest)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}catch(Exception impossible){throw new IllegalStateException(impossible);}}
     private final class HttpTransport implements Transport {
         private final SiteSessionCookies sessionCookies=new SiteSessionCookies();
-        private final ThumbnailRequestPacing.Gate bakusaiReads=new ThumbnailRequestPacing.Gate(850);
+        private final ThumbnailRequestPacing.Gate bakusaiReads=new ThumbnailRequestPacing.Gate(2500);
         @Override public Response get(String url)throws IOException{
             return getThumbnail(null,url);
         }
