@@ -568,7 +568,8 @@ public final class SiteBoardGateway {
                 if(isRanking(board)){send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.subject(rankingTopics()));return;}
                 if(board.kind.equals("futaba")&&board.host.equals("www.2chan.net")&&board.path.equals("script"))throw new IOException("ふたばの「配布」はスクリプト配布ページのため、スレ一覧はありません。元のURLをブラウザで開いてください");
                 if ("bakusai".equals(board.kind)) {
-                    try (BakusaiReadProgress progress = new BakusaiReadProgress(bakusaiListInterval() != 0)) {
+                    try (BakusaiReadProgress progress = new BakusaiReadProgress(
+                            "127.0.0.1:" + port, key, null, bakusaiListInterval() != 0)) {
                         progress.start();
                         data = subject(key, board, progress);
                     }
@@ -589,7 +590,8 @@ public final class SiteBoardGateway {
                 }
                 SiteBoardProtocol.Board resolved=newsSource(key,id,board);String html=page(resolved.threadUrl(id));if(board.kind.equals("animanch"))rememberAnimanchPage(id,html);if(newsBoard(key)){resolved=BakusaiNews.canonical(resolved.threadUrl(id),id,html);saveNews(id,resolved.threadUrl(id));prefs.edit().putInt("yamiCount:"+id,SiteBoardProtocol.bakusaiCount(Jsoup.parse(html))+1).apply();}SiteBoardProtocol.Board sourceBoard=resolved;SiteBoardProtocol.ThreadPage page;
                 if ("bakusai".equals(sourceBoard.kind)) {
-                    try (BakusaiReadProgress progress = new BakusaiReadProgress()) {
+                    try (BakusaiReadProgress progress = new BakusaiReadProgress(
+                            "127.0.0.1:" + port, key, Long.toString(SiteThreadIds.nativeId(id)), true)) {
                         page = thread(sourceBoard,id,html,progress::remaining);
                     }
                 } else {

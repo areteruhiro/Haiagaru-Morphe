@@ -3,9 +3,12 @@ package app.morphe.extension.chmate;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.Bundle;
+import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,10 +23,16 @@ final class BakusaiReadProgress implements AutoCloseable {
 
     private final Runnable tick = this::render;
     private final boolean paced;
+    private final String authority;
+    private final String path;
+    private final boolean boardList;
 
-    BakusaiReadProgress() { this(true); }
-
-    BakusaiReadProgress(boolean paced) { this.paced = paced; }
+    BakusaiReadProgress(String authority, String board, String thread, boolean paced) {
+        this.authority = authority;
+        boardList = thread == null;
+        path = boardList ? "/" + board + "/" : "/test/read.cgi/" + board + "/" + thread + "/";
+        this.paced = paced;
+    }
     private volatile long estimatedEnd;
     private volatile boolean closed;
     private WeakReference<Activity> owner;
@@ -51,8 +60,8 @@ final class BakusaiReadProgress implements AutoCloseable {
         if (closed) return;
         Activity activity = Haiagaru.toolbarActivity(null);
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
-                || owner != null && owner.get() != activity) {
-            dismiss();
+                || owner != null && owner.get() != activity || !showsRequest(activity)) {
+            close();
             return;
         }
         if (popup == null && !activity.hasWindowFocus()) {
@@ -89,7 +98,50 @@ final class BakusaiReadProgress implements AutoCloseable {
         } else {
             label.setText(message(status));
         }
-        if (seconds != 0) MAIN.postDelayed(tick, 1000);
+        MAIN.postDelayed(tick, 1000);
+    }
+
+    private boolean showsRequest(Activity activity) {
+        String screen = activity.getClass().getName();
+        if (screen.equals(boardList ? "jp.syoboi.a2chMate.activity.ThreadListActivity"
+                : "jp.syoboi.a2chMate.activity.ResListActivity")) {
+            return activity.getIntent() != null && (matches(activity.getIntent().getData())
+                    || matches(activity.getIntent().getExtras()));
+        }
+        if (!screen.equals("jp.syoboi.a2chMate.activity.TabletHomeActivity")) return false;
+        try {
+            String version = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+            String member = version.contains("191") ? "c" : version.contains("226") ? "b" : "d";
+            for (Object page : NativeToolTabs.openPages(activity)) {
+                Object fragment = NativeFields.find(page.getClass(), member).get(page);
+                if (fragment == null || boardList != DeleteReadThreads.boardList(fragment)) continue;
+                View root = (View) fragment.getClass().getMethod("getView").invoke(fragment);
+                if (root == null || !root.isShown() || !root.getGlobalVisibleRect(new Rect()))
+                    continue;
+                Bundle args = (Bundle) fragment.getClass().getMethod("getArguments").invoke(fragment);
+                if (matches(args)) return true;
+            }
+        } catch (Exception unavailable) {
+            // A detached or unidentified page does not own a status popup.
+        }
+        return false;
+    }
+
+    private boolean matches(Bundle args) {
+        if (args == null) return false;
+        String data = args.getString("_data");
+        if (data != null && matches(Uri.parse(data))) return true;
+        Object board = args.get("bid");
+        if (!boardList || board == null) return false;
+        String address = board.toString();
+        return matches(Uri.parse(address.startsWith(authority + "/") ? "http://" + address : address));
+    }
+
+    private boolean matches(Uri address) {
+        if (address == null || !authority.equals(address.getAuthority())) return false;
+        String current = address.getPath();
+        return current != null && (boardList ? path.equals(current) || path.equals(current + "/")
+                : current.startsWith(path) || path.equals(current + "/"));
     }
 
     private String message(String status) {
