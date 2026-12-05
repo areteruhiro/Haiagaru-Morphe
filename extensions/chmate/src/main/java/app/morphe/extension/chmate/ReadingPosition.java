@@ -78,6 +78,7 @@ public final class ReadingPosition {
 
     public static void register(Object fragment) {
         ReporterArchiveLookup.opened(fragment);
+        HiddenIdNg.opened(fragment);
         try {
             Session old = SESSIONS.remove(fragment);
             if (old != null) old.close();
@@ -189,7 +190,7 @@ public final class ReadingPosition {
     static android.net.Uri captureForLayout(Activity activity) {
         android.net.Uri selected = null;
         for (Session session : new java.util.ArrayList<>(SESSIONS.values())) {
-            if (session.activity != activity) continue;
+            if (session.activity != activity || !session.list.isShown()) continue;
             try {
                 Anchor anchor = session.anchor();
                 if (anchor == null) continue;

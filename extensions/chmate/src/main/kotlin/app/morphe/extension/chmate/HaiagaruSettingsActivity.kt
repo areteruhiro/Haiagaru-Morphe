@@ -132,7 +132,8 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         // Lazy content can be measured after Back has changed the mutable index.
         // Capture the category object for this composition instead of indexing later.
         val currentCategory = groups.getOrNull(selected)
-        val bodies = remember { mutableMapOf<String, android.widget.LinearLayout>() }
+        // Rebuild the bound editors on navigation before producing any visible rows.
+        val bodies = remember(selected) { mutableMapOf<String, android.widget.LinearLayout>() }
         fun body(key: String) = bodies.getOrPut(key) { Haiagaru.settingsCategory(this, key).also(::prepareSettingsBindings) }
         var matches by remember { mutableStateOf<List<Pair<SettingsGroup, BoundSetting>>>(emptyList()) }
         var searching by remember { mutableStateOf(false) }
@@ -202,9 +203,6 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
             bottom = { scope.launch { list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }; Unit }
         }
         LaunchedEffect(selected) {
-            // Rebuild editors on navigation, so a toggle changed in the expert
-            // projection cannot leave its ordinary-category control stale.
-            bodies.clear()
             if (selected >= 0 && focusLabel.isBlank()) {
                 categoryList.scrollToItem(0); categorySearchList.scrollToItem(0)
             }
@@ -337,7 +335,10 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                                 color = HaiagaruUi.settingsCategoryColor,
                                 modifier = Modifier.padding(start = 12.dp, top = if (index == 0) 0.dp else 8.dp))
                         }
-                        items(rows, key = { "${source}:${System.identityHashCode(it.control)}" }) { option ->
+                        items(rows, key = { option ->
+                            if (option.control is SettingsSection) "$source:section:${option.label}"
+                            else "$source:control:${System.identityHashCode(option.control)}"
+                        }) { option ->
                             SettingsFrame(padded = false) {
                                 SettingCopyScope(listOf("Haiagaru設定", group.title(english), sectionTitle(source, english))) {
                                     CompositionLocalProvider(LocalSettingHighlight provides focusLabel) {
