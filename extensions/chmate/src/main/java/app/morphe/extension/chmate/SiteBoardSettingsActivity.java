@@ -24,10 +24,23 @@ public final class SiteBoardSettingsActivity extends Activity {
         Button add=new Button(this);add.setText("板・スレのURLを登録");add.setOnClickListener(v->add());rows.addView(add);
         Button ranking=new Button(this);ranking.setText("ふたばの勢いランキング（ふたぽ）");ranking.setOnClickListener(v->FutabaRanking.show(this));rows.addView(ranking);
         Button listLimit=new Button(this);listLimit.setText("スレ一覧の表示件数（ふたば・爆サイ／板別）");listLimit.setOnClickListener(v->selectListLimitBoard());rows.addView(listLimit);
+        Switch blockBakusaiCookies=new Switch(this);
+        blockBakusaiCookies.setText("爆サイのCookieをブロックする");
+        blockBakusaiCookies.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.BLOCK_BAKUSAI_COOKIES,false));
+        blockBakusaiCookies.setOnCheckedChangeListener((button,checked)->
+                gateway.prefs.edit().putBoolean(SiteBoardGateway.BLOCK_BAKUSAI_COOKIES,checked).apply());
+        rows.addView(blockBakusaiCookies);
+        TextView bakusaiHelp=new TextView(this);
+        bakusaiHelp.setText("爆サイのスレを取得できない場合に試せます。オンの間、Haiagaruは爆サイにCookieを送らず、受信したCookieも保存しません。ログイン状態を使う場合はオフにしてください。");
+        rows.addView(bakusaiHelp);
+        Button bakusaiLogin=new Button(this);
+        bakusaiLogin.setText("爆サイにログイン（Zauth）");
+        bakusaiLogin.setOnClickListener(v->authenticate("bakusai.com",SiteAuthenticationPolicy.BAKUSAI_LOGIN));
+        rows.addView(bakusaiLogin);
         Button menu=new Button(this);menu.setText("板一覧から追加");menu.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("掲示板を選択").setItems(new String[]{"爆サイ","ふたば","あにまん"},(d,n)->{
             String kind=new String[]{"bakusai","futaba","animanch"}[n];if(n==0)new AlertDialog.Builder(this).setTitle("爆サイの地域").setItems(SiteBoardMenuProtocol.REGION_NAMES,(r,index)->loadMenu(kind,index)).setNegativeButton("キャンセル",null).show();else loadMenu(kind,0);
         }).setNegativeButton("キャンセル",null).show());rows.addView(menu);
-        Set<String> hosts=new HashSet<>();List<String> futaba=new ArrayList<>();
+        Set<String> hosts=new HashSet<>();hosts.add("bakusai.com");List<String> futaba=new ArrayList<>();
         for(String key:new TreeSet<>(gateway.boards.keySet())){
             SiteBoardProtocol.Board selected=gateway.boards.get(key);if(selected.kind.equals("futaba"))futaba.add(key);
             if(!hosts.add(selected.host))continue;Button auth=new Button(this);auth.setText("認証："+selected.host);auth.setOnClickListener(v->authenticate(selected));rows.addView(auth);
@@ -110,15 +123,28 @@ public final class SiteBoardSettingsActivity extends Activity {
                 .setPositiveButton("保存",(d,w)->gateway.prefs.edit().putString("password:"+board.url,key.getText().toString()).apply()).show();
     }
     private void authenticate(SiteBoardProtocol.Board board){
+        authenticate(board.host,board.url);
+    }
+    private void authenticate(String host,String url){
+        boolean bakusai="bakusai.com".equals(host);
         WebView web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
-            Uri uri=request.getUrl();if(SiteAuthenticationPolicy.allow(board.host,uri.toString(),request.isForMainFrame()))return false;
-            if(request.isForMainFrame()&&"https".equals(uri.getScheme()))try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(RuntimeException ignored){}return true;
+            Uri uri=request.getUrl();if(SiteAuthenticationPolicy.allow(host,uri.toString(),request.isForMainFrame()))return false;
+            if(!bakusai&&request.isForMainFrame()&&"https".equals(uri.getScheme()))try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(RuntimeException ignored){}return true;
         }});
-        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);TextView info=new TextView(this);info.setText("この掲示板の認証を行ってください。「認証情報を利用」を押すと、このサイトのCookieだけを閲覧・返信に利用します。");content.addView(info);content.addView(web,new LinearLayout.LayoutParams(-1,(int)(420*getResources().getDisplayMetrics().density)));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(board.host+"の認証").setView(content).setNegativeButton("閉じる",null).setPositiveButton("認証情報を利用",(d,w)->{
-            gateway.prefs.edit().putBoolean("cookies:"+board.host,true).putString("browserUa",web.getSettings().getUserAgentString()).apply();CookieManager.getInstance().flush();
-        }).create();dialog.setOnDismissListener(d->new Handler(Looper.getMainLooper()).post(web::destroy));dialog.show();web.loadUrl(board.url);
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);TextView info=new TextView(this);info.setText(bakusai
+                ?"Zauthの公式ページでログインし、爆サイへ戻ってから「認証情報を利用」を押してください。爆サイのCookieをブロックしている間は、閲覧・返信にログイン状態は反映されません。"
+                :"この掲示板の認証を行ってください。「認証情報を利用」を押すと、このサイトのCookieだけを閲覧・返信に利用します。");content.addView(info);content.addView(web,new LinearLayout.LayoutParams(-1,(int)(420*getResources().getDisplayMetrics().density)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(host+"の認証").setView(content).setNegativeButton("閉じる",null).setPositiveButton("認証情報を利用",null).create();
+        dialog.setOnDismissListener(d->new Handler(Looper.getMainLooper()).post(web::destroy));dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(bakusai&&!SiteAuthenticationPolicy.bakusaiReturn(web.getUrl())){
+                Toast.makeText(this,"ログイン後、爆サイへ戻ってから押してください",Toast.LENGTH_SHORT).show();return;
+            }
+            gateway.prefs.edit().putBoolean("cookies:"+host,true).putString("browserUa",web.getSettings().getUserAgentString()).apply();
+            CookieManager.getInstance().flush();dialog.dismiss();
+        });
+        web.loadUrl(url);
     }
     private void message(String text){new AlertDialog.Builder(this).setMessage(text).setPositiveButton("閉じる",null).show();}
 }

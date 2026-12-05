@@ -18,8 +18,9 @@ import org.jsoup.nodes.Element;
 /** Opt-in loopback transport for ChMate's standard subject/DAT/posting reader. */
 final class SiteBoardGateway {
     static final String PREFS="haiagaru.site-boards";
+    static final String BLOCK_BAKUSAI_COOKIES="blockBakusaiCookies";
     static boolean backupSetting(String key){
-        return "enabled".equals(key)||"boards".equals(key)||key.startsWith("boardEnabled:")||key.startsWith("listLimit:")||key.startsWith("cookies:")
+        return "enabled".equals(key)||"boards".equals(key)||BLOCK_BAKUSAI_COOKIES.equals(key)||key.startsWith("boardEnabled:")||key.startsWith("listLimit:")||key.startsWith("cookies:")
             ||key.startsWith("bbs.haiagaru_")&&key.endsWith(".enable");
     }
     static final String KEY_PATTERN="h(?:[bfa])?[a-f0-9]{32}";
@@ -940,6 +941,7 @@ final class SiteBoardGateway {
     private static String hashBytes(byte[] bytes){try{byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder out=new StringBuilder();for(byte b:digest)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}catch(Exception impossible){throw new IllegalStateException(impossible);}}
     private final class HttpTransport implements Transport {
         private final SiteSessionCookies sessionCookies=new SiteSessionCookies();
+        private final ThumbnailRequestPacing.Gate bakusaiReads=new ThumbnailRequestPacing.Gate(850);
         @Override public Response get(String url)throws IOException{
             return getThumbnail(null,url);
         }
@@ -952,7 +954,8 @@ final class SiteBoardGateway {
         private Response getPreview(Context context,String url,SiteBoardProtocol.Board opening,String id)throws IOException{
             for(int hop=0;hop<4;hop++){
                 String addressForHop=url;
-                Response r=ThumbnailRequestPacing.fetch(context,addressForHop,gate->{
+                boolean bakusai="bakusai.com".equals(ThumbnailRequestPacing.host(addressForHop));
+                Response r=bakusai?bakusaiRead(context,addressForHop,null,opening,id):ThumbnailRequestPacing.fetch(context,addressForHop,gate->{
                     Response response=request(addressForHop,null,null,null,null,opening,id);
                     if(gate!=null)gate.check(response.status,response.retryAfter);
                     return response;
@@ -961,12 +964,24 @@ final class SiteBoardGateway {
                 if(r.status==200&&"bakusai.com".equals(address.getHost())&&address.getPath().startsWith("/thr_res/")&&SiteBoardProtocol.bakusaiEmptyMobile(r.text())){
                     // The public mobile page sometimes omits both article and replies. Try its
                     // desktop representation once; never change the user's stored browser UA.
-                    Response desktop=request(url,null,null,null,"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36");
+                    Response desktop=bakusaiRead(context,url,"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",null,null);
                     if(desktop.status==200&&Jsoup.parse(desktop.text()).selectFirst("#title_thr")!=null)r=desktop;
                 }
                 if(r.status<300||r.status>=400||r.location==null)return r;
                 String target=SiteBoardProtocol.resolve(url,r.location);if(target==null||!URI.create(url).getHost().equals(URI.create(target).getHost()))throw new IOException("別サイトでの確認が必要です");url=target;
             }throw new IOException("移動が多すぎます");
+        }
+        private Response bakusaiRead(Context context,String url,String userAgent,SiteBoardProtocol.Board opening,String id)throws IOException{
+            try{
+                boolean slowerThumbnails=context!=null&&ThreadListThumbnailSettings.pacedHosts(context).contains("bakusai.com");
+                return bakusaiReads.fetch(slowerThumbnails?2000:0,gate->{
+                    Response response=request(url,null,null,null,userAgent,opening,id);
+                    if(response.status==429||response.status==503&&response.retryAfter!=null)gate.defer(response.retryAfter);
+                    return response;
+                });
+            }catch(ThumbnailRequestPacing.Deferred deferred){
+                throw new IOException("爆サイからアクセス制限の応答があったため、追加取得を一時停止しました。時間をおいて再取得してください。",deferred);
+            }
         }
         @Override public Response post(SitePostProtocol.Plan plan,String target)throws IOException{
             String boundary="Haiagaru-"+UUID.randomUUID().toString();byte[] body=SitePostProtocol.encoded(plan,boundary);
@@ -982,10 +997,12 @@ final class SiteBoardGateway {
             URI uri=URI.create(address);String host=uri.getHost();boolean boardMenu="bbs-menu.pages.dev".equals(host)&&body==null&&uri.getRawQuery()==null&&(uri.getPath().matches("/bakusai_bbsmenu/[a-z]+_bbsmenu\\.json")||uri.getPath().equals("/animanch_bbsmenu/bbsmenu.json"));
             if(!"https".equals(uri.getScheme())||uri.getPort()!=-1||uri.getUserInfo()!=null||!(boardMenu||SiteBoardProtocol.FUTABA_RANKING.equals(address)||"bakusai.com".equals(host)||"img2.bakusai.com".equals(host)||"bbs.animanch.com".equals(host)||host!=null&&host.matches("[a-z0-9-]+\\.2chan\\.net")))throw new IOException("未対応の接続先です");
             HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(15000);
-            boolean useCookies=prefs.getBoolean("cookies:"+host,false);
+            boolean blockCookies=SiteAuthenticationPolicy.blockCookies(host,prefs.getBoolean(BLOCK_BAKUSAI_COOKIES,false));
+            boolean useCookies=!blockCookies&&prefs.getBoolean("cookies:"+host,false);
+            boolean useSessionCookies=!blockCookies&&(host.endsWith(".2chan.net")||host.equals("bakusai.com"));
             String ua=overrideUa!=null?overrideUa:SiteAuthenticationPolicy.userAgent(host,useCookies,prefs.getString("browserUa",System.getProperty("http.agent","Haiagaru")));c.setRequestProperty("User-Agent",ua);
             if(useCookies){String cookie=CookieManager.getInstance().getCookie(address);if(cookie!=null&&!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}
-            if((host.endsWith(".2chan.net")||host.equals("bakusai.com"))&&c.getRequestProperty("Cookie")==null){String cookie=sessionCookies.header(uri);if(!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}
+            if(useSessionCookies&&c.getRequestProperty("Cookie")==null){String cookie=sessionCookies.header(uri);if(!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}
             if(body==null){
                 String cookie=c.getRequestProperty("Cookie");
                 String catalogueCookies=SiteBoardProtocol.catalogueCookies(uri,cookie);
@@ -994,7 +1011,7 @@ final class SiteBoardGateway {
             try{
                 if(body!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Referer",referer);c.setRequestProperty("Origin","https://"+host);if("bbs.animanch.com".equals(host))c.setRequestProperty("X-Requested-With","XMLHttpRequest");c.setRequestProperty("Content-Type",contentType);c.setFixedLengthStreamingMode(body.length);try(OutputStream output=c.getOutputStream()){output.write(body);}}
                 int status=c.getResponseCode();String type=c.getContentType();if(type==null)type="application/octet-stream";
-                if(host.endsWith(".2chan.net")||host.equals("bakusai.com"))sessionCookies.receive(uri,c.getHeaderFields());
+                if(useSessionCookies)sessionCookies.receive(uri,c.getHeaderFields());
                 if(useCookies)for(Map.Entry<String,List<String>> h:c.getHeaderFields().entrySet())if("Set-Cookie".equalsIgnoreCase(h.getKey()))for(String value:h.getValue())CookieManager.getInstance().setCookie(address,value);
                 InputStream stream=status<400?c.getInputStream():c.getErrorStream();ByteArrayOutputStream data=new ByteArrayOutputStream();
                 if(stream!=null&&status==200&&opening!=null)try(InputStream in=new FilterInputStream(stream){
