@@ -103,6 +103,10 @@ public final class ResponseMenuSettings {
         if(ResponseMultiSelection.hideSearch(id))return false;
         Context context = Haiagaru.applicationContextForExtension();
         String key=longPressKey(id);
+        if (id == ResponseNotes.MENU) {
+            JSONObject note = savedButton(savedSettings(), id);
+            if (note != null && note.has("visible")) return note.optBoolean("visible", false);
+        }
         if(context!=null){
             android.content.SharedPreferences prefs=context.getSharedPreferences("haiagaru_response_actions",0);
             // Older Wacchoi toggles wrote both the name-menu key and visibility.
@@ -147,6 +151,29 @@ public final class ResponseMenuSettings {
     }
     static void storeVisibility(android.content.SharedPreferences prefs,int id,int mode){
         prefs.edit().putInt(visibilityKey(id),mode).apply();
+        if (id != ResponseNotes.MENU) return;
+        Context context = Haiagaru.applicationContextForExtension();
+        JSONObject settings = savedSettings();
+        JSONObject note = savedButton(settings, id);
+        if (context != null && note != null) {
+            try {
+                note.put("visible", mode == 1);
+                context.getSharedPreferences("resMenuDialog", 0).edit()
+                        .putString("toolbarSettings", settings.toString()).apply();
+            } catch (org.json.JSONException error) {
+                android.util.Log.w("Haiagaru", "Unable to update note toolbar visibility", error);
+            }
+        }
+    }
+
+    private static JSONObject savedButton(JSONObject settings, int id) {
+        JSONArray rows = settings == null ? null : settings.optJSONArray("buttons");
+        if (rows == null) return null;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row != null && rowId(row) == id) return row;
+        }
+        return null;
     }
     static void addWacchoiSearchSetting(android.widget.LinearLayout root, android.app.Activity activity) {
         android.widget.LinearLayout layout=SettingsSection.add(root,"ﾜｯﾁｮｲ長押し操作","コピー・検索・NG登録の表示項目",true);

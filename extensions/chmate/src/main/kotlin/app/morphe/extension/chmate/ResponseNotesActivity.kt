@@ -56,8 +56,17 @@ internal class ResponseNotesScreen(
     private fun openLink(address: String) {
         val url = PreviewUrls.normalize(address) ?: return
         try {
-            val intent = if (internalLinks) BoardUrlPicker.destination(activity, url, true)
-                else Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            val web = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            val intent = when {
+                !internalLinks -> web
+                BoardUrlPicker.threadUrl(url) -> BoardUrlPicker.destination(activity, url, true)
+                else -> {
+                    if (android.preference.PreferenceManager.getDefaultSharedPreferences(activity)
+                            .getBoolean("enableCustomTabs", true)
+                        && XPostPreviewTouch.openCustomTab(activity, url)) return
+                    web.setClassName(activity, "jp.syoboi.a2chMate.activity.WebViewActivity")
+                }
+            }
             activity.startActivity(intent)
         } catch (unavailable: android.content.ActivityNotFoundException) {
             android.widget.Toast.makeText(activity, "リンクを開けませんでした", android.widget.Toast.LENGTH_SHORT).show()

@@ -1007,8 +1007,7 @@ public final class Haiagaru {
             startupPreferences.edit().putBoolean("chtoio",true)
                     .putBoolean("chtoioDefaultOnMigrationV1",true).apply();
         if(!startupPreferences.getBoolean("bottomFilterOpaqueMigrationV1",false))
-            startupPreferences.edit().putBoolean(QuickFilterOptions.TRANSPARENT,false)
-                    .putBoolean("bottomFilterOpaqueMigrationV1",true).apply();
+            startupPreferences.edit().putBoolean("bottomFilterOpaqueMigrationV1",true).apply();
         WacchoiSuffixNg.scheduleExpiry(appContext);
         TemporaryIdNg.schedule(appContext);
         runtimePackageName = appContext.getPackageName();
@@ -1126,8 +1125,7 @@ public final class Haiagaru {
                 + "Device: " + Build.MANUFACTURER + " " + Build.MODEL + "\n"
                 + "Thread: " + thread.getName() + "\n\n"
                 + stackTrace;
-        CrashReportDelivery.enqueue(context, "Crash", now.getTime(), report);
-        writeDownloadLog(context, "chmate-crash-" + fileTimestamp + ".txt", report);
+        writeReportLog(context, "Crash", now.getTime(), "chmate-crash-" + fileTimestamp + ".txt", report);
     }
 
     /** Shared, explicit version fields for crash and Android-confirmed ANR reports. */
@@ -1174,7 +1172,17 @@ public final class Haiagaru {
     }
 
     /** Writes a UTF-8 report to Downloads/Haiagaru on every supported Android release. */
-    static void writeDownloadLog(Context context, String fileName, String report)
+    static void writeReportLog(Context context, String type, long time, String name, String report)
+            throws IOException {
+        Uri saved = null;
+        try {
+            saved = writeDownloadLog(context, name, report);
+        } finally {
+            CrashReportDelivery.enqueue(context, type, time, report, name, saved);
+        }
+    }
+
+    static Uri writeDownloadLog(Context context, String fileName, String report)
             throws IOException {
         if (context == null) throw new IOException("No context available for Downloads log");
         if (Build.VERSION.SDK_INT >= 29) {
@@ -1205,7 +1213,7 @@ public final class Haiagaru {
                     context.getContentResolver().delete(uri, null, null);
                 }
             }
-            return;
+            return uri;
         }
 
         File directory = new File(
@@ -1215,9 +1223,11 @@ public final class Haiagaru {
         if (!directory.isDirectory() && !directory.mkdirs()) {
             throw new IOException("Unable to create " + directory);
         }
-        try (OutputStream output = new FileOutputStream(new File(directory, fileName))) {
+        File file = new File(directory, fileName);
+        try (OutputStream output = new FileOutputStream(file)) {
             writeUtf8(output, report);
         }
+        return Uri.fromFile(file);
     }
 
     private static void writeUtf8(OutputStream output, String text) throws IOException {
@@ -5456,7 +5466,7 @@ public final class Haiagaru {
         TextView description = new TextView(activity);
         description.setText(text(
                 "5ch.ioの板が「外部板」と「5ch本来の板」の2種類に重複した場合に、ChMate内部の板一覧から片方を一括削除します。"
-                        + "削除する側を選択できます。スレ履歴やDATは削除しません。",
+                        + "IOMate形式の外部板キーや、使われていないループバック板も整理できます。スレ履歴やDATは削除しません。",
                 "If 5ch.io boards exist both as external boards and native 5ch boards, remove one side in ChMate's internal board list."
                         + "Choose which side to remove. Thread history and DAT files are not removed."
         ));
@@ -5481,36 +5491,38 @@ public final class Haiagaru {
     private static void showBoardCleanupChoice(Activity activity) {
         String[] choices = new String[]{
                 text("外部板扱いの5ch.ioを削除（Haiagaruの5ch板を残す）", "Remove external-board 5ch.io entries (keep Haiagaru native boards)"),
-                text("5ch扱いの5ch.ioを削除（外部板扱いを残す）", "Remove native 5ch 5ch.io entries (keep external-board entries)")
+                text("5ch扱いの5ch.ioを削除（外部板扱いを残す）", "Remove native 5ch 5ch.io entries (keep external-board entries)"),
+                text("すべての外部板の登録をクリア（標準板を残す）", "Clear external board entries (keep native boards)")
         };
         new HaiagaruDialog.Builder(activity)
                 .setTitle(text("削除する板の種類", "Boards to remove"))
                 .setSingleChoiceItems(choices, 0, (dialog, which) -> {
                     dialog.dismiss();
-                    boolean removeExternal = which == 0;
+                    String message = which == 0
+                            ? "外部板扱いの5ch.io、IOMate形式の旧登録、使われていないループバック板を削除します。"
+                            : which == 1 ? "5ch扱いの5ch.ioを板一覧から削除します。"
+                            : "ユーザーが登録した外部板を含め、ChMateの板一覧の外部板を削除します。";
                     new HaiagaruDialog.Builder(activity)
                             .setTitle(text("内部データを変更します", "Modify internal data"))
-                            .setMessage(removeExternal
-                                    ? text("外部板扱いの5ch.ioを板一覧から削除します。スレ履歴とDATは残ります。", "External-board 5ch.io entries will be removed from the board list. Thread history and DAT remain.")
-                                    : text("5ch扱いの5ch.ioを板一覧から削除します。スレ履歴とDATは残ります。", "Native 5ch 5ch.io entries will be removed from the board list. Thread history and DAT remain."))
+                            .setMessage(message + "スレ履歴とDATは残ります。")
                             .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(text("削除", "Remove"), (confirm, ignored) -> removeDuplicateBoardsAsync(activity, removeExternal))
+                            .setPositiveButton(text("削除", "Remove"), (confirm, ignored) -> removeDuplicateBoardsAsync(activity, which))
                             .show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private static void removeDuplicateBoardsAsync(Activity activity, boolean removeExternal) {
+    private static void removeDuplicateBoardsAsync(Activity activity, int mode) {
         Toast.makeText(activity, text("板一覧を確認中…", "Inspecting board list…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
-                int removed = removeDuplicateBoards(activity.getApplicationContext(), removeExternal);
+                int removed = removeDuplicateBoards(activity.getApplicationContext(), mode);
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing()) return;
                     Toast.makeText(activity, text(
-                            "5ch.io板を" + removed + "件削除しました。ChMateを再起動してください。",
-                            "Removed " + removed + " 5ch.io board entries. Restart ChMate to refresh the list."
+                            "板を" + removed + "件削除しました。ChMateを再起動してください。",
+                            "Removed " + removed + " board entries. Restart ChMate to refresh the list."
                     ), Toast.LENGTH_LONG).show();
                 });
             } catch (Throwable error) {
@@ -5526,7 +5538,7 @@ public final class Haiagaru {
         }, "Haiagaru-board-cleanup").start();
     }
 
-    private static int removeDuplicateBoards(Context context, boolean removeExternal) throws IOException {
+    private static int removeDuplicateBoards(Context context, int mode) throws IOException {
         File database = context.getDatabasePath("roidon.sqlite");
         if (database == null || !database.isFile()) {
             throw new IOException("roidon.sqlite が見つかりません");
@@ -5537,32 +5549,23 @@ public final class Haiagaru {
             List<String> columns = databaseTableColumns(db, "boards");
             if (columns.isEmpty()) throw new IOException("boardsテーブルが見つかりません");
             String idColumn = findDatabaseColumn(columns, "_id", "id");
-            StringBuilder select = new StringBuilder("SELECT ")
-                    .append(idColumn == null ? "rowid" : quoteDatabaseIdentifier(idColumn));
-            for (String column : columns) {
-                select.append(',').append(quoteDatabaseIdentifier(column));
-            }
-            select.append(" FROM boards");
+            String external = findDatabaseColumn(columns, "is_external", "isExternal");
+            String name = findDatabaseColumn(columns, "name");
+            String server = findDatabaseColumn(columns, "server");
+            if (external == null || name == null || server == null) throw new IOException("外部板を識別する列が見つかりません");
+            String id = idColumn == null ? "rowid" : quoteDatabaseIdentifier(idColumn);
+            String select = "SELECT " + id + "," + quoteDatabaseIdentifier(name) + ","
+                    + quoteDatabaseIdentifier(server) + "," + quoteDatabaseIdentifier(external) + " FROM boards";
+            SiteBoardGateway gateway = mode == 0 ? SiteBoardGateway.get(context) : null;
             ArrayList<String> deleteIds = new ArrayList<>();
             db.beginTransaction();
-            try (Cursor cursor = db.rawQuery(select.toString(), null)) {
+            try (Cursor cursor = db.rawQuery(select, null)) {
                 while (cursor.moveToNext()) {
-                    ArrayList<String> identity = new ArrayList<>();
-                    for (int index = 0; index < columns.size(); index++) {
-                        String column = columns.get(index).toLowerCase(Locale.ROOT);
-                        if (column.contains("server") || column.contains("board")
-                                || column.contains("bbs") || column.equals("name") || column.contains("url")) {
-                            String value = cursor.getString(index + 1);
-                            if (value != null) identity.add(value);
-                        }
-                    }
-                    boolean io = containsIoBoard(identity);
-                    boolean encoded = containsExternalIoBoard(identity);
-                    if (!io || (removeExternal ? !encoded : encoded)) continue;
-                    deleteIds.add(cursor.getString(0));
+                    if (BoardCleanup.matches(mode, cursor.getString(1), cursor.getString(2),
+                            cursor.getInt(3) != 0, gateway)) deleteIds.add(cursor.getString(0));
                 }
                 String where = (idColumn == null ? "rowid" : quoteDatabaseIdentifier(idColumn)) + "=?";
-                for (String id : deleteIds) db.delete("boards", where, new String[]{id});
+                for (String rowId : deleteIds) db.delete("boards", where, new String[]{rowId});
                 db.setTransactionSuccessful();
             } finally {
                 db.endTransaction();
@@ -5586,21 +5589,6 @@ public final class Haiagaru {
             throw new IOException("boardsテーブルの構造を読み取れません", error);
         }
         return columns;
-    }
-
-    private static boolean containsIoBoard(List<String> values) {
-        for (String value : values) {
-            String normalized = value.toLowerCase(Locale.ROOT);
-            if (normalized.contains("5ch.io") || normalized.contains("5ch%2eio")) return true;
-        }
-        return false;
-    }
-
-    private static boolean containsExternalIoBoard(List<String> values) {
-        for (String value : values) {
-            if (value.toLowerCase(Locale.ROOT).contains("5ch.io%2f")) return true;
-        }
-        return false;
     }
 
     private static String findDatabaseColumn(List<String> columns, String... names) {
@@ -6220,31 +6208,33 @@ public final class Haiagaru {
     }
 
     private static final Handler MEDIA_REFRESH_HANDLER = new Handler(Looper.getMainLooper());
-    private static boolean mediaRefreshPending;
+    private static long firstMediaCompletion;
+    private static final Runnable MEDIA_REFRESH = () -> {
+        synchronized (MEDIA_REFRESH_HANDLER) { firstMediaCompletion = 0; }
+        Activity activity = resumedActivity.get();
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed())
+            refreshImgurList(activity.getWindow().getDecorView());
+    };
     static void refreshImgurAttachments() {
         synchronized (MEDIA_REFRESH_HANDLER) {
-            if (mediaRefreshPending) return;
-            mediaRefreshPending = true;
-            // Album/frame completions often arrive together. Rebind once for
-            // the batch instead of relaying out the entire response list each time.
-            MEDIA_REFRESH_HANDLER.postDelayed(() -> {
-                synchronized (MEDIA_REFRESH_HANDLER) { mediaRefreshPending = false; }
-                Activity activity = resumedActivity.get();
-                if (activity != null && !activity.isFinishing() && !activity.isDestroyed())
-                    refreshImgurList(activity.getWindow().getDecorView());
-            }, 80);
+            long now = android.os.SystemClock.uptimeMillis();
+            if (firstMediaCompletion == 0) firstMediaCompletion = now;
+            MEDIA_REFRESH_HANDLER.removeCallbacks(MEDIA_REFRESH);
+            MEDIA_REFRESH_HANDLER.postAtTime(MEDIA_REFRESH, Math.min(now + 130, firstMediaCompletion + 320));
         }
     }
 
     private static void refreshImgurList(android.view.View view) {
         if (!view.isShown()) return;
         if (view instanceof android.widget.ListView) {
-            ReadingPosition.beforeMediaRefresh(view);
             android.widget.ListAdapter adapter = ((android.widget.ListView) view).getAdapter();
             if (adapter instanceof android.widget.HeaderViewListAdapter)
                 adapter = ((android.widget.HeaderViewListAdapter) adapter).getWrappedAdapter();
-            if (adapter instanceof android.widget.BaseAdapter)
+            if (adapter instanceof android.widget.BaseAdapter && ExtraQuickFilters.isResponseAdapter(adapter)) {
+                ReadingPosition.beforeMediaRefresh(view);
                 ((android.widget.BaseAdapter) adapter).notifyDataSetChanged();
+                return;
+            }
         }
         // Later ChMate generations can host responses in a RecyclerView.
         // Notify only existing visible adapters; never recreate tabs or reorder rows.
@@ -6252,9 +6242,10 @@ public final class Haiagaru {
             if (!"androidx.recyclerview.widget.RecyclerView".equals(type.getName())) continue;
             try {
                 Object adapter = type.getMethod("getAdapter").invoke(view);
-                if (adapter != null) {
+                if (ExtraQuickFilters.isResponseAdapter(adapter)) {
                     ReadingPosition.beforeMediaRefresh(view);
                     adapter.getClass().getMethod("notifyDataSetChanged").invoke(adapter);
+                    return;
                 }
             } catch (ReflectiveOperationException | RuntimeException error) {
                 Log.w(LOG_TAG, "Could not refresh resolved Imgur attachments", error);

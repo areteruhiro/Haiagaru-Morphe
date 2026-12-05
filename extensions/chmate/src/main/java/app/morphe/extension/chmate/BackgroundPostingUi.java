@@ -406,7 +406,7 @@ public final class BackgroundPostingUi {
             // Treating that cleanup as a posting failure caused the false
             // "キャンセルされました" result after "書き込みました".
             if (binding == null || !isError(result, binding.version)) return;
-            nativeFailure(fragment, failureMessage(result));
+            nativeFailure(fragment, BePostingError.displayMessage(failureMessage(result)));
         } catch (Throwable error) {
             android.util.Log.w(TAG, "Could not restore editor after native post error", error);
         }
@@ -415,7 +415,7 @@ public final class BackgroundPostingUi {
     /** New-thread coroutine failures do not use the reply callback classes. */
     public static void nativeFailure(Object fragment, Object reason) {
         if (reason == null || isCancellation(reason)) return;
-        nativeFailure(fragment, failureMessage(reason));
+        nativeFailure(fragment, BePostingError.displayMessage(failureMessage(reason)));
     }
 
     public static void nativeFailure(Object fragment) {
@@ -661,8 +661,7 @@ public final class BackgroundPostingUi {
 
     static void migrateSetting(android.content.SharedPreferences preferences) {
         if (preferences.getBoolean("backgroundPostingOptInMigrationV1", false)) return;
-        preferences.edit().putBoolean(ENABLED, false)
-                .putBoolean("backgroundPostingOptInMigrationV1", true).apply();
+        preferences.edit().putBoolean("backgroundPostingOptInMigrationV1", true).apply();
     }
 
     private static boolean enabled(Activity activity) {

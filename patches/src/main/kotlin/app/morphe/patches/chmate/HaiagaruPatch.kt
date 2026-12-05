@@ -3747,6 +3747,15 @@ private fun BytecodePatchContext.patchPostingErrorCallbacks(version: String) {
         "0.8.10.242 dev" -> {
             val prefix = "Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment\$"
             hookResult(prefix + "read;", "d", "Ljava/lang/Object;")
+            val errorModel = mutableClassDefBy("Ljp/syoboi/a2chMate/feature/resedit/ResEditFragmentViewModel;")
+            val errorDisplay = errorModel.methods.single {
+                it.name == "b" && it.parameterTypes == listOf("Ljava/lang/String;")
+                    && it.returnType == "Lo/getCurrentApplicationState;"
+            }
+            errorDisplay.addInstructionsWithLabels(0, """
+                invoke-static/range {p1 .. p1}, Lapp/morphe/extension/chmate/BePostingError;->displayMessage(Ljava/lang/String;)Ljava/lang/String;
+                move-result-object p1
+            """.trimIndent())
             val owner = mutableClassDefBy("Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment;")
             val method = owner.methods.single {
                 it.name == "a" && it.parameterTypes == listOf(owner.type, "Ljava/lang/Throwable;")
