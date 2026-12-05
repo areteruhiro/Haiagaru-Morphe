@@ -30,7 +30,7 @@ final class ReleaseFeatureOptions {
         READING_POSITION_CARD_DEFAULT("1.47.0"), EXTRA_QUICK_FILTERS("1.47.0"), KYODEMO_TOOLBAR_PALETTE("1.49.0"),
         ANIMANCH_HEART("1.49.0"), CRASH_REPORTING("1.49.0"), GIGAFILE_BUTTON("1.49.0"), GIGAFILE_LINK_MODE("1.49.0"),
         FUTABA_DIRECT_POSTING("1.49.0"), FUTABA_OFFICIAL_POSTING("1.49.0"), EXPERT_PERFORMANCE("1.49.2"), BACKGROUND_POSTING_OPT_IN("1.50.4"),
-        SHORT_BOARD_THREADS("1.50.0"), THREAD_TAB_GROUPS("1.52.0"), HIDE_IMAGE_BOTTOM_ACTIONS("1.52.0"), DIRECT_COPY_GESTURE("1.52.0"), DIRECT_BOARD("1.54.0"), WIFI_MEDIA_FETCH_OPTIONS("1.54.0"), POSTER_ID_CHAIN_OPTIMIZATION("1.55.0"), TEMPORARY_ID_NG("1.58.0"), MEDIA_CACHE_BUDGET("1.58.0"), FIVE_CH_POSTING_HELP("1.58.0");
+        SHORT_BOARD_THREADS("1.50.0"), THREAD_TAB_GROUPS("1.52.0"), HIDE_IMAGE_BOTTOM_ACTIONS("1.52.0"), DIRECT_COPY_GESTURE("1.52.0"), DIRECT_BOARD("1.54.0"), WIFI_MEDIA_FETCH_OPTIONS("1.54.0"), POSTER_ID_CHAIN_OPTIMIZATION("1.55.0"), TEMPORARY_ID_NG("1.58.0"), MEDIA_CACHE_BUDGET("1.58.0"), FIVE_CH_POSTING_HELP("1.58.0"), DEVICE_INFO_ONLY_WARNING("1.58.0"), NOTE_LINK_PREVIEWS("1.58.0");
 
         final String version;
         Option(String version) { this.version = version; }
@@ -40,7 +40,7 @@ final class ReleaseFeatureOptions {
                 case WIFI_MEDIA_FETCH_OPTIONS:case MEDIA_CACHE_BUDGET:return "画像・動画";
                 case BACKGROUND_POSTING_OPT_IN:case EXPERT_PERFORMANCE:return "エキスパート設定";
                 case DIRECT_COPY_GESTURE:case THREAD_TAB_GROUPS:case SHORT_BOARD_THREADS:return "表示・検索";
-                case FIVE_CH_POSTING_HELP:case FUTABA_DIRECT_POSTING:case FUTABA_OFFICIAL_POSTING:return "履歴・投稿";
+                case DEVICE_INFO_ONLY_WARNING:case FIVE_CH_POSTING_HELP:case FUTABA_DIRECT_POSTING:case FUTABA_OFFICIAL_POSTING:return "履歴・投稿";
                 case ANIMANCH_HEART:case CRASH_REPORTING:case SETTINGS_LINKS:case SITE_GROUPS:case EDGE:case ORG:case BAKUSAI:case FUTABA:case ANIMAN:return "アプリ・通信";
                 case WACCHOI_COPY_UPPER:case WACCHOI_COPY_LOWER:case WACCHOI_COPY_PARENS:
                 case THREAD_REPORTER_COPY:case REPORTER_SEARCH:case REPORTER_MENU:case REPORTER_BOARD:return "表示・検索";
@@ -67,6 +67,8 @@ final class ReleaseFeatureOptions {
         String description() {
             switch(this){
                 case FIVE_CH_POSTING_HELP:return FiveChPostingHelp.DESCRIPTION;
+                case DEVICE_INFO_ONLY_WARNING:return Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING_HELP;
+                case NOTE_LINK_PREVIEWS:return "メモの表示画面で画像・動画・GIF・リンクカードを個別に切り替え、リンクをChMate内で開けます。";
                 case MEDIA_CACHE_BUDGET:return "画像・動画キャッシュを保存期限と合計上限で整理し、Haiagaruの先行取得も停止できます。";
                 case DIRECT_BOARD:return "最大8個のボタンに移動先の板を登録して、HOME・スレ内から1タップで開きます。各番号のアイコンは「ツールバーのアイコン画像」で変更できます。配置・表示切替はChMate標準のツールバー設定で変更できます。";
                 case DIRECT_COPY_GESTURE:return "ChMateのジェスチャー設定に「長押しコピー ON／OFF」を追加します。ツールバーと同じ本文範囲選択の設定を切り替えます。初期OFF・ジェスチャー未割り当てです。";

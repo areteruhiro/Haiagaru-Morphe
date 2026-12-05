@@ -525,6 +525,19 @@ final class UpdateHistory {
                 images.setOnClickListener(view -> activity.startActivity(
                         new Intent(activity, RegisteredImageNgSettingsActivity.class)));
                 content.addView(images); break;
+            case NOTE_LINK_PREVIEWS:
+                toggle(content,activity,main,"メモに画像を表示","notesShowImages",true,null);
+                toggle(content,activity,main,"メモに動画を表示","notesShowVideos",true,null);
+                toggle(content,activity,main,"メモにGIFを表示","notesShowGifs",true,null);
+                toggle(content,activity,main,"メモにリンクカードを表示","notesShowLinkCards",true,null);
+                toggle(content,activity,main,"メモのリンクをChMate内で開く","notesOpenLinksInChMate",true,null);
+                break;
+            case DEVICE_INFO_ONLY_WARNING:
+                if ("0.8.10.242 dev".equals(RuntimeVersion.get(activity))) {
+                    toggle(content,activity,SettingsProfiles.prefs(activity),Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING_LABEL,
+                            Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING,true,null);
+                }
+                break;
             case FIVE_CH_POSTING_HELP:
                 toggle(content, activity, SettingsProfiles.prefs(activity), FiveChPostingHelp.LABEL,
                         FiveChPostingHelp.ENABLED, false, null);

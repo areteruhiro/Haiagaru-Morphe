@@ -2,11 +2,14 @@ package app.morphe.patches.chmate
 
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
 
 internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
     val type = when (version) {
@@ -35,6 +38,29 @@ internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
             return v0
         """.trimIndent())
         owner.methods.add(rectangle)
+
+        // RecyclerView scrolls to the focused child's full bounds independently of
+        // TextView.requestRectangleOnScreen. Keep normal focus delivery and skip
+        // only that reveal while the response's long-press selection is starting.
+        val recycler = mutableClassDefBy("Landroidx/recyclerview/widget/RecyclerView;")
+        val reveal = recycler.methods.single {
+            it.name == "requestChildOnScreen" &&
+                it.parameterTypes == listOf("Landroid/view/View;", "Landroid/view/View;") &&
+                it.returnType == "V"
+        }
+        val implementation = checkNotNull(reveal.implementation)
+        val first = implementation.instructions.first()
+        // The initial null branch only reads the focused-view parameter and
+        // either branch assigns v0 before the first original use.
+        check(implementation.registerCount > 3 && first.opcode == Opcode.IF_EQZ &&
+            (first as com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction).registerA ==
+                implementation.registerCount - 1)
+        reveal.addInstructionsWithLabels(0, """
+            invoke-static/range {p2 .. p2}, Lapp/morphe/extension/chmate/CardTextSelection;->suppressScroll(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :native_focus_reveal
+            return-void
+        """.trimIndent(), ExternalLabel("native_focus_reveal", first))
     }
     val original = owner.methods.single { it.name == "dispatchTouchEvent" &&
         it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/view/MotionEvent;") }

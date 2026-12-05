@@ -184,6 +184,13 @@ public final class SettingsProfiles {
         numberKey("hissiViewerTextZoom",100,130);
         booleanKey(PopularReplies.CUSTOM_THRESHOLD);defaultValue(PopularReplies.CUSTOM_THRESHOLD,false);
         booleanKey(PostEditorLimits.KEY);defaultValue(PostEditorLimits.KEY,true);
+        for (String key : new String[]{"notesShowImages", "notesShowVideos", "notesShowGifs",
+                "notesShowLinkCards", "notesOpenLinksInChMate"}) {
+            booleanKey(key);
+            defaultValue(key,true);
+        }
+        booleanKey(Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING);
+        defaultValue(Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING,true);
         booleanKey("chtoio");defaultValue("chtoio",true);
         booleanKey(SiteCards.LONG_PRESS);defaultValue(SiteCards.LONG_PRESS,true);
         booleanKey(SiteCards.EXPLICIT_ONLY);defaultValue(SiteCards.EXPLICIT_ONLY,true);

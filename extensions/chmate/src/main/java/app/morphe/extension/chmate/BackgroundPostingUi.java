@@ -94,9 +94,9 @@ public final class BackgroundPostingUi {
     /** The reader's original post-result path is already issuing its update. */
     public static void nativeReload(Object reader) {
         Binding pending = POST_REFRESH.get(reader);
-        if (pending == null || !pending.keepEditorUntilSuccess) return;
-        // The visible editor finishes through ChMate's own result path.
-        // Keep the fallback if a refresh that predates the post is still active.
+        if (pending == null) return;
+        // The same native result path can run after a backgrounded editor finishes.
+        // Keep our fallback only if ChMate would cancel a refresh already in progress.
         try {
             if (!readerDownloading(reader, pending.version)) POST_REFRESH.remove(reader);
         } catch (ReflectiveOperationException ignored) { }
@@ -104,6 +104,18 @@ public final class BackgroundPostingUi {
 
     static boolean keepEditorUntilSuccess(String url) {
         return HiddenIdRules.fiveCh(url) || GlobalTitleSearchRules.pink(url);
+    }
+
+    /** Hide only the rendered progress dialog; keep the native send state and callbacks. */
+    public static String visibleProgress(Object owner, String message) {
+        if (message == null) return null;
+        Binding binding = BINDINGS.get(owner);
+        if (binding == null || !binding.keepEditorUntilSuccess || !binding.refreshOnSuccess) return message;
+        Activity editor = binding.editor.get();
+        if (editor == null || !enabled(editor)) return message;
+        int resource = binding.version.contains("191") ? 0x7f1202ca
+                : binding.version.contains("226") ? 0x7f1002c0 : 0x7f1002bf;
+        return message.equals(editor.getString(resource)) ? null : message;
     }
 
     public static void nativePosted(Object callback) {

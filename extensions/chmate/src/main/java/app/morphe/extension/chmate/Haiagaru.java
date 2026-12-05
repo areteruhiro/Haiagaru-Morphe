@@ -3930,6 +3930,9 @@ public final class Haiagaru {
         String[] titleKeys={ThreadTitleActions.SHOW_REFRESH,ThreadTitleActions.SHOW_WATCH,ThreadTitleActions.SHOW_AUTH,ThreadTitleActions.SHOW_REPORTER};
         String[] titleLabels={"「更新対象に含む」を表示","「このスレの新着通知」を表示","「エッヂの閲覧認証」を表示","「記者IDをコピー」を表示"};
         for(int i=0;i<titleKeys.length;i++)live.toggle(addSwitch(titleMenu,activity,titleLabels[i],preferences.getBoolean(titleKeys[i],true)),titleKeys[i]);
+        TextView refreshTargetHelp = new TextView(activity);
+        refreshTargetHelp.setText("「更新対象に含む」は、板・スレを手動更新するときにこのスレの本文も取得します。ChMateのお気に入り（★）や巡回設定は別に管理されます。HOMEのラベル移動や並び替えで★は変わりません。");
+        titleMenu.addView(refreshTargetHelp);
         live.toggle(addSwitch(titleMenu,activity,"エッヂのスレタイトル＋URLコピーに記者IDを含める",preferences.getBoolean(EdgeReporterOptions.COPY_SUFFIX,true)),EdgeReporterOptions.COPY_SUFFIX);
         live.toggle(addSwitch(filters,activity,
                 "コピー・選択をHaiagaruポップアップで表示する",
@@ -3987,6 +3990,14 @@ public final class Haiagaru {
                 text("投稿上限・残り文字数・行数・1行上限と超過部分を表示", "Show posting limits, remaining length and excess text"),
                 preferences.getBoolean(PostEditorLimits.KEY,true));
         live.toggle(postingLimits,PostEditorLimits.KEY);
+        if ("0.8.10.242 dev".equals(RuntimeVersion.get(activity))) {
+            live.toggle(addSwitch(layout, activity, HIDE_DEVICE_INFO_ONLY_WARNING_LABEL,
+                    preferences.getBoolean(HIDE_DEVICE_INFO_ONLY_WARNING, true)),
+                    HIDE_DEVICE_INFO_ONLY_WARNING);
+            TextView deviceInfoWarningHelp = new TextView(activity);
+            deviceInfoWarningHelp.setText(HIDE_DEVICE_INFO_ONLY_WARNING_HELP);
+            layout.addView(deviceInfoWarningHelp);
+        }
         TextView postingLimitsHelp=new TextView(activity);
         postingLimitsHelp.setText(text("板設定からスレタイ・本文・行数・1行の上限を取得し、超えた部分を赤色で表示します。1行は改行までとして判定します。バイト制限の板はバイト数で判定します。取得できない上限は「上限未取得」と表示します。カウンターの長押しで再取得できます。OFFで上限表示と赤色表示を解除し、入力内容は保持します。",
                 "Reads board limits and highlights excess text in red. Byte-limited boards use their posting byte count. Missing limits stay unknown. Long-press a counter to refresh. Turning this off removes counters and highlights while retaining the draft."));
@@ -6074,6 +6085,15 @@ public final class Haiagaru {
 
     public static Context applicationContextForExtension() {
         return applicationContext;
+    }
+
+    static final String HIDE_DEVICE_INFO_ONLY_WARNING = "hideDeviceInfoOnlyWarning";
+    static final String HIDE_DEVICE_INFO_ONLY_WARNING_LABEL = "「端末情報以外にも何か書いてください」を非表示";
+    static final String HIDE_DEVICE_INFO_ONLY_WARNING_HELP =
+            "ChMate 242のみ。端末情報だけを入力した際の案内を隠します。送信の入力チェックは維持します。初期ONです。";
+
+    public static boolean hideDeviceInfoOnlyWarning() {
+        return FeatureSwitches.enabled(HIDE_DEVICE_INFO_ONLY_WARNING, true);
     }
 
     public static int mediaAutoFetchMode() {

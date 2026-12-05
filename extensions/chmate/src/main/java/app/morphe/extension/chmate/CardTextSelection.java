@@ -4,23 +4,25 @@ import android.os.SystemClock;
 import android.widget.TextView;
 import java.util.WeakHashMap;
 
-/** Prevent appended preview height from scrolling the row during native selection startup. */
+/** Keeps the tapped text in place while 242 starts native text selection. */
 public final class CardTextSelection {
-    private static final WeakHashMap<TextView,Long> STARTING=new WeakHashMap<>();
-    public static void begin(Object object){
-        if(!(object instanceof TextView))return;
-        TextView view=(TextView)object;CharSequence text=view.getText();
-        if(text==null)return;
-        CharSequence body=SiteCards.strip(text);
-        if(body.length()!=text.length()||XPostPreview.originalText(body).length()!=body.length())
-            STARTING.put(view,SystemClock.uptimeMillis()+350);
+    private static final long STARTUP_WINDOW_MS = 350;
+    private static final WeakHashMap<TextView, Long> STARTING = new WeakHashMap<>();
+
+    public static void begin(Object object) {
+        if (object instanceof TextView) {
+            STARTING.put((TextView) object, SystemClock.uptimeMillis() + STARTUP_WINDOW_MS);
+        }
     }
-    public static boolean suppressScroll(Object object){
-        if(!(object instanceof TextView))return false;
-        Long until=STARTING.get(object);
-        if(until==null)return false;
-        if(SystemClock.uptimeMillis()<=until)return true;
-        STARTING.remove(object);return false;
+
+    public static boolean suppressScroll(Object object) {
+        if (!(object instanceof TextView)) return false;
+        Long until = STARTING.get(object);
+        if (until == null) return false;
+        if (SystemClock.uptimeMillis() <= until) return true;
+        STARTING.remove(object);
+        return false;
     }
-    private CardTextSelection(){}
+
+    private CardTextSelection() {}
 }
