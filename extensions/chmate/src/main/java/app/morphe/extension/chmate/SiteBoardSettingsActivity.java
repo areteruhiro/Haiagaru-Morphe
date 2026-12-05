@@ -5,6 +5,8 @@ import android.content.*;
 import android.net.Uri;
 import android.os.*;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.*;
 import java.io.IOException;
@@ -160,15 +162,25 @@ public final class SiteBoardSettingsActivity extends Activity {
     private static void authenticate(Activity activity,SiteBoardGateway gateway,String host,String url){
         boolean bakusai="bakusai.com".equals(host);
         WebView web=new WebView(activity);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        web.setFocusableInTouchMode(true);
         web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
             Uri uri=request.getUrl();if(SiteAuthenticationPolicy.allow(host,uri.toString(),request.isForMainFrame()))return false;
             if(!bakusai&&request.isForMainFrame()&&"https".equals(uri.getScheme()))try{activity.startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(RuntimeException ignored){}return true;
         }});
         LinearLayout content=new LinearLayout(activity);content.setOrientation(LinearLayout.VERTICAL);TextView info=new TextView(activity);info.setText(bakusai
-                ?"Zauthの公式ページでログインし、爆サイへ戻ってから「認証情報を利用」を押してください。爆サイのCookieをブロックしている間は、閲覧・返信にログイン状態は反映されません。"
-                :"この掲示板の認証を行ってください。「認証情報を利用」を押すと、このサイトのCookieだけを閲覧・返信に利用します。");content.addView(info);content.addView(web,new LinearLayout.LayoutParams(-1,(int)(420*activity.getResources().getDisplayMetrics().density)));
+                ?"Zauthの公式ページでメールアドレス・LINE・X（旧Twitter）からログイン方法を選べます。爆サイへ戻ったら「認証情報を利用」を押してください。爆サイのCookieをブロックしている間は、閲覧・返信にログイン状態は反映されません。"
+                :"この掲示板の認証を行ってください。「認証情報を利用」を押すと、このサイトのCookieだけを閲覧・返信に利用します。");content.addView(info);
+        int webHeight = Math.round(420 * activity.getResources().getDisplayMetrics().density);
+        content.addView(web, new LinearLayout.LayoutParams(-1, webHeight, 1f));
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(host+"の認証").setView(content).setNegativeButton("閉じる",null).setPositiveButton("認証情報を利用",null).create();
         dialog.setOnDismissListener(d->new Handler(Looper.getMainLooper()).post(web::destroy));dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            // AlertDialog cannot see the editable HTML fields inside the WebView.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(bakusai&&!SiteAuthenticationPolicy.bakusaiReturn(web.getUrl())){
                 Toast.makeText(activity,"ログイン後、爆サイへ戻ってから押してください",Toast.LENGTH_SHORT).show();return;

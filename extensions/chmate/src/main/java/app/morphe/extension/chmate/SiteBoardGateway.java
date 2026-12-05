@@ -51,7 +51,7 @@ public final class SiteBoardGateway {
     }
     private static volatile SiteBoardGateway instance;
     static final int BAKUSAI_READ_INTERVAL_MS = 2500;
-    static final int BAKUSAI_DAT_READ_TIMEOUT_MS = 120_000;
+    static final int BAKUSAI_READ_TIMEOUT_MS = 120_000;
     private static final long BAKUSAI_PAGINATION_BUDGET_MS = 90_000;
     final SharedPreferences prefs;final Transport transport;
     final Map<String,SiteBoardProtocol.Board> boards=new ConcurrentHashMap<>();
@@ -609,6 +609,7 @@ public final class SiteBoardGateway {
         finally{clients.remove(client);try{client.close();}catch(IOException ignored){}}
     }
     private byte[] subject(String key, SiteBoardProtocol.Board board, BakusaiReadProgress progress) throws IOException {
+        long deadline = android.os.SystemClock.elapsedRealtime() + BAKUSAI_PAGINATION_BUDGET_MS;
         String listing = page(board.indexUrl());
         if (board.path.equals("yamibaito/") || SiteBoardProtocol.webDestination(board, listing) != null) {
             prefs.edit().putBoolean("yamiBoard:" + key, true).apply();
@@ -619,6 +620,8 @@ public final class SiteBoardGateway {
         if (progress != null) {
             topics = BakusaiCatalogue.topics(board, listing, url -> {
                 if (!boardEnabled(key)) throw new IOException("使用しない板です");
+                if (android.os.SystemClock.elapsedRealtime() >= deadline)
+                    throw new SocketTimeoutException("爆サイのスレ一覧の追加取得に時間がかかっています");
                 progress.waiting(bakusaiListInterval());
                 return page(url);
             }, listLimit(key));
@@ -639,21 +642,23 @@ public final class SiteBoardGateway {
         return SiteNativeData.subject(topics);
     }
 
-    public static int bakusaiDatReadTimeout(Object url, int original) {
-        if (instance == null || url == null || original <= 0 || original >= BAKUSAI_DAT_READ_TIMEOUT_MS)
+    public static int bakusaiReadTimeout(Object url, int original) {
+        if (instance == null || url == null || original <= 0 || original >= BAKUSAI_READ_TIMEOUT_MS)
             return original;
-        return isBakusaiDat(url.toString()) ? BAKUSAI_DAT_READ_TIMEOUT_MS : original;
+        return isBakusaiReadingRoute(url.toString()) ? BAKUSAI_READ_TIMEOUT_MS : original;
     }
 
-    static boolean isBakusaiDat(String address) {
+    static boolean isBakusaiReadingRoute(String address) {
         SiteBoardGateway gateway = instance;
         if (gateway == null || address == null || !address.startsWith("http://127.0.0.1:")) return false;
         int port = gateway.port;
         if (!HttpsTransport.isSiteBoardEndpoint(port)) return false;
         String origin = "http://127.0.0.1:" + port;
         if (!address.startsWith(origin + "/")) return false;
-        Matcher route = RoutePatterns.BOARD_ROUTE.matcher(address.substring(origin.length()));
-        if (!route.matches() || route.group(3) == null) return false;
+        int query = address.indexOf('?', origin.length());
+        String path = query == -1 ? address.substring(origin.length()) : address.substring(origin.length(), query);
+        Matcher route = RoutePatterns.BOARD_ROUTE.matcher(path);
+        if (!route.matches() || "SETTING.TXT".equals(route.group(2))) return false;
         SiteBoardProtocol.Board board = gateway.boards.get(route.group(1));
         return board != null && "bakusai".equals(board.kind);
     }

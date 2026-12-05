@@ -9,9 +9,17 @@ final class SiteAuthenticationPolicy {
    if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getUserInfo()!=null||uri.getPort()!=-1&&uri.getPort()!=443)return false;
    String host=uri.getHost();
    return boardHost.equalsIgnoreCase(host)
-       ||"bakusai.com".equals(boardHost)&&"zauth.net".equalsIgnoreCase(host)
+       ||"bakusai.com".equals(boardHost)&&bakusaiLoginHost(host)
        ||!mainFrame&&"challenges.cloudflare.com".equalsIgnoreCase(host);
   }catch(RuntimeException invalid){return false;}
+ }
+ private static boolean bakusaiLoginHost(String host){
+  return "zauth.net".equalsIgnoreCase(host)
+      ||"access.line.me".equalsIgnoreCase(host)
+      ||"api.twitter.com".equalsIgnoreCase(host)
+      ||"api.x.com".equalsIgnoreCase(host)
+      ||"twitter.com".equalsIgnoreCase(host)
+      ||"x.com".equalsIgnoreCase(host);
  }
  static boolean bakusaiReturn(String address){
   try{return "bakusai.com".equalsIgnoreCase(URI.create(address).getHost())

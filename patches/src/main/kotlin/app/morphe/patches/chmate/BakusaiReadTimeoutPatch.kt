@@ -7,7 +7,7 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
-/** Extend only the native HTTP read timeout for the process-owned Bakusai DAT route. */
+/** Extend only the native HTTP read timeout for the process-owned Bakusai list and DAT routes. */
 internal fun BytecodePatchContext.patchBakusaiReadTimeout(version: String) {
     val (chainType, requestType, fields) = when (version) {
         "0.8.10.191 dev" -> Triple("Lo/putShortArray;", "Lo/r8lambda17vlhACr7B0IDgCdn1Q67LKhir8;", "a:f")
@@ -32,7 +32,7 @@ internal fun BytecodePatchContext.patchBakusaiReadTimeout(version: String) {
     }.index
     constructor.addInstructions(index, """
         iget-object v0, p5, $url
-        invoke-static {v0, p7}, Lapp/morphe/extension/chmate/SiteBoardGateway;->bakusaiDatReadTimeout(Ljava/lang/Object;I)I
+        invoke-static {v0, p7}, Lapp/morphe/extension/chmate/SiteBoardGateway;->bakusaiReadTimeout(Ljava/lang/Object;I)I
         move-result p7
     """.trimIndent())
 }
