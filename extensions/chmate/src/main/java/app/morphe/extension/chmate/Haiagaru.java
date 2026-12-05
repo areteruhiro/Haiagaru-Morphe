@@ -4323,6 +4323,7 @@ public final class Haiagaru {
         final Spinner update191TimeoutSetting = update191Timeout;
 
         ExternalBoardAuth.addSettingsButton(layout, activity);
+        SiteBoardSettingsActivity.addBakusaiControls(activity, layout);
         addOptionalSettingsSection(
                 "duplicate board cleanup",
                 () -> addBoardDuplicateCleanupControl(activity, layout)

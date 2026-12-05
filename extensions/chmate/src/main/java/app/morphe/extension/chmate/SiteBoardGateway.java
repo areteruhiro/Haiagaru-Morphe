@@ -554,9 +554,14 @@ public final class SiteBoardGateway {
             else if(route.group(2).equals("subject.txt")){
                 if(isRanking(board)){send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.subject(rankingTopics()));return;}
                 if(board.kind.equals("futaba")&&board.host.equals("www.2chan.net")&&board.path.equals("script"))throw new IOException("ふたばの「配布」はスクリプト配布ページのため、スレ一覧はありません。元のURLをブラウザで開いてください");
-                String listing=page(board.indexUrl());
-                if(board.path.equals("yamibaito/")||SiteBoardProtocol.webDestination(board,listing)!=null){prefs.edit().putBoolean("yamiBoard:"+key,true).apply();data=SiteNativeData.subject(newsTopics(),true);}
-                else{prefs.edit().remove("yamiBoard:"+key).apply();List<SiteBoardProtocol.Topic> topics=board.kind.equals("futaba")?FutabaCatalogue.topics(board,listing,url->{if(!boardEnabled(key))throw new IOException("使用しない板です");return page(url);},listLimit(key)):board.kind.equals("bakusai")?BakusaiCatalogue.topics(board,listing,url->{if(!boardEnabled(key))throw new IOException("使用しない板です");return page(url);},listLimit(key)):SiteBoardProtocol.topics(board,listing);rememberAnimanchTopics(board,topics);if(board.kind.equals("futaba"))for(SiteBoardProtocol.Topic topic:topics){long created=FutabaCatalogue.creation(board,topic.id);if(created>0)SiteThreadMetadata.remember(key,topic.id,created);}SiteThreadMetadata.listing(Haiagaru.applicationContextForExtension(),this,key,topics);data=SiteNativeData.subject(topics);}
+                if ("bakusai".equals(board.kind)) {
+                    try (BakusaiReadProgress progress = new BakusaiReadProgress()) {
+                        progress.start();
+                        data = subject(key, board, progress);
+                    }
+                } else {
+                    data = subject(key, board, null);
+                }
                 android.content.Context app=Haiagaru.applicationContextForExtension();if(app!=null)GlobalTitleSearch.rememberSubject(app,registrationUrl(key),new String(data,java.nio.charset.Charset.forName("windows-31j")));
             }
             else{
@@ -590,6 +595,37 @@ public final class SiteBoardGateway {
         }catch(Exception ignored){}}
         finally{clients.remove(client);try{client.close();}catch(IOException ignored){}}
     }
+    private byte[] subject(String key, SiteBoardProtocol.Board board, BakusaiReadProgress progress) throws IOException {
+        String listing = page(board.indexUrl());
+        if (board.path.equals("yamibaito/") || SiteBoardProtocol.webDestination(board, listing) != null) {
+            prefs.edit().putBoolean("yamiBoard:" + key, true).apply();
+            return SiteNativeData.subject(newsTopics(), true);
+        }
+        prefs.edit().remove("yamiBoard:" + key).apply();
+        List<SiteBoardProtocol.Topic> topics;
+        if (progress != null) {
+            topics = BakusaiCatalogue.topics(board, listing, url -> {
+                if (!boardEnabled(key)) throw new IOException("使用しない板です");
+                progress.remaining(1);
+                return page(url);
+            }, listLimit(key));
+        } else if ("futaba".equals(board.kind)) {
+            topics = FutabaCatalogue.topics(board, listing, url -> {
+                if (!boardEnabled(key)) throw new IOException("使用しない板です");
+                return page(url);
+            }, listLimit(key));
+            for (SiteBoardProtocol.Topic topic : topics) {
+                long created = FutabaCatalogue.creation(board, topic.id);
+                if (created > 0) SiteThreadMetadata.remember(key, topic.id, created);
+            }
+        } else {
+            topics = SiteBoardProtocol.topics(board, listing);
+        }
+        rememberAnimanchTopics(board, topics);
+        SiteThreadMetadata.listing(Haiagaru.applicationContextForExtension(), this, key, topics);
+        return SiteNativeData.subject(topics);
+    }
+
     public static int bakusaiDatReadTimeout(Object url, int original) {
         if (instance == null || url == null || original <= 0 || original >= BAKUSAI_DAT_READ_TIMEOUT_MS)
             return original;

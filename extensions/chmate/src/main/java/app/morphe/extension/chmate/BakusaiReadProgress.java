@@ -13,7 +13,7 @@ import android.widget.PopupWindow;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
 
-/** Noninteractive status for a native Bakusai DAT request with additional pages. */
+/** Noninteractive status for a Bakusai thread or thread-list request. */
 final class BakusaiReadProgress implements AutoCloseable {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static BakusaiReadProgress visible;
@@ -24,6 +24,11 @@ final class BakusaiReadProgress implements AutoCloseable {
     private WeakReference<Activity> owner;
     private PopupWindow popup;
     private TextView label;
+
+    void start() {
+        // Avoid flashing the banner when the first list page is available immediately.
+        MAIN.postDelayed(tick, 500);
+    }
 
     void remaining(int pages) {
         if (pages <= 0 || closed) return;
@@ -96,6 +101,6 @@ final class BakusaiReadProgress implements AutoCloseable {
         if (closed) return;
         closed = true;
         MAIN.removeCallbacks(tick);
-        if (estimatedEnd != 0) MAIN.post(this::dismiss);
+        MAIN.post(this::dismiss);
     }
 }

@@ -31,7 +31,7 @@ public final class ResponseMenuSettings {
     static boolean defaultVisible(int id){for(int action:IDS)if(action==id)return !FeatureSwitches.enabled(MinimalSetup.ACTIVE,false)&&(id==75||id==76||id==SharedNgResponseExclusion.ITEM);return true;}
     private static int icon(int id) {
         if(id==ResponseNotes.MENU)return android.R.drawable.ic_menu_edit;
-        if(id==ResponseMultiSelection.SELECT)return android.R.drawable.checkbox_on_background;
+        if(id==ResponseMultiSelection.SELECT)return selectionIcon(Haiagaru.applicationContextForExtension());
         if(id==RedIdAutoNg.MENU_EXCLUSION)return android.R.drawable.ic_menu_add;
         if(id==SharedNgResponseExclusion.ITEM)return android.R.drawable.ic_menu_revert;
         if(id==75)return wacchoiSearchIcon();
@@ -39,6 +39,12 @@ public final class ResponseMenuSettings {
         if(id==0x7e484a03)return ResponseArchive.archiveIcon(false);
         return android.R.drawable.ic_menu_more;
     }
+    static int selectionIcon(Context context) {
+        int icon = context == null ? 0 : context.getResources().getIdentifier(
+                "haiagaru_response_select", "drawable", context.getPackageName());
+        return icon != 0 ? icon : android.R.drawable.checkbox_on_background;
+    }
+
     static int wacchoiSearchIcon(){
         Context context=Haiagaru.applicationContextForExtension();
         int icon=context==null?0:context.getResources().getIdentifier("haiagaru_wacchoi_search","drawable",context.getPackageName());
