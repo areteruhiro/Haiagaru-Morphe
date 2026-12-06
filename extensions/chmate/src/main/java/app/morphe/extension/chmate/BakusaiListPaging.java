@@ -29,15 +29,19 @@ public final class BakusaiListPaging {
             Activity activity = (Activity) fragment.getClass().getMethod("getActivity").invoke(fragment);
             Bundle args = (Bundle) fragment.getClass().getMethod("getArguments").invoke(fragment);
             SiteBoardGateway gateway = SiteBoardGateway.running();
-            if (activity == null || args == null || gateway == null) return;
-            String key = gateway.bakusaiBoardKey(args.getString("_data"));
-            Object bid = args.get("bid");
+            if (activity == null || gateway == null) return;
+            String key = gateway.bakusaiBoardKey(args == null ? null : args.getString("_data"));
+            Object bid = args == null ? null : args.get("bid");
             if (key == null && bid != null) {
                 String address = Uri.decode(bid.toString());
                 key = gateway.bakusaiBoardKey(address.contains("://") ? address : "http://" + address);
             }
+            if (key == null && activity.getClass().getName().equals("jp.syoboi.a2chMate.activity.ThreadListActivity")
+                    && activity.getIntent() != null)
+                key = gateway.bakusaiBoardKey(activity.getIntent().getDataString());
+            if (key == null) return;
             View list = FilterPosition.findListForBinding(root);
-            if (key == null || list == null) return;
+            if (list == null) return;
             ArrayList<Binding> bindings = BOARDS.computeIfAbsent(activity, unused -> new ArrayList<>());
             for (Binding binding : bindings) if (binding.list.get() == list) return;
             bindings.add(new Binding(fragment, activity, list, gateway, key));
