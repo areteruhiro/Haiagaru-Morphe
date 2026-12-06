@@ -569,7 +569,7 @@ public final class SiteBoardGateway {
                 if(board.kind.equals("futaba")&&board.host.equals("www.2chan.net")&&board.path.equals("script"))throw new IOException("ふたばの「配布」はスクリプト配布ページのため、スレ一覧はありません。元のURLをブラウザで開いてください");
                 if ("bakusai".equals(board.kind)) {
                     try (BakusaiReadProgress progress = new BakusaiReadProgress(
-                            "127.0.0.1:" + port, key, null, bakusaiListInterval() != 0)) {
+                            "127.0.0.1:" + port, key, null, board.indexUrl(), bakusaiListInterval() != 0)) {
                         progress.start();
                         data = subject(key, board, progress);
                     }
@@ -588,18 +588,30 @@ public final class SiteBoardGateway {
                     send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.dat(source,
                             new SiteBoardProtocol.ThreadPage(SiteBoardProtocol.futabaTitle(source,ranked.title),ranked.entries),mediaUrl->mediaUrl,link->link));return;
                 }
-                SiteBoardProtocol.Board resolved=newsSource(key,id,board);String html=page(resolved.threadUrl(id));if(board.kind.equals("animanch"))rememberAnimanchPage(id,html);if(newsBoard(key)){resolved=BakusaiNews.canonical(resolved.threadUrl(id),id,html);saveNews(id,resolved.threadUrl(id));prefs.edit().putInt("yamiCount:"+id,SiteBoardProtocol.bakusaiCount(Jsoup.parse(html))+1).apply();}SiteBoardProtocol.Board sourceBoard=resolved;SiteBoardProtocol.ThreadPage page;
+                SiteBoardProtocol.Board sourceBoard = newsSource(key, id, board);
+                SiteBoardProtocol.ThreadPage page;
                 if ("bakusai".equals(sourceBoard.kind)) {
                     try (BakusaiReadProgress progress = new BakusaiReadProgress(
-                            "127.0.0.1:" + port, key, Long.toString(SiteThreadIds.nativeId(id)), true)) {
-                        page = thread(sourceBoard,id,html,progress::remaining);
+                            "127.0.0.1:" + port, key, Long.toString(SiteThreadIds.nativeId(id)),
+                            sourceBoard.threadUrl(id), true)) {
+                        progress.start();
+                        String html = page(sourceBoard.threadUrl(id));
+                        if (newsBoard(key)) {
+                            sourceBoard = BakusaiNews.canonical(sourceBoard.threadUrl(id), id, html);
+                            saveNews(id, sourceBoard.threadUrl(id));
+                            prefs.edit().putInt("yamiCount:" + id, SiteBoardProtocol.bakusaiCount(Jsoup.parse(html)) + 1).apply();
+                        }
+                        page = thread(sourceBoard, id, html, progress::remaining);
                     }
                 } else {
-                    page = thread(sourceBoard,id,html);
+                    String html = page(sourceBoard.threadUrl(id));
+                    if (board.kind.equals("animanch")) rememberAnimanchPage(id, html);
+                    page = thread(sourceBoard, id, html);
                 }
+                SiteBoardProtocol.Board linkBoard = sourceBoard;
                 if(!page.entries.isEmpty())SiteThreadMetadata.remember(key,id,SiteThreadDates.parse(page.entries.get(0).date));
                 data=SiteNativeData.dat(board,page,source->{if(board.kind.equals("animanch"))return origin()+"/m/"+key+URI.create(source).getPath()+".jpg";return source;},
-                        source->{String other=SiteBoardProtocol.threadIn(sourceBoard,source);if(other==null)return source;try{String targetKey=key;if(board.kind.equals("animanch")){String targetCategory=animanchCategories.get(other);if(targetCategory==null)return source;targetKey=null;for(Map.Entry<String,SiteBoardProtocol.Board> entry:boards.entrySet())if(boardEnabled(entry.getKey())&&entry.getValue().kind.equals("animanch")&&entry.getValue().path.equals(targetCategory)){targetKey=entry.getKey();break;}if(targetKey==null)return source;}return origin()+"/test/read.cgi/"+targetKey+"/"+SiteThreadIds.nativeId(other)+"/";}catch(IOException invalid){return source;}});
+                        source->{String other=SiteBoardProtocol.threadIn(linkBoard,source);if(other==null)return source;try{String targetKey=key;if(board.kind.equals("animanch")){String targetCategory=animanchCategories.get(other);if(targetCategory==null)return source;targetKey=null;for(Map.Entry<String,SiteBoardProtocol.Board> entry:boards.entrySet())if(boardEnabled(entry.getKey())&&entry.getValue().kind.equals("animanch")&&entry.getValue().path.equals(targetCategory)){targetKey=entry.getKey();break;}if(targetKey==null)return source;}return origin()+"/test/read.cgi/"+targetKey+"/"+SiteThreadIds.nativeId(other)+"/";}catch(IOException invalid){return source;}});
             }
             send(client,200,"text/plain; charset=Shift_JIS",data);
         }catch(Exception error){android.util.Log.w("Haiagaru","Additional board request failed",error);try{
