@@ -12,9 +12,15 @@ import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.PopupWindow;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.List;
 
 /** Noninteractive status for a Bakusai thread or thread-list request. */
 final class BakusaiReadProgress implements AutoCloseable {
@@ -23,6 +29,8 @@ final class BakusaiReadProgress implements AutoCloseable {
     private static final int DESTINATION_RETRY_MS = 250;
     private static final int DESTINATION_TIMEOUT_MS = 2500;
     private static BakusaiReadProgress visible;
+    private static String lastListAdvicePath;
+    private static long lastListAdviceAt;
 
     private final Runnable tick = this::render;
     private final boolean paced;
@@ -44,6 +52,17 @@ final class BakusaiReadProgress implements AutoCloseable {
     private WeakReference<Activity> owner;
     private PopupWindow popup;
     private TextView label;
+    private volatile List<SiteBoardProtocol.Entry> received = Collections.emptyList();
+    private PopupWindow preview;
+    private TextView previewTitle;
+    private PreviewRows previewRows;
+
+    void publish(List<SiteBoardProtocol.Entry> entries) {
+        if (closed || boardList) return;
+        received = entries;
+        MAIN.removeCallbacks(tick);
+        MAIN.post(tick);
+    }
 
     void start() {
         // Avoid flashing the banner when the first list page is available immediately.
@@ -104,7 +123,119 @@ final class BakusaiReadProgress implements AutoCloseable {
         } else {
             label.setText(message(status));
         }
+        renderPreview(activity);
         MAIN.postDelayed(tick, 1000);
+    }
+
+    private void renderPreview(Activity activity) {
+        List<SiteBoardProtocol.Entry> rows = received;
+        if (rows.isEmpty() || !activity.getSharedPreferences(SiteBoardGateway.PREFS, Context.MODE_PRIVATE)
+                .getBoolean(SiteBoardGateway.BAKUSAI_PARTIAL_PREVIEW, false)) {
+            if (preview != null) dismissPreview();
+            return;
+        }
+        if (preview == null) {
+            View anchor = activity.getWindow().getDecorView();
+            LinearLayout panel = new LinearLayout(activity);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setBackgroundColor(0xff282828);
+            previewTitle = new TextView(activity);
+            previewTitle.setTextColor(0xffeeeeee);
+            previewTitle.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+            panel.addView(previewTitle);
+            ListView list = new ListView(activity);
+            list.setDividerHeight(dp(activity, 1));
+            previewRows = new PreviewRows(list);
+            list.setAdapter(previewRows);
+            panel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+            int height = Math.min(dp(activity, 280), anchor.getHeight() / 3);
+            if (height < dp(activity, 96)) {
+                dismissPreview();
+                return;
+            }
+            preview = new PopupWindow(panel, Math.min(dp(activity, 500), anchor.getWidth()), height, false);
+            preview.setElevation(dp(activity, 4));
+            try {
+                preview.showAtLocation(anchor, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0,
+                        dp(activity, 72) + Math.max(dp(activity, 54), label.getHeight()));
+            } catch (RuntimeException unavailable) {
+                dismissPreview();
+                return;
+            }
+        }
+        if (previewRows.rows != rows) {
+            previewTitle.setText("取得済み " + rows.size() + "件（NG判定前）");
+            previewRows.update(rows);
+        }
+    }
+
+    private static final class PreviewRows extends BaseAdapter {
+        final ListView list;
+        List<SiteBoardProtocol.Entry> rows = Collections.emptyList();
+
+        PreviewRows(ListView list) { this.list = list; }
+
+        void update(List<SiteBoardProtocol.Entry> next) {
+            int first = list.getFirstVisiblePosition();
+            View top = list.getChildAt(0);
+            String firstNumber = first < rows.size() && top != null ? rows.get(first).original : null;
+            int offset = top == null ? 0 : top.getTop();
+            rows = next;
+            notifyDataSetChanged();
+            if (firstNumber == null) return;
+            for (int i = 0; i < rows.size(); i++) {
+                if (firstNumber.equals(rows.get(i).original)) {
+                    list.setSelectionFromTop(i, offset);
+                    break;
+                }
+            }
+        }
+
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
+        @Override public long getItemId(int position) { return Long.parseLong(rows.get(position).original); }
+        @Override public boolean hasStableIds() { return true; }
+
+        @Override public View getView(int position, View recycled, ViewGroup parent) {
+            TextView text = recycled instanceof TextView ? (TextView) recycled : new TextView(list.getContext());
+            text.setTextColor(0xffeeeeee);
+            text.setTextSize(14);
+            text.setPadding(dp(list.getContext(), 12), dp(list.getContext(), 8),
+                    dp(list.getContext(), 12), dp(list.getContext(), 8));
+            SiteBoardProtocol.Entry row = rows.get(position);
+            String body = android.text.Html.fromHtml(row.body, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+            text.setText("No." + row.original + "  " + row.name + "\n" + body.trim());
+            return text;
+        }
+    }
+
+    private void dismissPreview() {
+        if (preview != null) preview.dismiss();
+        preview = null;
+        previewTitle = null;
+        previewRows = null;
+    }
+
+    void listFailed() {
+        if (boardList) MAIN.post(() -> showListAdvice(
+                SystemClock.elapsedRealtime() + DESTINATION_TIMEOUT_MS));
+    }
+
+    private void showListAdvice(long deadline) {
+        Activity activity = Haiagaru.toolbarActivity(null);
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || !activity.hasWindowFocus() || !showsRequest(activity)) {
+            if (SystemClock.elapsedRealtime() < deadline)
+                MAIN.postDelayed(() -> showListAdvice(deadline), DESTINATION_RETRY_MS);
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (path.equals(lastListAdvicePath) && now - lastListAdviceAt < 5000) return;
+        lastListAdvicePath = path;
+        lastListAdviceAt = now;
+        Toast.makeText(activity, "爆サイ：一覧取得間隔をオンに\n"
+                + "Cookieブロックもオンにしてください。",
+                Toast.LENGTH_LONG).show();
     }
 
     private boolean showsRequest(Activity activity) {
@@ -168,6 +299,8 @@ final class BakusaiReadProgress implements AutoCloseable {
 
     private void dismiss() {
         if (visible == this) visible = null;
+        dismissPreview();
+        received = Collections.emptyList();
         if (popup != null) popup.dismiss();
         popup = null;
         label = null;
