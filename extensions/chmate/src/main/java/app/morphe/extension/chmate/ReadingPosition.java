@@ -120,6 +120,27 @@ public final class ReadingPosition {
         }
     }
 
+    static boolean markerText(View view, String marker) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text == null) return false;
+            int start = 0, end = text.length();
+            while (start < end && Character.isWhitespace(text.charAt(start))) start++;
+            while (end > start && Character.isWhitespace(text.charAt(end - 1))) end--;
+            if (end - start != marker.length()) return false;
+            for (int i = 0; i < marker.length(); i++)
+                if (text.charAt(start + i) != marker.charAt(i)) return false;
+            return true;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++)
+                if (markerText(group.getChildAt(i), marker)) return true;
+        }
+        return false;
+    }
+
     static boolean mediaPending(View list) { return XPostPreviewPosition.pending(list); }
     static boolean nativeRestoring(View list) {
         for(Session session:SESSIONS.values())if(session.list==list)return session.restoring||session.openingRebuild;
@@ -388,7 +409,7 @@ public final class ReadingPosition {
                         :((Number)childPosition.invoke(list,child)).intValue();
                 if(position<0||position>=count)continue;
                 Object row=itemAccessor.invoke(adapter,position);
-                if(response(row)!=null||!readMarkerText(child))continue;
+                if(response(row)!=null||!markerText(child,"ここまで読んだ"))continue;
                 XPostPreviewPosition.cancel(list);
                 readMarkerHandled=true;
                 readMarkerBaselinePending=true;
@@ -400,23 +421,6 @@ public final class ReadingPosition {
                 }
                 return false;
             }
-            return false;
-        }
-
-        private boolean readMarkerText(View view){
-            if(view.getVisibility()!=View.VISIBLE)return false;
-            if(view instanceof TextView){
-                CharSequence text=((TextView)view).getText();
-                if(text==null)return false;
-                int start=0,end=text.length();
-                while(start<end&&Character.isWhitespace(text.charAt(start)))start++;
-                while(end>start&&Character.isWhitespace(text.charAt(end-1)))end--;
-                String marker="ここまで読んだ";
-                if(end-start!=marker.length())return false;
-                for(int i=0;i<marker.length();i++)if(text.charAt(start+i)!=marker.charAt(i))return false;
-                return true;
-            }
-            if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)if(readMarkerText(group.getChildAt(i)))return true;}
             return false;
         }
 
