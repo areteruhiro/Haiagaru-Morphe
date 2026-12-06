@@ -23,11 +23,12 @@ public final class SiteBoardGateway {
     static final String EXTEND_BAKUSAI_THREAD_TIMEOUT = "extendBakusaiThreadTimeout";
     static final String BAKUSAI_PARTIAL_PREVIEW = "bakusaiPartialResponsePreview";
     static final String PACE_BAKUSAI_LIST = "paceBakusaiList";
+    static final boolean BAKUSAI_LIST_PACING_DEFAULT = false;
     static final String BAKUSAI_LIST_INTERVAL = "bakusaiListIntervalMs";
     static final int MAX_BAKUSAI_LIST_INTERVAL = 10_000;
 
     int bakusaiListInterval() {
-        if (!prefs.getBoolean(PACE_BAKUSAI_LIST, true)) return 0;
+        if (!prefs.getBoolean(PACE_BAKUSAI_LIST, BAKUSAI_LIST_PACING_DEFAULT)) return 0;
         return configuredBakusaiListInterval();
     }
 
@@ -635,14 +636,16 @@ public final class SiteBoardGateway {
     private byte[] subject(String key, SiteBoardProtocol.Board board, BakusaiReadProgress progress) throws IOException {
         long deadline = android.os.SystemClock.elapsedRealtime() + BAKUSAI_PAGINATION_BUDGET_MS;
         String listing = page(board.indexUrl());
-        if (board.path.equals("yamibaito/") || SiteBoardProtocol.webDestination(board, listing) != null) {
+        Document bakusaiListing = progress == null ? null : Jsoup.parse(listing, board.indexUrl());
+        if (board.path.equals("yamibaito/") || bakusaiListing != null
+                && SiteBoardProtocol.webDestination(board, bakusaiListing) != null) {
             prefs.edit().putBoolean("yamiBoard:" + key, true).apply();
             return SiteNativeData.subject(newsTopics(), true);
         }
         prefs.edit().remove("yamiBoard:" + key).apply();
         List<SiteBoardProtocol.Topic> topics;
         if (progress != null) {
-            topics = BakusaiCatalogue.topics(board, listing, url -> {
+            topics = BakusaiCatalogue.topics(board, bakusaiListing, url -> {
                 if (!boardEnabled(key)) throw new IOException("使用しない板です");
                 if (android.os.SystemClock.elapsedRealtime() >= deadline)
                     throw new SocketTimeoutException("爆サイのスレ一覧の追加取得に時間がかかっています");

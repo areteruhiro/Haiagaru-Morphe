@@ -74,7 +74,7 @@ public final class SiteBoardSettingsActivity extends Activity {
 
         LiveSettings.Toggle pace = new LiveSettings.Toggle(activity);
         pace.setText("爆サイのスレ一覧の取得間隔を空ける");
-        pace.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.PACE_BAKUSAI_LIST, true));
+        pace.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.PACE_BAKUSAI_LIST, SiteBoardGateway.BAKUSAI_LIST_PACING_DEFAULT));
         rows.addView(pace);
 
         TextView delayLabel = new TextView(activity);
@@ -92,7 +92,7 @@ public final class SiteBoardSettingsActivity extends Activity {
                 SiteBoardGateway.MAX_BAKUSAI_LIST_INTERVAL);
 
         TextView pacingHelp = new TextView(activity);
-        pacingHelp.setText("初期設定はオン、2500ミリ秒です。1〜10000で設定できます。オフにすると一覧専用の待機を省きます。スレ本文の取得間隔と、サイトの制限応答に従う待機は維持します。");
+        pacingHelp.setText("初期設定はオフです。オンにした場合の初期値は2500ミリ秒で、1〜10000で設定できます。オフにすると一覧専用の待機を省きます。スレ本文の取得間隔と、サイトの制限応答に従う待機は維持します。");
         rows.addView(pacingHelp);
     }
 
