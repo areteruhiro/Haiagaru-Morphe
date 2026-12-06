@@ -20,6 +20,11 @@ public final class BakusaiListPaging {
     private BakusaiListPaging() {}
 
     public static void bind(Object fragment, View root) {
+        if (SiteBoardGateway.running() != null) root.post(() -> attach(fragment, root));
+    }
+
+    private static void attach(Object fragment, View root) {
+        if (!root.isAttachedToWindow()) return;
         try {
             Activity activity = (Activity) fragment.getClass().getMethod("getActivity").invoke(fragment);
             Bundle args = (Bundle) fragment.getClass().getMethod("getArguments").invoke(fragment);

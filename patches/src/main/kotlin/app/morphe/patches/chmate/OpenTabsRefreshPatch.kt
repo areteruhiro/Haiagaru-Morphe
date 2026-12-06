@@ -51,12 +51,9 @@ internal fun BytecodePatchContext.patchOpenTabsRefresh(version:String){
     val boardView = board.methods.single {
         it.name == "onViewCreated" && it.parameterTypes == listOf("Landroid/view/View;", "Landroid/os/Bundle;")
     }
-    boardView.implementation!!.instructions.toList().indices.reversed().forEach { index ->
-        if (boardView.implementation!!.instructions.elementAt(index).opcode == Opcode.RETURN_VOID) {
-            boardView.addInstructions(index,
-                "invoke-static/range {p0 .. p1}, $paging->bind(Ljava/lang/Object;Landroid/view/View;)V")
-        }
-    }
+    // ChMate reuses parameter registers later in onViewCreated.
+    boardView.addInstructions(0,
+        "invoke-static/range {p0 .. p1}, $paging->bind(Ljava/lang/Object;Landroid/view/View;)V")
     for (name in listOf("ThreadListActivity", "TabletHomeActivity")) {
         val activity = mutableClassDefBy("Ljp/syoboi/a2chMate/activity/$name;")
         val event = "Landroid/view/MotionEvent;"
