@@ -11,6 +11,8 @@ https://jbbs.shitaraba.net/computer/45040/ <br>
 
 [![DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/areteruhiro/Haiagaru-Morphe)
 
+[日本語Wiki](docs/wiki.md)
+
 ChMateに設定・閲覧・検索・NG・バックアップ機能を追加するMorpheパッチです。
 対応する元APKは **0.8.10.191 dev／0.8.10.226 dev／0.8.10.242 dev** です。0.8.10.241と0.8.10.243 devは対応対象外です。
 

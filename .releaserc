@@ -151,6 +151,7 @@
         "releaseNameTemplate": "<%= nextRelease.name %>"
       }
     ],
+    "./scripts/update-release-wiki.cjs",
     [
       "@cleyrop-org/semantic-release-backmerge",
       {
