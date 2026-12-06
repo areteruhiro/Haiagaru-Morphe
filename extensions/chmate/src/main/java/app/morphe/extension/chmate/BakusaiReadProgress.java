@@ -19,6 +19,9 @@ import java.lang.ref.WeakReference;
 /** Noninteractive status for a Bakusai thread or thread-list request. */
 final class BakusaiReadProgress implements AutoCloseable {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final int INITIAL_DELAY_MS = 500;
+    private static final int DESTINATION_RETRY_MS = 250;
+    private static final int DESTINATION_TIMEOUT_MS = 2500;
     private static BakusaiReadProgress visible;
 
     private final Runnable tick = this::render;
@@ -26,12 +29,15 @@ final class BakusaiReadProgress implements AutoCloseable {
     private final String authority;
     private final String path;
     private final boolean boardList;
+    private final Uri original;
+    private final long destinationDeadline = SystemClock.elapsedRealtime() + DESTINATION_TIMEOUT_MS;
 
-    BakusaiReadProgress(String authority, String board, String thread, boolean paced) {
+    BakusaiReadProgress(String authority, String board, String thread, String originalUrl, boolean paced) {
         this.authority = authority;
         boardList = thread == null;
         path = boardList ? "/" + board + "/" : "/test/read.cgi/" + board + "/" + thread + "/";
         this.paced = paced;
+        original = Uri.parse(originalUrl);
     }
     private volatile long estimatedEnd;
     private volatile boolean closed;
@@ -41,7 +47,7 @@ final class BakusaiReadProgress implements AutoCloseable {
 
     void start() {
         // Avoid flashing the banner when the first list page is available immediately.
-        MAIN.postDelayed(tick, 500);
+        MAIN.postDelayed(tick, INITIAL_DELAY_MS);
     }
 
     void remaining(int pages) {
@@ -59,13 +65,13 @@ final class BakusaiReadProgress implements AutoCloseable {
     private void render() {
         if (closed) return;
         Activity activity = Haiagaru.toolbarActivity(null);
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()
-                || owner != null && owner.get() != activity || !showsRequest(activity)) {
-            close();
-            return;
-        }
-        if (popup == null && !activity.hasWindowFocus()) {
-            MAIN.postDelayed(tick, 500);
+        boolean ownsRequest = activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                && (owner == null || owner.get() == activity) && showsRequest(activity);
+        if (!ownsRequest || popup == null && !activity.hasWindowFocus()) {
+            // ChMate can send the request before its destination pane is resumed or measured.
+            if (owner == null && SystemClock.elapsedRealtime() < destinationDeadline)
+                MAIN.postDelayed(tick, DESTINATION_RETRY_MS);
+            else close();
             return;
         }
         long seconds = Math.max(0, (estimatedEnd - SystemClock.elapsedRealtime() + 999) / 1000);
@@ -110,7 +116,8 @@ final class BakusaiReadProgress implements AutoCloseable {
         }
         if (!screen.equals("jp.syoboi.a2chMate.activity.TabletHomeActivity")) return false;
         try {
-            String version = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+            String version = RuntimeVersion.get(activity);
+            if (version == null) return false;
             String member = version.contains("191") ? "c" : version.contains("226") ? "b" : "d";
             for (Object page : NativeToolTabs.openPages(activity)) {
                 Object fragment = NativeFields.find(page.getClass(), member).get(page);
@@ -133,15 +140,21 @@ final class BakusaiReadProgress implements AutoCloseable {
         if (data != null && matches(Uri.parse(data))) return true;
         Object board = args.get("bid");
         if (!boardList || board == null) return false;
-        String address = board.toString();
+        String address = Uri.decode(board.toString());
         return matches(Uri.parse(address.startsWith(authority + "/") ? "http://" + address : address));
     }
 
     private boolean matches(Uri address) {
-        if (address == null || !authority.equals(address.getAuthority())) return false;
-        String current = address.getPath();
-        return current != null && (boardList ? path.equals(current) || path.equals(current + "/")
-                : current.startsWith(path) || path.equals(current + "/"));
+        if (address == null) return false;
+        if (authority.equals(address.getAuthority())) return matchesPath(path, address.getPath());
+        return original.getHost() != null && original.getHost().equalsIgnoreCase(address.getHost())
+                && matchesPath(original.getPath(), address.getPath());
+    }
+
+    private boolean matchesPath(String expected, String actual) {
+        if (expected == null || actual == null) return false;
+        String base = expected.endsWith("/") ? expected : expected + "/";
+        return base.equals(actual) || base.equals(actual + "/") || !boardList && actual.startsWith(base);
     }
 
     private String message(String status) {
