@@ -18,7 +18,7 @@ import java.util.WeakHashMap;
 /** One bounded, filter-specific anchor restoration; never changes filtering or network requests. */
 public final class FilterPosition {
     static final String DELAYED_SNAPSHOT="filterDelayedPositionSnapshot";
-    static boolean delayedSnapshot(){return FeatureSwitches.enabled(DELAYED_SNAPSHOT,false);}
+    static boolean delayedSnapshot(){return FeatureSwitches.enabled(DELAYED_SNAPSHOT,true);}
     private static final ArrayList<WeakReference<Object>> fragments = new ArrayList<>();
     private static final WeakHashMap<View, Pending> pending = new WeakHashMap<>();
     private static final WeakHashMap<View, Origin> unfiltered = new WeakHashMap<>();

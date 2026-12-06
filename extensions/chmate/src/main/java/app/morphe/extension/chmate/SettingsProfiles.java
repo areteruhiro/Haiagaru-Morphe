@@ -101,10 +101,12 @@ public final class SettingsProfiles {
         booleanKey(ExpertSettings.BACKGROUND_POSTING);defaultValue(ExpertSettings.BACKGROUND_POSTING,false);
         booleanKey(ShortThreadFilter.ENABLED);defaultValue(ShortThreadFilter.ENABLED,false);
         numberKey(ShortThreadFilter.LIMIT,1,ShortThreadFilter.MAX);defaultValue(ShortThreadFilter.LIMIT,1);
-        booleanKey(FilterPosition.DELAYED_SNAPSHOT);defaultValue(FilterPosition.DELAYED_SNAPSHOT,false);
+        booleanKey(FilterPosition.DELAYED_SNAPSHOT);defaultValue(FilterPosition.DELAYED_SNAPSHOT,true);
         booleanKey(ArchiveSearchLayout.ORIGINAL_SITE);defaultValue(ArchiveSearchLayout.ORIGINAL_SITE,false);
         for(String key:new String[]{"fast191UpdateConnect","optimize191UpdateProgress"}){booleanKey(key);defaultValue(key,true);}
         numberKey(CachedSearchOrder.KEY,0,4);defaultValue(CachedSearchOrder.KEY,0);
+        numberKey(HistoryPopupOptions.ORDER,12345,54321);defaultValue(HistoryPopupOptions.ORDER,HistoryPopupOptions.DEFAULT_ORDER);
+        numberKey(HistoryPopupOptions.HIDDEN,0,HistoryPopupOptions.STOCK_TABS);defaultValue(HistoryPopupOptions.HIDDEN,0);
         for(String k:new String[]{EdgeLevelNg.OBSERVED}){booleanKey(k);defaultValue(k,false);}
         booleanKey("edgeLevelAutoSync");defaultValue("edgeLevelAutoSync",true);
         numberKey("edgeLevelThreshold",0,9999);defaultValue("edgeLevelThreshold",5);
@@ -339,8 +341,10 @@ public final class SettingsProfiles {
             if(entry.getValue().accepts(false))out.put(entry.getKey(),false);
         out.put("hideAd",true);
         out.put("chtoio",true);
+        out.put("settingsOptionLinksEnabled",true);
         out.put("urlVideoFetchMode",3);
         out.put(GifAutoFetchPolicy.KEY,3);
+        ExpertSettings.enableOptimizations(out);
         out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
         return out;
     }
@@ -350,7 +354,9 @@ public final class SettingsProfiles {
         Map<String,Object> out=new LinkedHashMap<>();for(Map.Entry<String,Rule> e:RULES.entrySet())if(e.getValue().accepts(false))out.put(e.getKey(),false);
         for(String key:new String[]{"edgeReporterId","edgeReporterBoardList","dedicatedViewerEnabled","kyodemoEnhancedViewer","automaticDat",
                 "hideAd","chtoio","videoViewerEnabled","videoYoutubeEnabled","urlImageFetchEnabled","videoFrameThumbnailsEnabled","wacchoiSearchEnabled","showEdgeSearch",
-                UpdateConnectionHeaders.KEY,"fast191UpdateConnect","optimize191UpdateProgress"})out.put(key,true);
+                UpdateConnectionHeaders.KEY,"fast191UpdateConnect","optimize191UpdateProgress",
+                "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED})out.put(key,true);
+        ExpertSettings.enableOptimizations(out);
         out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
         out.put("urlVideoFetchMode",0);return out;
     }
