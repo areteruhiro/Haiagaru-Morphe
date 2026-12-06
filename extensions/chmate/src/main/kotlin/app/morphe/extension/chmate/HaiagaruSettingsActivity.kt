@@ -305,6 +305,12 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
+                        item("faq") {
+                            SettingsFrame(onClick = { startActivity(SettingsSupport.faqIntent(this@HaiagaruSettingsActivity)) }) {
+                                Text(if (english) "Frequently asked questions" else "よくある質問",
+                                    style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
                 } else if (searchQuery.isNotBlank()) {
                         item { Text(if (searching || indexedScope != selected) (if (english) "Searching…" else "検索中…") else if (visibleMatches.isEmpty())
                             (if (english) "No settings found. Try a shorter word." else "見つかりませんでした。短い言葉で探してみてください。")
