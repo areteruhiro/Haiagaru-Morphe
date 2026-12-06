@@ -9,8 +9,6 @@ https://jbbs.shitaraba.net/computer/45040/ <br>
 
 # Haiagaru for Morphe
 
-[![DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/areteruhiro/Haiagaru-Morphe)
-
 [日本語Wiki](docs/wiki.md)
 
 ChMateに設定・閲覧・検索・NG・バックアップ機能を追加するMorpheパッチです。
@@ -233,6 +231,8 @@ https://github.com/nonnonstop/Tsubonofuta
 
 Forked from Binnosoko
 https://github.com/Chipppppppppp/Binnosoko
+
+[![DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/areteruhiro/Haiagaru-Morphe)
 
 Contribution <br>
 
