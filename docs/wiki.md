@@ -6,10 +6,8 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.58.2](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.58.2)
+[Haiagaru 1.58.3](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.58.3)
 
 ### 修正
 
-リンクカードが遅れて表示されても、未読境界を表示中は「ここまで読んだ」を上端に、末尾を表示中は「おわり」を下端に合わせます。未読境界より上のカードや、複数のカードが順に表示される場合に対応します。
-
-Haiagaru設定の最下部に「よくある質問」を追加しました。GitHubのFAQをChMate内で開きます。
+Morphe 2.9.0系のパッチャーで、画像キャッシュ容量の設定を見つけられず、Haiagaruの適用が中断する問題を修正しました。同じ形式を使う自動巡回間隔の設定も修正し、パッチ適用後に容量と間隔を選べるようにしました。
