@@ -494,8 +494,15 @@ public final class Haiagaru {
             }
         }
         EmojiFontFallback.register(application);
-        ThreadWatch.schedule(application);
+        LocalAutoBackup.initialize(application);
+        MediaCacheMaintenance.install(application);
         HaiagaruMegaSync.maybeBackupOnStartup(application);
+        if (startupJobsQueued.compareAndSet(false, true)) {
+            new Thread(() -> {
+                try { ThreadWatch.schedule(application); }
+                catch (RuntimeException error) { Log.w(LOG_TAG, "Unable to schedule thread monitoring", error); }
+            }, "Haiagaru-startup-jobs").start();
+        }
     }
 
     /** Adds the archive action to ChMate's own home-toolbar customization model. */
@@ -990,6 +997,8 @@ public final class Haiagaru {
 
     // Accessed only under initializeApplicationContext's lock.
     private static Context migratedPackagePreferencesContext;
+    private static final java.util.concurrent.atomic.AtomicBoolean startupJobsQueued =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     private static synchronized void initializeApplicationContext(Context context) {
         Context resolvedContext = context.getApplicationContext();
@@ -1019,8 +1028,6 @@ public final class Haiagaru {
             migratedPackagePreferencesContext = appContext;
         }
         BackgroundPostingUi.migrateSetting(startupPreferences);
-        LocalAutoBackup.initialize(appContext);
-        MediaCacheMaintenance.schedule(appContext);
         HistoryLimits.initialize(appContext);
         ImgurWebUpload.init(appContext);
         MediaUploadHosts.init(appContext);
