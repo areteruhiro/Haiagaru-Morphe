@@ -21,6 +21,9 @@ public final class BrowsingHistory {
     private static volatile Context context;
     private static final String PREFS = "io.github.areteruhiro.chmate.haiagaru.ui-config";
     private static final List<Display> displays=new ArrayList<>();
+    // Updated even while the differ is still committing a previous submission.
+    private static final Map<Object,Display> modernSubmissions=new java.util.WeakHashMap<>();
+    private static final Map<Integer,Integer> orderRevisions=new java.util.HashMap<>();
     private static final List<Legacy> legacyFragments=new ArrayList<>();
     private static final Map<Object,Map<String,List<?>>> foldSources=new java.util.WeakHashMap<>();
     private static final ThreadLocal<Boolean> folding=new ThreadLocal<>();
@@ -35,7 +38,18 @@ public final class BrowsingHistory {
     }
     private static final class Display {
         final WeakReference<List<Object>> output;List<?> source,expanded;final int mode;
-        Display(List<Object> o,List<?> s,int m){output=new WeakReference<>(o);source=s;mode=m;expanded=HomeThreadOrder.expandedForDisplay();}
+        final int orderRevision;
+        Display(List<Object> o,List<?> s,int m,int orderRevision){
+            output=new WeakReference<>(o);source=s;mode=m;this.orderRevision=orderRevision;
+            expanded=HomeThreadOrder.expandedForDisplay();
+        }
+    }
+    private static final class DisplayRows extends ArrayList<Object> {
+        final Display display;
+        DisplayRows(List<?> rows, List<?> source, int mode, int revision) {
+            super(rows);
+            display = new Display(this, source, mode, revision);
+        }
     }
     private static final class DeletedHistory {
         final long visited,expiresAt;
@@ -155,14 +169,18 @@ public final class BrowsingHistory {
     }
     public static List<?> transform(List<?> input, int mode) {
         mode=HomeThreadOrder.logicalMode(mode);
+        return projectModern(input,mode);
+    }
+    private static List<?> projectModern(List<?> input,int mode) {
+        int revision=orderRevision(mode);
         List<?> result=transformValues(input,mode);
         if(input==null||Math.abs(mode)==104)return result;
         // A display-owned copy lets ON/OFF refresh without editing the native model.
-        ArrayList<Object> copy=new ArrayList<>(result);
+        DisplayRows copy=new DisplayRows(result,input,mode,revision);
         synchronized(displays){
             displays.removeIf(d->d.output.get()==null);
             if(displays.size()>=32)displays.remove(0);
-            displays.add(new Display(copy,input,mode));
+            displays.add(copy.display);
         }
         return copy;
     }
@@ -395,6 +413,64 @@ public final class BrowsingHistory {
             }catch(Exception error){Log.w("Haiagaru","HOME notification filter unavailable",error);}
         }
     }
+    /** Observe submissions and rerun projections that were created before a completed drag. */
+    public static List<?> modernSubmitted(Object differ, List<?> rows) {
+        Display display = displayFor(rows);
+        if (display != null && display.orderRevision != orderRevision(display.mode)) {
+            rows = projectModern(display.source, display.mode);
+            display = displayFor(rows);
+        }
+        synchronized (modernSubmissions) {
+            if (display == null) modernSubmissions.remove(differ);
+            else modernSubmissions.put(differ, display);
+        }
+        return rows;
+    }
+
+    private static int orderRevision(int mode) {
+        synchronized (orderRevisions) { return orderRevisions.getOrDefault(mode, 0); }
+    }
+
+    private static Display displayFor(List<?> rows) {
+        return rows instanceof DisplayRows ? ((DisplayRows)rows).display : null;
+    }
+
+    private static Display modernDisplay(Object adapter, int mode) throws ReflectiveOperationException {
+        if (adapter == null || !adapter.getClass().getName().equals("o.ModuleInstallStatusCodes")) return null;
+        Object differ = NativeFields.find(adapter.getClass().getSuperclass(), "b").get(adapter);
+        Display display;
+        synchronized (modernSubmissions) { display = modernSubmissions.get(differ); }
+        return display != null && display.mode == mode ? display : null;
+    }
+
+    static List<?> modernOrderSource(View list, int mode) {
+        if (list instanceof android.widget.ListView) return null;
+        try {
+            Object adapter = list.getClass().getMethod("getAdapter").invoke(list);
+            Display display = modernDisplay(adapter, mode);
+            return display == null ? null : display.source;
+        } catch (ReflectiveOperationException unavailable) {
+            return null;
+        }
+    }
+
+    static boolean refreshModernOrder(View list, int mode) {
+        if (list instanceof android.widget.ListView) return false;
+        try {
+            Object adapter = list.getClass().getMethod("getAdapter").invoke(list);
+            Display display = modernDisplay(adapter, mode);
+            if (display == null) return false;
+            synchronized (orderRevisions) { orderRevisions.put(mode, orderRevisions.getOrDefault(mode, 0) + 1); }
+            List<?> ordered = projectModern(display.source, mode);
+            java.lang.reflect.Method submit = adapter.getClass().getMethod("c", List.class);
+            submit.invoke(adapter, ordered);
+            return true;
+        } catch (ReflectiveOperationException error) {
+            Log.w("Haiagaru", "HOME order submission unavailable", error);
+            return false;
+        }
+    }
+
     /** Reapply HOME copies when settings or asynchronously confirmed status change. */
     static void refreshVisible(Activity activity){
         synchronized(displays){

@@ -771,21 +771,27 @@ public final class HomeThreadOrder {
         if(key==null)return;Set<String> pins=new HashSet<>(prefs().getStringSet("pins:"+Math.abs(mode),Collections.emptySet()));
         if(!pins.remove(key))pins.add(key);prefs().edit().putStringSet("pins:"+Math.abs(mode),pins).apply();
     }
-    static boolean dropThread(Object thread,Object destination,int mode,boolean downward){
-        if(mode==107&&(!isBoard(key(thread))||!isBoard(key(destination))))return false;
-        List<?> source;
-        synchronized(latest){source=latest.get(mode);}
+    static boolean dropThread(Object thread,Object destination,int mode,boolean downward,List<?> source){
+        String threadKey=key(thread),destinationKey=key(destination);
+        if(threadKey==null||threadKey.equals(destinationKey))return false;
+        if(mode==107&&(!isBoard(threadKey)||!isBoard(destinationKey)))return false;
+        boolean useKeys=source!=null;
+        if(source==null)synchronized(latest){source=latest.get(mode);}
         if(source==null)return false;
         ArrayList<Object> rows=new ArrayList<>(apply(source,mode,false));
         int from=rows.indexOf(thread);
+        if(useKeys&&from<0){
+            for(int i=0;i<rows.size();i++)if(threadKey.equals(key(rows.get(i)))){from=i;break;}
+        }
         if(from<0)return false;
-        rows.remove(from);
+        Object moved=rows.remove(from);
         for(int i=0;i<rows.size();i++){
             Object row=rows.get(i);
-            if(row!=destination&&!sameHeading(row,destination))continue;
+            if(row!=destination&&!sameHeading(row,destination)
+                    &&!(useKeys&&destinationKey!=null&&destinationKey.equals(key(row))))continue;
             boolean heading=key(row)==null;
             int insertion=i+(heading||downward?1:0);
-            rows.add(insertion,thread);
+            rows.add(insertion,moved);
             saveDisplay(rows,mode);
             return true;
         }
