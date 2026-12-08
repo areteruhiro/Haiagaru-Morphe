@@ -94,6 +94,17 @@ public final class GlobalSearchHome {
         }
         return false;
     }
+
+    static boolean hasNativeSearchRows(Context context, List<?> rows) {
+        if (context == null) return true;
+        try {
+            Class<?> searchRow = type(context).row;
+            for (Object row : rows) if (searchRow.isInstance(row)) return true;
+            return false;
+        } catch (Exception unavailable) {
+            return true;
+        }
+    }
     public static List<?> rows(List<?> input){
         Context c=Haiagaru.applicationContextForExtension();
         if(input==null||c==null)return input;
