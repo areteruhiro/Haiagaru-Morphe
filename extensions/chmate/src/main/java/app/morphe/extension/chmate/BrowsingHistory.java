@@ -27,10 +27,9 @@ public final class BrowsingHistory {
     private static final List<Legacy> legacyFragments=new ArrayList<>();
     private static final Map<Object,Map<String,List<?>>> foldSources=new java.util.WeakHashMap<>();
     private static final ThreadLocal<Boolean> folding=new ThreadLocal<>();
+    private static final ThreadLocal<Object> projectedNotification=new ThreadLocal<>();
     private static final LinkedHashMap<String,DeletedHistory> deletedHistory=new LinkedHashMap<>();
     private static final LinkedHashMap<String,DeletedHistory> archivedThreads=new LinkedHashMap<>();
-    // Access under archivedThreads, since adapter construction can run off the UI thread.
-    private static final Map<Object,String> postKeys=new java.util.WeakHashMap<>();
     private static final ThreadLocal<HistoryDelete> HISTORY_DELETE=new ThreadLocal<>();
     private static final class HistoryDelete {
         final Object fragment;final int mode;final long id,visited;final String board;
@@ -100,7 +99,7 @@ public final class BrowsingHistory {
                 synchronized (legacyFragments) { tracked = new ArrayList<>(legacyFragments); }
                 for (Legacy entry : tracked) {
                     Object fragment = entry.fragment.get();
-                    if (fragment != null && (fullDeleteMode(entry.mode) || Math.abs(entry.mode)==104))
+                    if (fragment != null && fullDeleteMode(entry.mode))
                         applyLegacy(fragment, entry.mode);
                 }
             } else {
@@ -185,6 +184,10 @@ public final class BrowsingHistory {
         return copy;
     }
     private static List<?> transformValues(List<?> input,int mode){
+        return transformValues(input, mode, null);
+    }
+
+    private static List<?> transformValues(List<?> input,int mode,HomeThreadOrder.ProjectionBatch batch){
         boolean search = GlobalSearchHome.isModernSearchResult(input);
         input=withoutArchivedThreads(GlobalSearchHome.rows(input),mode);
         if(HiddenDroppedThreads.historyMode(mode))input=withoutRecentlyDeleted(input);
@@ -192,7 +195,7 @@ public final class BrowsingHistory {
         if (search) return HomeThreadOrder.applyModernSearch(input, mode);
         // Native HOME IDs: 101 = unread, 103 = browsing history, 104 = posted.
         // Never override unread sorting (including its native board-sort option).
-        if (input == null || Math.abs(mode) != 103 || !enabled()) return HomeThreadOrder.apply(input,mode);
+        if (input == null || Math.abs(mode) != 103 || !enabled()) return HomeThreadOrder.apply(input,mode,batch);
         try {
             return HomeThreadOrder.apply(BrowsingHistoryOrder.arrange(input, new BrowsingHistoryOrder.Access<Object>() {
                 @Override public String board(Object row) throws Exception {
@@ -253,10 +256,8 @@ public final class BrowsingHistory {
                 || screen == 108 || screen == 109;
     }
     static List<?> withoutArchivedThreads(List<?> rows,int mode){
-        boolean posts=Math.abs(mode)==104;
-        if(rows==null||!posts&&!fullDeleteMode(mode))return rows;
-        String version=posts?RuntimeVersion.get(context):null;
-        if(posts&&!"0.8.10.191 dev".equals(version)&&!"0.8.10.226 dev".equals(version))return rows;
+        // Removing a thread log does not remove its saved posts or drafts.
+        if(rows==null||!fullDeleteMode(mode))return rows;
         synchronized(archivedThreads){
             if(archivedThreads.isEmpty())return rows;
             long now=System.currentTimeMillis();
@@ -265,11 +266,10 @@ public final class BrowsingHistory {
             List<Object> kept=null;
             for(int i=0;i<rows.size();i++){
                 Object row=rows.get(i);
-                if(posts?deletedPost(row,version):archivedRow(row)){
+                if(archivedRow(row)){
                     if(kept==null)kept=new ArrayList<>(rows.subList(0,i));
                 }else if(kept!=null)kept.add(row);
             }
-            if(posts&&kept!=null)HiddenDroppedThreads.removeEmptyPostHeadings(kept);
             return kept==null?rows:kept;
         }
     }
@@ -277,30 +277,6 @@ public final class BrowsingHistory {
     private static boolean archivedRow(Object row) {
         DeletedHistory deletion=archivedThreads.get(HomeThreadOrder.key(row));
         return deletion!=null&&historyVisited(row)<=deletion.visited;
-    }
-
-    /** Post rows have a native URL rather than the board/thread fields of HOME rows. */
-    private static boolean deletedPost(Object row,String version) {
-        try {
-            Object post=HiddenDroppedThreads.postData(row);
-            if(post==null)return false;
-            long posted=HiddenDroppedThreads.postedAt(post);
-            if(posted<=0)return false; // A saved draft is independent of the deleted log.
-            String key=postKeys.get(post);
-            if(key==null){
-                Object info=OpenTabsRefresh.parseInfo(context,HiddenDroppedThreads.postUrl(post));
-                if(info==null)return false;
-                Object board=RefreshTargets.nativeBoard(info,version);
-                Object number=field(info,version.contains("226")?"c":"e").get(info);
-                if(board==null||!(number instanceof Long))return false;
-                key=OpenTabsRefresh.identity(board.toString(),(Long)number);
-                postKeys.put(post,key);
-            }
-            DeletedHistory deletion=archivedThreads.get(key);
-            return deletion!=null&&posted<=deletion.visited;
-        }catch(Exception unavailable){
-            return false;
-        }
     }
 
     private static List<?> withoutRecentlyDeleted(List<?> rows){
@@ -346,15 +322,36 @@ public final class BrowsingHistory {
             boolean legacy191 = fragment.getClass().getName().equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk");
             Object adapter = field(fragment, legacy191 ? "e" : "i").get(fragment);
             if (!(adapter instanceof BaseAdapter)) return;
-            try{filterLegacyAdapter(adapter, mode, true);}
+            boolean repeatProjection = true;
+            try{repeatProjection = !filterLegacyAdapter(adapter, mode, true);}
             catch(Exception error){Log.w("Haiagaru","Normal history rows could not be rebuilt after refresh",error);}
-            finally{((BaseAdapter) adapter).notifyDataSetChanged();}
+            finally{notifyLegacy((BaseAdapter) adapter, repeatProjection);}
             // Legacy HOME can replace the ListView after the fragment has resumed.
             HomeBoardFoldLabels.ensureAttached(fragment);
         } catch (Exception error) {
             Log.w("Haiagaru", "Normal history adapter left unchanged", error);
         }
     }
+
+    private static void notifyLegacy(BaseAdapter adapter, boolean repeatProjection) {
+        if (repeatProjection) {
+            adapter.notifyDataSetChanged();
+            return;
+        }
+        Object previous = projectedNotification.get();
+        projectedNotification.set(adapter);
+        try { adapter.notifyDataSetChanged(); }
+        finally {
+            if (previous == null) projectedNotification.remove();
+            else projectedNotification.set(previous);
+        }
+    }
+
+    private static boolean ordinaryLegacyThreadList(int mode) {
+        if (HomeThreadOrder.logicalMode(mode) != 102 || HiddenDroppedThreads.active(mode)) return false;
+        synchronized (archivedThreads) { return archivedThreads.isEmpty(); }
+    }
+
     /** Set scope before native sorting/notifying, including leaving the target tabs. */
     public static void prepareLegacy(Object fragment, int mode) {
         if (fragment == null) return;
@@ -364,13 +361,17 @@ public final class BrowsingHistory {
             legacyFragments.add(new Legacy(fragment,mode));
         }
     }
-    private static void filterLegacyAdapter(Object adapter,int mode,boolean group) throws Exception {
+    private static boolean filterLegacyAdapter(Object adapter,int mode,boolean group) throws Exception {
             boolean legacy191 = adapter.getClass().getName().equals("o.r8lambdaXZREaGE4vvLAA2ZOtsKBd3knAPA");
             // 191 getItem/getCount read j. Native b() and Filter.publishResults replace j later.
             String[] fields = legacy191 ? new String[]{"g", "i", "j"} : new String[]{"g", "d"};
             Object[] replacements = new Object[fields.length];
             java.util.IdentityHashMap<Object,Object> processed=new java.util.IdentityHashMap<>();
             java.util.IdentityHashMap<Object,List<?>> expandedCopies=new java.util.IdentityHashMap<>();
+            boolean ordinary = ordinaryLegacyThreadList(mode);
+            boolean alreadyProjected = group && ordinary;
+            HomeThreadOrder.ProjectionBatch batch = ordinary && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+                    ? new HomeThreadOrder.ProjectionBatch() : null;
             for (int i = 0; i < fields.length; i++) {
                 Object original = field(adapter, fields[i]).get(adapter);
                 // Native lazy/search adapters may not have populated every cache yet.
@@ -383,13 +384,15 @@ public final class BrowsingHistory {
                     continue;
                 }
                 List<?> source=HiddenDroppedThreads.source(original,(List<?>)original);
+                if (alreadyProjected && GlobalSearchHome.hasNativeSearchRows(
+                        Haiagaru.applicationContextForExtension(), source)) alreadyProjected = false;
                 // Notification must preserve the native search result/order. The full sort
                 // path restores from its source; the final boundary only removes dropped rows.
-                List<?> ordered = group ? transformValues(source, mode)
+                List<?> ordered = group ? transformValues(source, mode, batch)
                         : HiddenDroppedThreads.active(mode) && HiddenDroppedThreads.target(mode)
                                 ? HiddenDroppedThreads.filter((List<?>)original, mode) : source;
                 // transformValues already runs both passes for the full sort.
-                if(!group){ordered=withoutArchivedThreads(GlobalSearchHome.rows(ordered),mode);ordered=HomeThreadOrder.apply(ordered,mode);}
+                if(!group){ordered=withoutArchivedThreads(GlobalSearchHome.rows(ordered),mode);ordered=HomeThreadOrder.apply(ordered,mode,batch);}
                 List<?> expanded=HomeThreadOrder.expandedForDisplay();
                 if(expanded!=null)expandedCopies.put(original,expanded);
                 if(expanded!=null)foldSources.computeIfAbsent(adapter,k->new java.util.HashMap<>()).put(fields[i],expanded);
@@ -399,10 +402,12 @@ public final class BrowsingHistory {
                 processed.put(original,replacements[i]);
             }
             for (int i = 0; i < fields.length; i++) field(adapter, fields[i]).set(adapter, replacements[i]);
+            // This flag is consumed only by the notification immediately following the full pass.
+            return alreadyProjected && ordinaryLegacyThreadList(mode);
     }
     /** Runs at the final adapter notification boundary; never notifies recursively. */
     public static void beforeLegacyNotify(Object adapter) {
-        if(Boolean.TRUE.equals(folding.get()))return;
+        if(projectedNotification.get()==adapter||Boolean.TRUE.equals(folding.get()))return;
         List<Legacy> tracked; synchronized(legacyFragments){tracked=new ArrayList<>(legacyFragments);}
         for(Legacy entry:tracked){
             Object fragment=entry.fragment.get();if(fragment==null)continue;
