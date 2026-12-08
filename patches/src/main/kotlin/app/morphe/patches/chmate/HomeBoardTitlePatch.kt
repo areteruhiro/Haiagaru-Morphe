@@ -51,9 +51,8 @@ internal fun BytecodePatchContext.patchBoardTitleFromSubject() {
     """.trimIndent())
     // The native fast return keeps already named boards. Reopen only a name
     // that exactly matches one of the threads freshly downloaded for this board.
-    guarded.replaceInstruction(readSettings - 1, "nop")
-    guarded.addInstructionsWithLabels(readSettings - 1, """
-        iget-object v1, v14, Lo/KeJGNk;->h:Ljava/lang/String;
+    guarded.replaceInstruction(readSettings - 1, "iget-object v1, v14, Lo/KeJGNk;->h:Ljava/lang/String;")
+    guarded.addInstructionsWithLabels(readSettings, """
         invoke-static {v1, p4}, $validate
         move-result v3
         if-nez v3, :refresh_board_title
