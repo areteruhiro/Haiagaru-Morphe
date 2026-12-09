@@ -1,4 +1,4 @@
-package app.morphe.extension.chmate;
+package app.morphe.extension.shizuku.migration;
 
 import android.app.Activity;
 import android.content.ComponentName;
@@ -131,7 +131,7 @@ public final class PackageDataMigration {
         )
                 .processNameSuffix("haiagaru_migration")
                 .tag("haiagaru-data-migration")
-                .version(2)
+                .version(3)
                 .daemon(false);
 
         ServiceConnection connection = new ServiceConnection() {

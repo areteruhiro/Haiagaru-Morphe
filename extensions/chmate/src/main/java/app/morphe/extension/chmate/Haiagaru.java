@@ -5268,7 +5268,7 @@ public final class Haiagaru {
                 () -> HaiagaruMegaSync.addSettingsButton(layout, activity)
         );
         addOptionalSettingsSection("package data migration",()->{
-            try{Class.forName("app.morphe.extension.chmate.PackageDataMigration")
+            try{Class.forName("app.morphe.extension.shizuku.migration.PackageDataMigration")
                     .getDeclaredMethod("addControl",Activity.class,LinearLayout.class).invoke(null,activity,layout);}
             catch(ClassNotFoundException ignored){}
             catch(ReflectiveOperationException error){Log.w(LOG_TAG,"Unable to add migration controls",error);}

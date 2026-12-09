@@ -1,4 +1,4 @@
-package app.morphe.extension.chmate;
+package app.morphe.extension.shizuku.migration;
 
 import android.content.Context;
 import android.os.ParcelFileDescriptor;
