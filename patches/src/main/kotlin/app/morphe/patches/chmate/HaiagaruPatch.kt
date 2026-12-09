@@ -1775,6 +1775,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchNativeDrawDates(packageMetadata.versionName)
         patchNativeAaClassifier(packageMetadata.versionName)
         patchNativeUiTheme(packageMetadata.versionName)
+        patchDeviceThemeSelection(packageMetadata.versionName)
         patchFavoriteThreads(packageMetadata.versionName)
         patchHomeRefreshKeywords(packageMetadata.versionName)
         patchNativeHomeStartup(packageMetadata.versionName)

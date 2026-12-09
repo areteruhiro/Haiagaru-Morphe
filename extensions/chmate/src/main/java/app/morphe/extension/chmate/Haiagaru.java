@@ -450,6 +450,7 @@ public final class Haiagaru {
     public static void onApplicationPreCreate(Application application) {
         if (application == null) return;
         initializeApplicationContext(application);
+        NativeThemeSync.initialize(application);
         syncHissiMenuEntry(application);
         FoldLayout.install(application);
         SiteBoardGateway.initialize(application);
@@ -468,10 +469,11 @@ public final class Haiagaru {
             synchronized (Haiagaru.class) {
                 if (!activityTrackingInstalled) {
                     application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-                        @Override public void onActivityCreated(Activity activity, Bundle state) { NativeToolTabs.created(activity); }
+                        @Override public void onActivityCreated(Activity activity, Bundle state) { NativeThemeSync.created(activity); NativeToolTabs.created(activity); }
                         @Override public void onActivityStarted(Activity activity) { }
                         @Override public void onActivityResumed(Activity activity) {
                             resumedActivity = new WeakReference<>(activity);
+                            NativeThemeSync.resumed(activity);
                             scheduleStartupAfterDraw(activity, application);
                             if (startupJobsStarted.get()) AppTrafficUsage.sampleSoon(activity);
                             MediaUploadHosts.resumed(activity);
@@ -484,6 +486,7 @@ public final class Haiagaru {
                             StringReplacement.reload(activity, false, null);
                         }
                         @Override public void onActivityPaused(Activity activity) {
+                            NativeThemeSync.paused(activity);
                             BackgroundPostingUi.activityPaused(activity);
                         }
                         @Override public void onActivityStopped(Activity activity) { }
@@ -3856,6 +3859,7 @@ public final class Haiagaru {
         importThemes.setText(text("自作テーマをファイル／フォルダから取り込み・削除", "Import / delete custom themes from files / folder"));
         importThemes.setOnClickListener(view -> activity.startActivity(new Intent(activity, ThemeImportActivity.class)));
         appearance.addView(importThemes);
+        if (NativeThemeSync.supported(activity)) NativeThemeSync.addControls(activity, appearance, live);
         Switch topAlignShortThreads = null;
         if (supportsModernThreadList(activity)) {
             topAlignShortThreads = addSwitch(
@@ -5816,7 +5820,7 @@ public final class Haiagaru {
         }
     }
 
-    private static Switch addSwitch(
+    static Switch addSwitch(
             LinearLayout layout,
             Context context,
             String title,
