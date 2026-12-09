@@ -3871,6 +3871,16 @@ public final class Haiagaru {
         final Switch topAlignShortThreadsSwitch = topAlignShortThreads;
         EditText autoReloadIntervalField = null;
         if (LegacyAutoReload.supported(activity)) {
+            if (LegacyAutoReload.supportsToggle(activity)) {
+                live.toggle(addSwitch(behavior, activity,
+                        text("自動スクロールの長押しを191／226と同じ動作にする",
+                                "Use 191/226-style long-press auto-scroll"),
+                        legacyAutoReloadEnabled()), LegacyAutoReload.KEY);
+                TextView modeHelp = new TextView(activity);
+                modeHelp.setText(text("オンでは末尾までスクロールしてから間隔を空けて更新します。オフでは242標準の長押し動作に戻ります。",
+                        "When on, scrolls to the bottom and waits before refreshing. When off, uses 242's standard long-press behavior."));
+                behavior.addView(modeHelp);
+            }
             autoReloadIntervalField = addTextField(behavior, activity,
                     text("自動リロードの最小間隔（秒、10〜1800）", "Minimum auto-reload interval (seconds, 10–1800)"),
                     Integer.toString(autoReloadIntervalSeconds()));
@@ -6166,6 +6176,11 @@ public final class Haiagaru {
     public static int gifAutoFetchMode() {
         if (MobileMediaPolicy.manualMediaOnly()) return 3;
         return MobileMediaPolicy.gifMode(MobileMediaPolicy.gifConfigured(),MobileMediaPolicy.wifi(),mediaImageFetchEnabled());
+    }
+
+    static boolean legacyAutoReloadEnabled() {
+        SharedPreferences prefs = preferencesOrNull();
+        return prefs == null || prefs.getBoolean(LegacyAutoReload.KEY, true);
     }
 
     public static int autoReloadIntervalSeconds() {

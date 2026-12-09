@@ -190,6 +190,7 @@ public final class SettingsProfiles {
         numberKey("hissiViewerTextZoom",100,130);
         booleanKey(PopularReplies.CUSTOM_THRESHOLD);defaultValue(PopularReplies.CUSTOM_THRESHOLD,false);
         booleanKey(PostEditorLimits.KEY);defaultValue(PostEditorLimits.KEY,true);
+        booleanKey(LegacyAutoReload.KEY);defaultValue(LegacyAutoReload.KEY,true);
         for (String key : new String[]{"notesShowImages", "notesShowVideos", "notesShowGifs",
                 "notesShowLinkCards", "notesOpenLinksInChMate"}) {
             booleanKey(key);
