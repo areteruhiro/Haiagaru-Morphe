@@ -1029,6 +1029,11 @@ public final class Haiagaru {
         return ExternalEmojiPost.prepareBody(url, body);
     }
 
+    /** 191 passes the thread subject as the second constructor argument. */
+    public static String prepareLegacyKenmoSubject(String url, String subject) {
+        return ExternalEmojiPost.prepareSubject(url, subject);
+    }
+
     /** The legacy constructor passes nine adjacent strings; keep a range invoke valid. */
     public static String prepareExternalEmojiBodyFromPostFields(
             String url, String first, String second, String third, String body,

@@ -2559,6 +2559,7 @@ private fun BytecodePatchContext.patchLegacyExternalEmojiPostBody() {
         matches.asReversed().forEach { index ->
             val invocation = instructions[index] as? RegisterRangeInstruction
                 ?: error("191 external post constructor did not use a register range")
+            val subjectRegister = invocation.startRegister + 2
             val bodyRegister = invocation.startRegister + 5
             // The source registers can exceed v15, so pass the existing adjacent
             // constructor arguments with invoke-static/range instead of the
@@ -2566,6 +2567,8 @@ private fun BytecodePatchContext.patchLegacyExternalEmojiPostBody() {
             method.addInstructionsWithLabels(index, """
                 invoke-static/range { v${invocation.startRegister + 1} .. v${invocation.startRegister + 9} }, $EXTENSION->prepareExternalEmojiBodyFromPostFields(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
                 move-result-object v$bodyRegister
+                invoke-static/range { v${invocation.startRegister + 1} .. v$subjectRegister }, $EXTENSION->prepareLegacyKenmoSubject(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                move-result-object v$subjectRegister
             """.trimIndent())
             patched++
         }
