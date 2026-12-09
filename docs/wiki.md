@@ -6,12 +6,8 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.61.1](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.61.1)
+[Haiagaru 1.62.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.62.0)
 
-### 修正
+### 追加機能
 
-- スレの削除直後に、HOMEの「書込履歴」内の「書き込んだスレ」から対象の行を除外します。対象スレの送信済み投稿と下書きは保持します。
-
-- Android 11以降では、ANRログの先頭にメインスレッドのスタックを掲載します。AndroidからJavaスタックを取得できない場合、同じプロセスで停止中に採取した直近の記録を補足します。
-
-- Shizukuデータ移行の接続時にアプリが落ちる問題を修正しました。
+「自動スクロールの長押しを191／226と同じ動作にする」を追加しました。初期値はオンです。オフにすると242標準の長押し動作に戻ります。
