@@ -31,6 +31,7 @@ public final class BrowsingHistory {
     private static final LinkedHashMap<String,DeletedHistory> deletedHistory=new LinkedHashMap<>();
     private static final LinkedHashMap<String,DeletedHistory> archivedThreads=new LinkedHashMap<>();
     private static final ThreadLocal<HistoryDelete> HISTORY_DELETE=new ThreadLocal<>();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final class HistoryDelete {
         final Object fragment;final int mode;final long id,visited;final String board;
         HistoryDelete(Object f,int m,long i,String b,long v){fragment=f;mode=m;id=i;board=b;visited=v;}
@@ -83,31 +84,81 @@ public final class BrowsingHistory {
         // A later reopen receives a newer native visit timestamp and is allowed back.
         if(visited<=0)visited=System.currentTimeMillis();
         final long removedVisited=visited;
+        final boolean legacy = !"0.8.10.242 dev".equals(RuntimeVersion.get(context));
+        // Publish the deletion before a native list callback can deliver its stale snapshot.
+        if (legacy) markArchived(board,threadId);
         Runnable update=()->{
             // The native delete caller still holds adapter positions until it
             // returns. Mutating its source in that stack can remove the next
             // row or leave a stale selection after the final starred row.
-            markArchived(board,threadId);
+            if (!legacy) markArchived(board,threadId);
             try{HiddenDroppedThreads.removeRememberedThread(board,threadId,true);}
             catch(RuntimeException error){Log.w("Haiagaru","Deleted history source update unavailable",error);}
             try{removeDeletedHistoryThread(board,threadId,removedVisited);}
             catch(RuntimeException error){Log.w("Haiagaru","Deleted history display update unavailable",error);}
             // A covered HOME fragment can still own the live adapter in tablet
             // mode and when a separate thread Activity is closing.
-            if (context != null && !"0.8.10.242 dev".equals(RuntimeVersion.get(context))) {
+            if (legacy) {
                 List<Legacy> tracked;
                 synchronized (legacyFragments) { tracked = new ArrayList<>(legacyFragments); }
+                java.util.IdentityHashMap<Object,Integer> fragments = new java.util.IdentityHashMap<>();
+                for (Object fragment : GlobalSearchHome.liveHomes()) fragments.put(fragment, 0);
                 for (Legacy entry : tracked) {
                     Object fragment = entry.fragment.get();
-                    if (fragment != null && fullDeleteMode(entry.mode))
-                        applyLegacy(fragment, entry.mode);
+                    if (fragment != null) fragments.put(fragment, entry.mode);
+                }
+                for (Map.Entry<Object,Integer> entry : fragments.entrySet()) {
+                    refreshLegacyDeletion(entry.getKey(), entry.getValue());
                 }
             } else {
                 for (Activity home : GlobalSearchHome.activitiesForLabels()) refreshVisible(home);
             }
         };
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(update);
+        MAIN.post(update);
     }
+    static void legacyHomeResumed(Object fragment) {
+        if (legacyHome(fragment) && hasArchivedThreads()) {
+            refreshLegacyDeletion(fragment, trackedLegacyMode(fragment));
+        }
+    }
+
+    private static boolean legacyHome(Object fragment) {
+        if (fragment == null) return false;
+        String name = fragment.getClass().getName();
+        return name.equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk")
+                || name.equals("jp.syoboi.a2chMate.fragment.HomeFragment");
+    }
+
+    static List<?> legacyIncomingRows(Object fragment, List<?> rows) {
+        if (!hasArchivedThreads()) return rows;
+        return withoutArchivedThreads(rows, trackedLegacyMode(fragment));
+    }
+
+    private static boolean hasArchivedThreads() {
+        synchronized (archivedThreads) { return !archivedThreads.isEmpty(); }
+    }
+
+    private static void refreshLegacyDeletion(Object fragment, int trackedMode) {
+        if (!legacyHome(fragment)) return;
+        int mode = HomeThreadOrder.mode(fragment);
+        if (mode == 0) mode = trackedMode;
+        if (!fullDeleteMode(mode)) return;
+        prepareLegacy(fragment, mode);
+        try {
+            boolean old = fragment.getClass().getName().equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk");
+            Object adapter = field(fragment, old ? "e" : "i").get(fragment);
+            if (!(adapter instanceof BaseAdapter)) return;
+            // The reader can close after HOME's last sort. Inspect the actual visible rows,
+            // which can differ from the projection or the source kept for a later rebuild.
+            Object rows = field(adapter, old ? "j" : "d").get(adapter);
+            if (rows instanceof List<?> && withoutArchivedThreads((List<?>)rows, mode) != rows) {
+                applyLegacy(fragment, mode);
+            }
+        } catch (Exception error) {
+            Log.w("Haiagaru", "Deleted thread HOME refresh unavailable", error);
+        }
+    }
+
     private static long historyVisited(String board,long threadId){
         String key=board+"\n"+threadId;long result=0;
         synchronized(displays){

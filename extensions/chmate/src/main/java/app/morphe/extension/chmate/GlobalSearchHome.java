@@ -241,6 +241,7 @@ public final class GlobalSearchHome {
     public static void resumed(Object fragment){
         Activity a=Haiagaru.toolbarActivity(fragment);if(a==null)return;
         HOMES.removeIf(ref->ref.get()==null||ref.get()==fragment);HOMES.add(new WeakReference<>(fragment));
+        BrowsingHistory.legacyHomeResumed(fragment);
         HomeBoardFoldLabels.attach(fragment);
         String id=a.getIntent().getStringExtra(EXTRA);if(id==null)return;
         a.getIntent().removeExtra(EXTRA);show(a,fragment,id);
@@ -314,6 +315,16 @@ public final class GlobalSearchHome {
             }
         }finally{OVERRIDE.remove();BYPASS.remove();}
     }
+    static List<Object> liveHomes() {
+        List<Object> fragments = new ArrayList<>();
+        for (WeakReference<Object> ref : new ArrayList<>(HOMES)) {
+            Object home = ref.get();
+            Activity activity = home == null ? null : ownActivity(home);
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) fragments.add(home);
+        }
+        return fragments;
+    }
+
     static List<Activity> activitiesForLabels(){
         List<Activity> activities=new ArrayList<>();
         for(WeakReference<Object> ref:new ArrayList<>(HOMES)){
