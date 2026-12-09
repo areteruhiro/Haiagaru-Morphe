@@ -1011,7 +1011,7 @@ public final class Haiagaru {
     }
 
     public static String cleanOutgoingBody(String body) {
-        return OutgoingPostCleanup.apply(body);
+        return EmojiTextCleanup.apply(OutgoingPostCleanup.apply(body));
     }
 
     public static CharSequence processEmojiTextForView(Object view,CharSequence source){
