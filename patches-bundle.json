@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-09T12:33:37",
-  "description": "# Haiagaru 1.60.5 (2026-12-09)\n\n### 修正\n\n- 191／226／242で、オルグ板のスレタイと本文に含まれるU+200Bや絵文字などを、投稿時にHTML数値文字参照へ変換します。\n\n\n## 謝辞\n\nご支援いただいている皆様、ありがとうございます。README掲載の支援者の皆様へ感謝申し上げます。\n\n- Kitadai 様\n- フォルダブル野郎 様\n- ポジ 様\n- yujirox 様\n- ﾜｯﾁｮｲ 8f01-uDul 様\n- toya0717 様\n- MUMEI 様\n- タケヨシキ 様\n- 無名 様\n- ｵｲｺﾗﾐﾈｵ 様\n- Red Frame X 様\n- ﾜｯﾁｮｲ 3f3c-gNc7 様\n- chikuwadon 様（外部チェッカーとの連携をご快諾いただき、ありがとうございます）\n- rikunode 様（226／242のDroid＋ツールバー対応）\n- tesu tesu（ﾜｯﾁｮｲ 12fb-0bb6 ID:.0MKHNvk00）様（エッヂのNG判定高速化の調査・情報提供）\n\n## 開発継続へのご支援のお願い\n\n開発の継続を応援していただける場合は、よろしければ[GitHubのStar](https://github.com/areteruhiro/Haiagaru-Morphe)だけでもお願いします。励みになります。さらにご支援いただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_ZB8yphbx7ggA8g9w)\n\n皆様からのご報告・検証・ご支援が開発の励みになっています。",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.60.5/patches-1.60.5.mpp",
+  "created_at": "2026-12-09T13:00:52",
+  "description": "# Haiagaru 1.61.0 (2026-12-09)\n\n### 追加機能\n\n- 記者IDのNG登録画面に「レス1の投稿者IDもNGにする」を追加しました。初期オフで、オンにすると同じ板のNGIDにも登録します。\n- Haiagaru設定のスレ画面の表示設定に「テーマを端末のライト／ダーク設定と同期」を追加しました。初期オフで、昼用・夜用を標準テーマや取り込んだ自作テーマから選べます。\n- 「ツールバーなどのUIをAMOLEDブラックにする」を追加しました。初期オフで、オンにするとツールバー・スレ本文・一覧・ダイアログなどの背景を黒に切り替えます。\n\n\n## 謝辞\n\nご支援いただいている皆様、ありがとうございます。README掲載の支援者の皆様へ感謝申し上げます。\n\n- Kitadai 様\n- フォルダブル野郎 様\n- ポジ 様\n- yujirox 様\n- ﾜｯﾁｮｲ 8f01-uDul 様\n- toya0717 様\n- MUMEI 様\n- タケヨシキ 様\n- 無名 様\n- ｵｲｺﾗﾐﾈｵ 様\n- Red Frame X 様\n- ﾜｯﾁｮｲ 3f3c-gNc7 様\n- chikuwadon 様（外部チェッカーとの連携をご快諾いただき、ありがとうございます）\n- rikunode 様（226／242のDroid＋ツールバー対応）\n- tesu tesu（ﾜｯﾁｮｲ 12fb-0bb6 ID:.0MKHNvk00）様（エッヂのNG判定高速化の調査・情報提供）\n\n## 開発継続へのご支援のお願い\n\n開発の継続を応援していただける場合は、よろしければ[GitHubのStar](https://github.com/areteruhiro/Haiagaru-Morphe)だけでもお願いします。励みになります。さらにご支援いただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_ZB8yphbx7ggA8g9w)\n\n皆様からのご報告・検証・ご支援が開発の励みになっています。",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.61.0/patches-1.61.0.mpp",
   "signature_download_url": "",
-  "version": "1.60.5"
+  "version": "1.61.0"
 }
