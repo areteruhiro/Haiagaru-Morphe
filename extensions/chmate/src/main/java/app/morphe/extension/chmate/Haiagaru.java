@@ -1137,6 +1137,7 @@ public final class Haiagaru {
                 }
             }
         });
+        AnrMainThreadSampler.start(crashContext);
         crashLoggerInstalled = true;
     }
 
