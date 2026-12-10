@@ -191,6 +191,7 @@ public final class SettingsProfiles {
         booleanKey(PopularReplies.CUSTOM_THRESHOLD);defaultValue(PopularReplies.CUSTOM_THRESHOLD,false);
         booleanKey(PostEditorLimits.KEY);defaultValue(PostEditorLimits.KEY,true);
         booleanKey(LegacyAutoReload.KEY);defaultValue(LegacyAutoReload.KEY,true);
+        booleanKey(PostedHistoryDeletion.KEY);defaultValue(PostedHistoryDeletion.KEY,false);
         for (String key : new String[]{"notesShowImages", "notesShowVideos", "notesShowGifs",
                 "notesShowLinkCards", "notesOpenLinksInChMate"}) {
             booleanKey(key);
