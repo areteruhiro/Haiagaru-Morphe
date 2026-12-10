@@ -163,6 +163,7 @@ public final class HiddenDroppedThreads {
                     ArrayList<Object> kept=new ArrayList<>(source.size());boolean removed=false;
                     for(Object row:source){if(historyThread(row,board,threadId))removed=true;else kept.add(row);}
                     if(removed&&HomeThreadOrder.logicalMode(original.mode)==104)removeEmptyPostHeadings(kept);
+                    if(removed&&historyMode(original.mode))removeEmptyTimeHeadings(kept);
                     replacement=removed?kept:source;changed.put(source,replacement);
                 }
                 original.source=replacement;
@@ -179,6 +180,7 @@ public final class HiddenDroppedThreads {
         Object value=rowsField.get(adapter);
         if(!(value instanceof List))return;
         removeHistoryRows((List<?>)value,board,threadId);
+        removeEmptyTimeHeadings((List<?>)value);
     }
     public static int removeHistoryRows(List<?> rows,String board,long threadId){
         if(rows==null||threadId<=0)return 0;int removed=0;

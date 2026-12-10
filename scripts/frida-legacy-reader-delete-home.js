@@ -34,6 +34,11 @@ rpc.exports.test = (expectedMode, expectation) => new Promise((resolve, reject) 
     let db, board, adapter, home, slotList = [], tracked, removedTracker;
     let ownedBookmark = false;
     let postHistoryRows = null;
+    let removedTimeHeading = null, retainedTimeHeading = null;
+    const preferences = app.getSharedPreferences('io.github.areteruhiro.chmate.haiagaru.ui-config', 0);
+    const groupKey = 'groupBrowsingHistoryByBoard';
+    const hadGrouping = preferences.contains(groupKey);
+    const grouped = preferences.getBoolean(groupKey, true);
     function check(ok, label) {
         if (!ok) throw Error(label);
         checks.push(label);
@@ -56,6 +61,12 @@ rpc.exports.test = (expectedMode, expectation) => new Promise((resolve, reject) 
         try { cursor.moveToFirst(); return cursor.getInt(0); } finally { cursor.close(); }
     }
     function close() {
+        if (removedTimeHeading) {
+            const editor = preferences.edit();
+            if (hadGrouping) editor.putBoolean(groupKey, grouped);
+            else editor.remove(groupKey);
+            editor.apply();
+        }
         if (tracked && removedTracker) {
             let present = false;
             for (let i = 0; i < tracked.size(); i++) {
@@ -142,6 +153,14 @@ rpc.exports.test = (expectedMode, expectation) => new Promise((resolve, reject) 
                 fixture.add(postHistoryRows.draftHeader);
                 fixture.add(postHistoryRows.draft);
             }
+            if (mode === 100 || mode === 103) {
+                preferences.edit().putBoolean(groupKey, false).apply();
+                const Header = J(old ? 'o.onAdDisplayed$write' : 'o.Yy2$ComponentActivity');
+                removedTimeHeading = Java.retain(Header.$new('1分前'));
+                retainedTimeHeading = Java.retain(Header.$new('2分前'));
+                fixture.add(0, removedTimeHeading);
+                fixture.add(2, retainedTimeHeading);
+            }
             check(new Set(keys).size === 3, 'Three distinct native row keys');
             db = Java.retain(SQLite.openDatabase.overload('java.lang.String','android.database.sqlite.SQLiteDatabase$CursorFactory','int')
                 .call(SQLite, String(app.getDatabasePath('roidon.sqlite').getPath()), null, 0));
@@ -174,6 +193,12 @@ rpc.exports.test = (expectedMode, expectation) => new Promise((resolve, reject) 
                 check(list.contains(postHistoryRows.sent) && list.contains(postHistoryRows.draft),
                     'Sent post and draft for the same deleted thread remain');
             };
+            const verifyTimeHeadings = (rows) => {
+                if (!removedTimeHeading || !selected) return;
+                const list = Java.cast(rows, List);
+                check(!list.contains(removedTimeHeading) && list.contains(retainedTimeHeading),
+                    'Only the time heading for the deleted thread is removed');
+            };
             if (postHistoryRows) {
                 const lone = ArrayList.$new();
                 lone.add(postHistoryRows.title);
@@ -195,6 +220,7 @@ rpc.exports.test = (expectedMode, expectation) => new Promise((resolve, reject) 
                     check(hasTarget() !== selected, 'Live HOME row after returning from the reader');
                     const finalRows = get(Adapter.class, current).get(adapter);
                     verifyPostHistory(finalRows);
+                    verifyTimeHeadings(finalRows);
                     const seen = scopeRows(finalRows);
                     check(seen.includes(keys[1]) && seen.includes(keys[2]), 'Other board and neighboring thread stay visible');
                     finish(null, {version, mode, expectation, checks});

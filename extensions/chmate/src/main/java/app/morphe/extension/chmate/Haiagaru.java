@@ -5245,6 +5245,17 @@ public final class Haiagaru {
             layout.addView(description, rowParams(activity));
         }
         final EditText postedThreadDisplayCount = postedThreads;
+        if ("0.8.10.191 dev".equals(chMateVersion) || "0.8.10.226 dev".equals(chMateVersion)
+                || "0.8.10.242 dev".equals(chMateVersion)) {
+            live.toggle(addSwitch(layout, activity,
+                    text("書込履歴からスレを削除しても閲覧履歴に残す",
+                            "Keep browsing history when removing a posted thread"),
+                    preferences.getBoolean(PostedHistoryDeletion.KEY, false)), PostedHistoryDeletion.KEY);
+            TextView description = new TextView(activity);
+            description.setText(text("オンにすると、書込履歴の「書き込んだスレ」からだけ削除し、閲覧履歴と取得済みのスレ本文を残します。",
+                    "When on, removing a thread from Posted threads keeps its browsing history and downloaded posts."));
+            layout.addView(description, rowParams(activity));
+        }
         final HistoryLimits.Settings historyLimits = HistoryLimits.addSettings(layout, activity);
 
 

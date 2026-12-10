@@ -323,6 +323,7 @@ public final class BrowsingHistory {
                 }else if(kept!=null)kept.add(row);
             }
             if(kept!=null&&HomeThreadOrder.logicalMode(mode)==104)HiddenDroppedThreads.removeEmptyPostHeadings(kept);
+            if(kept!=null&&HiddenDroppedThreads.historyMode(mode))HiddenDroppedThreads.removeEmptyTimeHeadings(kept);
             return kept==null?rows:kept;
         }
     }
@@ -353,6 +354,7 @@ public final class BrowsingHistory {
                     if(kept==null){kept=new ArrayList<>(rows.size());for(int i=0;i<index;i++)kept.add(rows.get(i));}
                 }else if(kept!=null)kept.add(row);
             }
+            if(kept!=null)HiddenDroppedThreads.removeEmptyTimeHeadings(kept);
             return kept==null?rows:kept;
         }
     }
@@ -445,7 +447,11 @@ public final class BrowsingHistory {
                         : HiddenDroppedThreads.active(mode) && HiddenDroppedThreads.target(mode)
                                 ? HiddenDroppedThreads.filter((List<?>)original, mode) : source;
                 // transformValues already runs both passes for the full sort.
-                if(!group){ordered=withoutArchivedThreads(GlobalSearchHome.rows(ordered),mode,true);ordered=HomeThreadOrder.apply(ordered,mode,batch);}
+                if(!group){
+                    ordered=withoutArchivedThreads(GlobalSearchHome.rows(ordered),mode,true);
+                    if(HiddenDroppedThreads.historyMode(mode))ordered=withoutRecentlyDeleted(ordered);
+                    ordered=HomeThreadOrder.apply(ordered,mode,batch);
+                }
                 List<?> expanded=HomeThreadOrder.expandedForDisplay();
                 if(expanded!=null)expandedCopies.put(original,expanded);
                 if(expanded!=null)foldSources.computeIfAbsent(adapter,k->new java.util.HashMap<>()).put(fields[i],expanded);
