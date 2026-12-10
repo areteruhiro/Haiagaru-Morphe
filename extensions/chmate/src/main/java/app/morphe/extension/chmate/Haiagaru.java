@@ -3880,6 +3880,14 @@ public final class Haiagaru {
                 modeHelp.setText(text("オンでは末尾までスクロールしてから間隔を空けて更新します。オフでは242標準の長押し動作に戻ります。",
                         "When on, scrolls to the bottom and waits before refreshing. When off, uses 242's standard long-press behavior."));
                 behavior.addView(modeHelp);
+                live.toggle(addSwitch(behavior, activity,
+                        text("自動リロードで新着があったら通知音を鳴らす",
+                                "Play a notification sound for new replies on auto-reload"),
+                        preferences.getBoolean(LegacyAutoReload.SOUND, false)), LegacyAutoReload.SOUND);
+                live.toggle(addSwitch(behavior, activity,
+                        text("自動リロードの新着時にスクロールしない",
+                                "Keep the current position when auto-reload finds new replies"),
+                        preferences.getBoolean(LegacyAutoReload.NO_FOLLOW, false)), LegacyAutoReload.NO_FOLLOW);
             }
             autoReloadIntervalField = addTextField(behavior, activity,
                     text("自動リロードの最小間隔（秒、10〜1800）", "Minimum auto-reload interval (seconds, 10–1800)"),
@@ -6192,6 +6200,11 @@ public final class Haiagaru {
     static boolean legacyAutoReloadEnabled() {
         SharedPreferences prefs = preferencesOrNull();
         return prefs == null || prefs.getBoolean(LegacyAutoReload.KEY, true);
+    }
+
+    static boolean autoReloadOption(String key) {
+        SharedPreferences prefs = preferencesOrNull();
+        return prefs != null && prefs.getBoolean(key, false);
     }
 
     public static int autoReloadIntervalSeconds() {
