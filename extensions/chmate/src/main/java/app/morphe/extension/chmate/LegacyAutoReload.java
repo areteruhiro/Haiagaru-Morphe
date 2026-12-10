@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -196,6 +197,7 @@ public final class LegacyAutoReload {
         boolean scrolling, starting, polling, awaitingLayout, playAfterLayout;
         long settleUntil, loadingSince;
         int beforeReloadCount, beforeReloadNumber;
+        int beforeReloadVisibleNumber, beforeReloadVisibleOffset;
 
         Session(Object target, Activity activity, long minimumMillis) throws Exception {
             v241 = "0.8.10.241".equals(version(activity));
@@ -296,9 +298,46 @@ public final class LegacyAutoReload {
         private void captureBeforeReload() throws Exception {
             beforeReloadCount = displayedCount();
             beforeReloadNumber = 0;
+            beforeReloadVisibleNumber = 0;
             try { beforeReloadNumber = latestResponseNumber(responses()); }
             catch (Exception unavailable) {
                 Log.w("HaiagaruAutoReload", "Last response number unavailable", unavailable);
+            }
+            if (v241) return;
+            View view = list.get();
+            if (!(view instanceof ViewGroup)) return;
+            try {
+                ViewGroup container = (ViewGroup) view;
+                Object rows = adapter.invoke(view);
+                if (rows == null) return;
+                Method item = FilterPosition.findItem(rows);
+                Method position = method(view.getClass(), "getChildAdapterPosition", View.class);
+                for (int index = 0; index < container.getChildCount(); index++) {
+                    View child = container.getChildAt(index);
+                    if (child.getBottom() <= view.getPaddingTop()) continue;
+                    if (child.getTop() >= view.getHeight() - view.getPaddingBottom()) break;
+                    int row = (Integer) position.invoke(view, child);
+                    if (row < 0 || row >= beforeReloadCount) continue;
+                    int number = ReadingPosition.number(ReadingPosition.response(item.invoke(rows, row)));
+                    if (number <= 0) continue;
+                    beforeReloadVisibleNumber = number;
+                    beforeReloadVisibleOffset = child.getTop() - view.getPaddingTop();
+                    return;
+                }
+            } catch (Exception unavailable) {
+                Log.w("HaiagaruAutoReload", "Previous viewport unavailable", unavailable);
+            }
+        }
+
+        private boolean restoreBeforeReload(View view) {
+            int number = beforeReloadVisibleNumber;
+            beforeReloadVisibleNumber = 0;
+            if (number <= 0) return false;
+            try {
+                return FilterPosition.jumpToResponse(view, number, beforeReloadVisibleOffset);
+            } catch (Exception unavailable) {
+                Log.w("HaiagaruAutoReload", "Could not restore previous viewport", unavailable);
+                return false;
             }
         }
 
@@ -357,6 +396,12 @@ public final class LegacyAutoReload {
                     }
                     boolean keepPosition = keepPosition();
                     if (awaitingLayout) {
+                        // Native refresh can put the unread marker at the top.
+                        // Resume from the viewport at the previous end instead.
+                        if (restoreBeforeReload(view) && !keepPosition) {
+                            MAIN.postDelayed(this, 250);
+                            return;
+                        }
                         awaitingLayout = false;
                         if (!keepPosition) {
                             // Restart the native scroller after each new layout, even for short lists.

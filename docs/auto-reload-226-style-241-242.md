@@ -17,7 +17,8 @@
 - Stop on leaving the tab, pausing/destroying its view, or losing foreground focus.
   No background service or separate network client is introduced.
 
-242 dev の自動リロードでは、新着が少数で画面内に収まる場合も、更新後に標準のスクロール処理を再開します。
+242 dev の自動リロードでは、更新前の末尾で見えていたレスと画面上の位置を覚えます。
+更新後はその位置に戻してから、新着が少数で画面内に収まる場合もスクロール処理を再開します。
 スクロールできる範囲はスレ画面のレイアウトに従います。
 
 - **自動リロードで新着があったら通知音を鳴らす**（初期オフ）を有効にすると、端末の通知音を鳴らします。

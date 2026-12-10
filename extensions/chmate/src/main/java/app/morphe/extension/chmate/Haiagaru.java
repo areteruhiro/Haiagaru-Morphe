@@ -761,6 +761,7 @@ public final class Haiagaru {
             return true;
         }
         RefreshTargets.refresh(fragment, itemId);
+        if (GlobalSearchHome.refreshVisibleSearch(fragment, itemId)) return true;
         if (FavoriteThreads.refresh(fragment, itemId)) return true;
         if (itemId == 0x7e000005 || itemId == 0x7e000006) {
             Activity activity = toolbarActivity(fragment);
