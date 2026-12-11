@@ -3878,8 +3878,8 @@ public final class Haiagaru {
                                 "Use 191/226-style long-press auto-scroll"),
                         legacyAutoReloadEnabled()), LegacyAutoReload.KEY);
                 TextView modeHelp = new TextView(activity);
-                modeHelp.setText(text("オンでは末尾までスクロールしてから間隔を空けて更新します。オフでは242標準の長押し動作に戻ります。",
-                        "When on, scrolls to the bottom and waits before refreshing. When off, uses 242's standard long-press behavior."));
+                modeHelp.setText(text("オンでは末尾までスクロールしてから間隔を空けて更新します。この設定・通知音・スクロールしない設定の3つをオフにすると、242標準の長押し動作に戻ります。",
+                        "When on, scrolls to the bottom and waits before refreshing. Turn off this switch, the notification sound and keep-position switches to use 242's standard long-press behavior."));
                 behavior.addView(modeHelp);
                 live.toggle(addSwitch(behavior, activity,
                         text("自動リロードで新着があったら通知音を鳴らす",
@@ -4784,6 +4784,12 @@ public final class Haiagaru {
             Switch toggle=addSwitch(siteDetails,activity,option[1],preferences.getBoolean(key,initial));
             toggle.setOnCheckedChangeListener((button,on)->{preferences.edit().putBoolean(key,on).apply();SiteCards.changed();});
         }
+        Switch reserveCardSpace=addSwitch(siteDetails,activity,"Webリンクカードの表示領域を先に確保する",
+                preferences.getBoolean(SiteCards.RESERVE_SPACE,false));
+        reserveCardSpace.setOnCheckedChangeListener((button,on)->{
+            preferences.edit().putBoolean(SiteCards.RESERVE_SPACE,on).apply();
+            SiteCards.changed();
+        });
         TextView cardOptionsHelp=new TextView(activity);cardOptionsHelp.setText("長押しメニューではタイトル・URLのコピーとサムネイルの表示・保存ができます。ドメイン除外はexample.comだけの文章を対象外にし、https://や省略形のttps://で始まるURLは日本語に続いていても対象にします。コンパクト表示では画像・説明を省き、タイトルを最大2行で表示します。YouTubeのカードを表示したい場合は除外URLからyoutube.comとyoutu.beを削除してください。");siteDetails.addView(cardOptionsHelp);
         Switch siteImages = addSwitch(siteDetails, activity,
                 text("サイトカードにサムネイルを表示", "Show thumbnails in website cards"), siteCardImages());
