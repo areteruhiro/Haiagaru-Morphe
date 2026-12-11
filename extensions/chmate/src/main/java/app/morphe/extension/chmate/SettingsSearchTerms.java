@@ -33,7 +33,7 @@ public final class SettingsSearchTerms {
         {"自動リロード", "自動更新", "オートリロード"},
         {"巡回", "一括更新", "更新対象"},
         {"自動お気に入り", "自動でお気に入り"},
-        {"あぼーん", "アボーン", "透明あぼーん", "非表示ng"},
+        {"あぼーん", "アボーン"},
         {"書き込み", "書込", "書きこみ", "書込む"},
         {"板一覧", "掲示板一覧", "bbsmenu"}
     };
@@ -71,8 +71,10 @@ public final class SettingsSearchTerms {
     static boolean matches(String labels, String query) {
         // Preserve partial searches in the original label as well as aliases.
         String original = fold(labels), literal = fold(query);
+        String[] words = literal.split("[\\s・、]+");
+        if (words.length == 0) return false;
         boolean direct = true;
-        for (String word : literal.split("[\\s・、]+")) {
+        for (String word : words) {
             if (!original.contains(word)) { direct = false; break; }
         }
         if(direct)return true;

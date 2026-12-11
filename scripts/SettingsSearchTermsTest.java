@@ -24,6 +24,11 @@ public final class SettingsSearchTermsTest {
         }
         check(!SettingsSearchTerms.matches("Cookieを削除","クッキー 動画"),"all search terms required");
         check(!SettingsSearchTerms.matches("画像の自動保存","クッキー"),"unrelated option stays excluded");
+        check(!SettingsSearchTerms.matches("動画の専用ビューアで再生", "サムネイル・画像"),
+                "related category wording does not match an unrelated option");
+        check(!SettingsSearchTerms.matches("あぼーんを表示", "透明あぼーん"),
+                "transparent abone remains a distinct search term");
+        check(!SettingsSearchTerms.matches("Cookieを削除", "・・"), "punctuation only does not match");
         Pattern query=Pattern.compile(Pattern.quote("クッキー"),2);Matcher reused=query.matcher("");
         check(SettingsSearchTerms.reset(reused,"Cookieを削除").find(),"first row");
         check(!SettingsSearchTerms.reset(reused,"動画を保存").find(),"no row-state leak");
