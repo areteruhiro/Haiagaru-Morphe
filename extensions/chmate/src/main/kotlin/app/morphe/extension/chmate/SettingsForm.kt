@@ -63,12 +63,8 @@ internal data class BoundSetting(
     // Compose cannot skip a row whose saved value or dependent enabled state has changed.
     fun refreshed(): BoundSetting = BoundSetting(control, label, available = available, description = description,
         children = children?.map { it.refreshed() }, searchTrail = searchTrail)
-    val keywords: String get() = label + " " + description + " " + searchTrail + " " +
-        (control.getTag(SettingsSection.KEYWORDS_TAG) as? String).orEmpty() + " " + when (control) {
-        is EditText -> control.hint?.toString().orEmpty() // Never index entered text or credentials.
-        is TextView -> control.text.toString()
-        else -> ""
-    }
+    val searchableLabel: String get() =
+        label + " " + (control.getTag(SettingsSection.KEYWORDS_TAG) as? String).orEmpty()
 }
 
 /** Paragraphs belong below the field, never inside its floating label. */

@@ -405,7 +405,7 @@ public final class NativeToolTabs {
     public static Intent settingsIntent(Activity activity){
         Activity host=manualHost(activity);
         if(host!=null)settingsHost=new java.lang.ref.WeakReference<>(host);
-        return new Intent(activity,HaiagaruSettingsActivity.class).putExtra(FROM_TABLET,host!=null);
+        return NativeSettingsPage.indexIntent(activity).putExtra(FROM_TABLET,host!=null);
     }
     public static void showChooser(Activity activity){
         Activity host=manualHost(activity);
@@ -430,7 +430,9 @@ public final class NativeToolTabs {
                     try{
                         // Resume the owning tablet before mutating its Fragment state.
                         activity.startActivity(new Intent(activity,target.getClass()).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-                        if(activity instanceof HaiagaruSettingsActivity)activity.finish();
+                        if(activity instanceof HaiagaruSettingsActivity ||
+                                activity.getIntent().getIntExtra("preferenceXml",0)==NativeSettingsPage.indexResource(activity))
+                            activity.finish();
                     }catch(RuntimeException error){manualTabs.remove(target.getTaskId(),pending);android.util.Log.w("Haiagaru","Manual tab resume failed",error);
                         Toast.makeText(activity,"本体のタブレット画面に戻れませんでした",Toast.LENGTH_LONG).show();}
                 }

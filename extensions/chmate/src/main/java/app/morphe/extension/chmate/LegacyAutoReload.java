@@ -44,7 +44,10 @@ public final class LegacyAutoReload {
         } catch (Exception ignored) { return null; }
     }
 
-    public static boolean enabled242() { return Haiagaru.legacyAutoReloadEnabled(); }
+    public static boolean enabled242() {
+        return Haiagaru.legacyAutoReloadEnabled()
+                || Haiagaru.autoReloadOption(SOUND) || Haiagaru.autoReloadOption(NO_FOLLOW);
+    }
 
     public static int intervalSeconds() { return Haiagaru.autoReloadIntervalSeconds(); }
 
@@ -151,8 +154,13 @@ public final class LegacyAutoReload {
             session.timing.loading();
             session.loadingSince = SystemClock.elapsedRealtime();
         } else if (kind.equals(session.successEvent)) {
-            session.completed(session.v241 || (!Boolean.TRUE.equals(readCacheFlag(event))
-                    && session.hasNewReplies()), true);
+            if (session.v241) session.completed(true, true);
+            else if (session.timing.isLoading()) {
+                // The response StateFlow and the visible differ can still lag
+                // the result event. Compare after the native load has settled.
+                session.pendingNetworkSuccess = !Boolean.TRUE.equals(readCacheFlag(event));
+                session.completed(false, true);
+            }
         } else if (kind.equals(session.emptyEvent) || kind.equals(session.errorEvent)) {
             session.completed(false, false);
         } else if (kind.equals(session.finishedEvent) || kind.equals(session.invalidEvent)) {
@@ -195,6 +203,7 @@ public final class LegacyAutoReload {
         final String startEvent, successEvent, emptyEvent, errorEvent, finishedEvent, invalidEvent;
         final boolean v241;
         boolean scrolling, starting, polling, awaitingLayout, playAfterLayout;
+        boolean pendingNetworkSuccess;
         long settleUntil, loadingSince;
         int beforeReloadCount, beforeReloadNumber;
         int beforeReloadVisibleNumber, beforeReloadVisibleOffset;
@@ -390,6 +399,13 @@ public final class LegacyAutoReload {
                     completed(hasNew, hasNew);
                 }
                 if (!timing.isLoading() && !nativeBusy && now >= settleUntil) {
+                    if (pendingNetworkSuccess) {
+                        pendingNetworkSuccess = false;
+                        if (hasNewReplies()) {
+                            timing.completed(true);
+                            playAfterLayout = polling;
+                        }
+                    }
                     if (playAfterLayout) {
                         playAfterLayout = false;
                         playNotification(view);
@@ -425,6 +441,7 @@ public final class LegacyAutoReload {
                             Object nativeModel = model.get();
                             if (nativeModel == null) { stop(target); return; }
                             captureBeforeReload();
+                            pendingNetworkSuccess = false;
                             loadingSince = now;
                             timing.loading();
                             polling = true;

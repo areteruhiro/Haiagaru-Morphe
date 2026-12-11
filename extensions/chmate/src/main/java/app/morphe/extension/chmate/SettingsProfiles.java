@@ -205,6 +205,7 @@ public final class SettingsProfiles {
         booleanKey(SiteCards.LONG_PRESS);defaultValue(SiteCards.LONG_PRESS,true);
         booleanKey(SiteCards.EXPLICIT_ONLY);defaultValue(SiteCards.EXPLICIT_ONLY,true);
         booleanKey(SiteCards.COMPACT);defaultValue(SiteCards.COMPACT,false);
+        booleanKey(SiteCards.RESERVE_SPACE);
         booleanKey(PosterIdChainNg.PERFORMANCE_KEY);defaultValue(PosterIdChainNg.PERFORMANCE_KEY,true);
         numberKey("popularReplyThreshold",1,9999);
         numberKey("popularReplyStandardThreshold",1,9999);
