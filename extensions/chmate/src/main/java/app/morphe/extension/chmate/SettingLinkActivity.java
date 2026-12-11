@@ -334,9 +334,7 @@ public final class SettingLinkActivity extends HaiagaruComposeActivity {
     }
 
     private void openSetting(SettingLinkEntry entry) {
-        startActivity(new Intent(this, HaiagaruSettingsActivity.class)
-                .putExtra("haiagaru.settings.highlight", entry.label)
-                .putExtra("haiagaru.settings.category", entry.category));
+        startActivity(NativeSettingsPage.categoryIntent(this, entry.category, entry.label));
         finish();
     }
 

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/haiagaru_settings_entry">
+    <Preference android:key="haiagaru.settings.search" android:title="設定を検索" />
+    <PreferenceCategory android:key="haiagaru.settings.THREADS" android:title="閲覧・書き込み">
+        <Preference android:key="haiagaru.settings.DISPLAY" android:title="スレッド・HOME" />
+        <Preference android:key="haiagaru.settings.SOCIAL" android:title="リンクカード・X" />
+        <Preference android:key="haiagaru.settings.MEDIA" android:title="画像・動画を見る" />
+        <Preference android:key="haiagaru.settings.POSTING" android:title="書き込む" />
+        <Preference android:key="haiagaru.settings.UPLOAD" android:title="画像・ファイルを投稿する" />
+    </PreferenceCategory>
+    <PreferenceCategory android:key="haiagaru.settings.TOOLS" android:title="検索・管理">
+        <Preference android:key="haiagaru.settings.NG" android:title="NG・ミュート" />
+        <Preference android:key="haiagaru.settings.ARCHIVE" android:title="過去ログ・保存レス" />
+        <Preference android:key="haiagaru.settings.CHECKER" android:title="ID・ワッチョイ検索" />
+        <Preference android:key="haiagaru.settings.HISTORY" android:title="履歴・コピーした文章" />
+        <Preference android:key="haiagaru.settings.BACKUP" android:title="バックアップ・機種変更" />
+    </PreferenceCategory>
+    <PreferenceCategory android:key="haiagaru.settings.APP" android:title="アプリ・通信">
+        <Preference android:key="haiagaru.settings.GENERAL" android:title="アプリの基本設定" />
+        <Preference android:key="haiagaru.settings.ADVANCED" android:title="通信・外部板" />
+        <Preference android:key="haiagaru.settings.EXPERT" android:title="エキスパート設定" />
+    </PreferenceCategory>
+    <Preference android:key="haiagaru.settings.more" android:title="設定の共有・サポート" />
+</PreferenceScreen>

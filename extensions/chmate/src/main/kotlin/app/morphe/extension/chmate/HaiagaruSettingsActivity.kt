@@ -1,5 +1,7 @@
 package app.morphe.extension.chmate
 
+import android.app.Activity
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.MotionEvent
@@ -34,30 +36,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
-    private var revision by mutableIntStateOf(0)
-    private val preferences = mutableListOf<SharedPreferences>()
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
+    private val screen by lazy { SettingsScreenController(this, intent, false) }
+    private val preferences by lazy { settingsScreenPreferences(this) }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> screen.refresh() }
     private var gestures: HaiagaruSettingsGestures? = null
-    private var top: () -> Unit = {}
-    private var bottom: () -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        listOf(WacchoiSearchOptions.PREFS, "haiagaru_response_actions", ToolbarIcons.PREFS).forEach {
-            preferences.add(getSharedPreferences(it, 0))
-        }
-        preferences.add(android.preference.PreferenceManager.getDefaultSharedPreferences(this))
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // Set match-parent before attaching or composing. activity-compose creates
         // a wrap-content root, which API 26 measures as 0x0 on the first pass.
         val content = ComposeView(this).apply {
             layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT)
-            setContent { HaiagaruUi.Theme { SettingsScreen() } }
+            setContent { HaiagaruUi.Theme { screen.Content() } }
         }
         setContentView(content)
         gestures = HaiagaruSettingsGestures(this, window.decorView,
-            { onBackPressedDispatcher.onBackPressed() }, { top() }, { bottom() }).also { it.setCloseAction { finish() } }
+            { onBackPressedDispatcher.onBackPressed() }, { screen.top() }, { screen.bottom() }).also { it.setCloseAction { finish() } }
         if (savedInstanceState == null) window.decorView.post {
             SettingsBackupIntroduction.offer(this) {
                 SettingsSupport.offer(this) { MinimalSetup.offer(this) }
@@ -94,7 +90,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = flags
         }
-        revision++
+        screen.refresh()
     }
     override fun onDestroy() {
         gestures?.close()
@@ -117,14 +113,37 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         return super.dispatchTouchEvent(event)
     }
 
+}
+
+internal class SettingsScreenController(
+    private val activity: Activity,
+    private val intent: Intent,
+    private val embedded: Boolean,
+) {
+    private var revision by mutableIntStateOf(0)
+    var top: () -> Unit = {}
+        private set
+    var bottom: () -> Unit = {}
+        private set
+    fun refresh() { revision++ }
+
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
-    private fun SettingsScreen() {
+    fun Content() {
         var focusLabel by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.highlight").orEmpty()) }
         var selectedSource by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.category")) }
         var query by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.search").orEmpty().take(160)) }
         var categoryQuery by rememberSaveable { mutableStateOf("") }
-        val english = SettingsLanguage.text(getSharedPreferences(WacchoiSearchOptions.PREFS, 0)
+        val globalSearch = embedded && intent.getBooleanExtra(NativeSettingsPage.SEARCH, false)
+        if (embedded) {
+            DisposableEffect(activity) {
+                val prefs = settingsScreenPreferences(activity)
+                val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
+                prefs.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+                onDispose { prefs.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
+            }
+        }
+        val english = SettingsLanguage.text(activity.getSharedPreferences(WacchoiSearchOptions.PREFS, 0)
             .getString("settingsLanguage", "ja"), java.util.Locale.getDefault(), "ja", "en") == "en"
         val groups = remember { settingsGroups() }
         val selected = groups.indexOfFirst { selectedSource == it.source }
@@ -134,7 +153,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         val currentCategory = groups.getOrNull(selected)
         // Rebuild the bound editors on navigation before producing any visible rows.
         val bodies = remember(selected) { mutableMapOf<String, android.widget.LinearLayout>() }
-        fun body(key: String) = bodies.getOrPut(key) { Haiagaru.settingsCategory(this, key).also(::prepareSettingsBindings) }
+        fun body(key: String) = bodies.getOrPut(key) { Haiagaru.settingsCategory(activity, key).also(::prepareSettingsBindings) }
         var matches by remember { mutableStateOf<List<Pair<SettingsGroup, BoundSetting>>>(emptyList()) }
         var searching by remember { mutableStateOf(false) }
         var indexedQuery by remember { mutableStateOf("") }
@@ -178,17 +197,18 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                             text.append("\n").append(SettingsCopy.hierarchy(group.title(english), body(group.source)))
                             withFrameNanos { }
                         }
-                        SettingsCopy.copy(this@HaiagaruSettingsActivity, text.toString())
+                        SettingsCopy.copy(activity, text.toString())
                     } finally { copying = false }
                 }
             }) { Text(if (copying) "コピー中…" else "階層をコピー") }
         }
         val back = {
             if (selected >= 0 && categoryQuery.isNotEmpty()) categoryQuery = ""
+            else if (selected >= 0 && embedded && !globalSearch) activity.finish()
             else if (selected >= 0) selectedSource = null
-            else if (query.isNotEmpty()) query = "" else finish()
+            else if (query.isNotEmpty()) query = "" else activity.finish()
         }
-        BackHandler { back() }
+        if (!embedded) BackHandler { back() }
         SideEffect {
             top = { scope.launch { list.animateScrollToItem(0) }; Unit }
             bottom = { scope.launch { list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }; Unit }
@@ -220,7 +240,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
             matches = found; indexedQuery = searchQuery; indexedScope = selected; searching = false
         }
         Scaffold(topBar = {
-            if (selected < 0 && query.isBlank()) TopAppBar(expandedHeight = 64.dp, title = {
+            if (selected < 0 && query.isBlank() && !globalSearch) TopAppBar(expandedHeight = 64.dp, title = {
                 Column {
                     Text("Haiagaru", maxLines = 1)
                     Text("Patch ${BuildConfig.HAIAGARU_VERSION}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -240,12 +260,12 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         }) { insets ->
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(insets).imePadding(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = if (selected < 0) 4.dp else 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { SettingsSearchField(searchQuery, {
+                if (!embedded || globalSearch || selected >= 0) item { SettingsSearchField(searchQuery, {
                     if (selected >= 0) categoryQuery = it.take(160) else query = it.take(160)
                 }, if (selected >= 0) (if (english) "Search this category" else "このカテゴリ内を検索")
                     else if (english) "Find a setting" else "設定を検索") }
-                if (selected < 0 && query.isBlank()) {
-                        SettingsArea.entries.forEach { area ->
+                if (selected < 0 && query.isBlank() && !globalSearch) {
+                        if (!embedded) SettingsArea.entries.forEach { area ->
                             item("area:${area.name}") {
                                 Column {
                                     Text(if (english) area.en else area.ja, style = MaterialTheme.typography.titleSmall,
@@ -273,18 +293,18 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                         item {
                             SettingsFrame {
                                 SettingsHomeAction(if (english) "Haiagaru update history" else "Haiagaru更新履歴") {
-                                    UpdateHistory.show(this@HaiagaruSettingsActivity)
+                                    UpdateHistory.show(activity)
                                 }
                             }
                         }
                         item {
                             SettingsFrame {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SettingsHomeAction(if (english) "Share settings" else "設定を共有", Modifier.weight(1f)) { SettingsProfiles.shareChoices(this@HaiagaruSettingsActivity) }
-                                    SettingsHomeAction(if (english) "Load settings" else "設定を読み込む", Modifier.weight(1f)) { SettingsProfiles.open(this@HaiagaruSettingsActivity) }
+                                    SettingsHomeAction(if (english) "Share settings" else "設定を共有", Modifier.weight(1f)) { SettingsProfiles.shareChoices(activity) }
+                                    SettingsHomeAction(if (english) "Load settings" else "設定を読み込む", Modifier.weight(1f)) { if (embedded) SettingsImportActivity.chooseFile(activity) else SettingsProfiles.open(activity) }
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                SettingsHomeAction(if (english) "Choose minimal setup again" else "最低限構成を選び直す") { MinimalSetup.choose(this@HaiagaruSettingsActivity) }
+                                SettingsHomeAction(if (english) "Choose minimal setup again" else "最低限構成を選び直す") { MinimalSetup.choose(activity) }
 
                             }
                         }
@@ -293,7 +313,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
                         item {
-                            SettingsFrame(onClick = { startActivity(SettingsSupport.intent(this@HaiagaruSettingsActivity)) }) {
+                            SettingsFrame(onClick = { activity.startActivity(SettingsSupport.intent(activity)) }) {
                                 Text(if (english) "Support board" else "サポート板", style = MaterialTheme.typography.titleMedium)
                                 Text("ChMate用Morpheパッチ「Haiagaru」", style = MaterialTheme.typography.bodyMedium)
                                 Text(SettingsSupport.URL, color = MaterialTheme.colorScheme.primary,
@@ -301,7 +321,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                             }
                         }
                         item("faq") {
-                            SettingsFrame(onClick = { startActivity(SettingsSupport.faqIntent(this@HaiagaruSettingsActivity)) }) {
+                            SettingsFrame(onClick = { activity.startActivity(SettingsSupport.faqIntent(activity)) }) {
                                 Text(if (english) "Frequently asked questions" else "よくある質問",
                                     style = MaterialTheme.typography.titleMedium)
                             }
@@ -360,18 +380,18 @@ internal fun sectionTitle(source: String, english: Boolean) = (when (source) {
     else -> "通信・外部板" to "Network and external boards"
 }).let { if (english) it.second else it.first }
 
-private enum class SettingsArea(val ja: String, val en: String) {
+internal enum class SettingsArea(val ja: String, val en: String) {
     THREADS("閲覧・書き込み", "Reading and posting"),
     TOOLS("検索・管理", "Search and management"),
     APP("アプリ・通信", "App and network"),
 }
 
-private data class SettingsGroup(val ja: String, val en: String, val summary: String,
+internal data class SettingsGroup(val ja: String, val en: String, val summary: String,
     val enSummary: String, val area: SettingsArea, val source: String) {
     fun title(english: Boolean) = if (english) en else ja
 }
 
-private fun settingsGroups() = listOf(
+internal fun settingsGroups() = listOf(
     SettingsGroup("スレッド・HOME", "Threads and HOME", "表示、ツールバー、フィルター、自動リロード", "Display, toolbar, filters and auto-reload", SettingsArea.THREADS, "DISPLAY"),
     SettingsGroup("リンクカード・X", "Link cards and X", "WebサイトとX投稿のプレビュー", "Website and X post previews", SettingsArea.THREADS, "SOCIAL"),
     SettingsGroup("画像・動画を見る", "View images and video", "ビューア、サムネイル、キャッシュ", "Viewers, thumbnails and cache", SettingsArea.THREADS, "MEDIA"),
@@ -411,3 +431,8 @@ private fun SettingsHomeAction(title: String, modifier: Modifier = Modifier, onC
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier = Modifier.size(18.dp))
     }
 }
+
+private fun settingsScreenPreferences(activity: Activity): List<SharedPreferences> =
+    listOf(WacchoiSearchOptions.PREFS, "haiagaru_response_actions", ToolbarIcons.PREFS)
+        .map { activity.getSharedPreferences(it, 0) } +
+        android.preference.PreferenceManager.getDefaultSharedPreferences(activity)
