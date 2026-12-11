@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -40,7 +39,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.draw.rotate
 import androidx.core.graphics.drawable.toBitmap
 
 /** Adapts the existing preference bindings to Compose controls, without mounting legacy Views.
@@ -143,7 +141,7 @@ internal fun sectionSetting(section: SettingsSection, includeHidden: Boolean = f
     BoundSetting(section, section.title, description = section.summary,
         children = settingsRows(section, includeHidden).map { it.inheriting({ section.available.asBoolean }, section.title) })
 
-/** Search and setting links see children even when their presentation is collapsed. */
+/** Flatten settings so section children render below their headings and stay searchable. */
 internal fun flattenedSettingsRows(root: ViewGroup, includeHidden: Boolean = false): List<BoundSetting> {
     fun flatten(rows: List<BoundSetting>): List<BoundSetting> = rows.flatMap { row ->
         row.children?.let { flatten(it) } ?: listOf(row)
@@ -211,26 +209,20 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit) {
     val view = item.control
     when (view) {
         is SettingsSection -> {
-            val target = LocalSettingHighlight.current
-            fun containsTarget(row: BoundSetting): Boolean = row.label == target || row.children.orEmpty().any { containsTarget(it) }
-            var expanded by rememberSaveable(item.label, target) { mutableStateOf(!view.collapsed || target.isNotBlank() && containsTarget(item)) }
             Column(Modifier.fillMaxWidth()) {
                 ListItem(headlineContent = { SelectableSettingLabel { Text(item.label, style = MaterialTheme.typography.titleMedium, fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface) } },
                     supportingContent = { if (item.description.isNotBlank()) Text(item.description) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, if (expanded) "折りたたむ" else "展開する", Modifier.rotate(if (expanded) -90f else 90f)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded })
-                if (expanded) {
-                    if (!view.available.asBoolean && view.unavailableMessage.isNotBlank()) Text(view.unavailableMessage,
-                        Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item.children.orEmpty().forEachIndexed { index, child ->
-                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant)
-                            key(child.label, index) { BoundSettingRow(child.refreshed(), changed) }
-                        }
+                    modifier = Modifier.fillMaxWidth())
+                if (!view.available.asBoolean && view.unavailableMessage.isNotBlank()) Text(view.unavailableMessage,
+                    Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item.children.orEmpty().forEachIndexed { index, child ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant)
+                        key(child.label, index) { BoundSettingRow(child.refreshed(), changed) }
                     }
                 }
             }
