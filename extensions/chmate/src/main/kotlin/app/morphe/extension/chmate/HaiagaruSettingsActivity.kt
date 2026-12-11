@@ -121,14 +121,14 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
     @Composable
     private fun SettingsScreen() {
         var focusLabel by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.highlight").orEmpty()) }
-        var selected by rememberSaveable { mutableIntStateOf(settingsGroups().indexOfFirst {
-            intent.getStringExtra("haiagaru.settings.category") in it.sources }) }
+        var selectedSource by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.category")) }
         var query by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.search").orEmpty().take(160)) }
         var categoryQuery by rememberSaveable { mutableStateOf("") }
-        val searchQuery = if (selected >= 0) categoryQuery else query
         val english = SettingsLanguage.text(getSharedPreferences(WacchoiSearchOptions.PREFS, 0)
             .getString("settingsLanguage", "ja"), java.util.Locale.getDefault(), "ja", "en") == "en"
         val groups = remember { settingsGroups() }
+        val selected = groups.indexOfFirst { selectedSource == it.source }
+        val searchQuery = if (selected >= 0) categoryQuery else query
         // Lazy content can be measured after Back has changed the mutable index.
         // Capture the category object for this composition instead of indexing later.
         val currentCategory = groups.getOrNull(selected)
@@ -152,21 +152,15 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         // The backing Views are detached from Compose. Resnapshot their visibility
         // when settings change so the lazy list receives a new set of rows.
         val categoryRows = remember(currentCategory, searchQuery.isBlank(), invalidation) {
-            if (searchQuery.isBlank()) currentCategory?.sources.orEmpty().map { source ->
-                source to settingsRows(body(source))
-            } else emptyList()
+            if (searchQuery.isBlank() && currentCategory != null) settingsRows(body(currentCategory.source))
+            else emptyList()
         }
         fun containsLabel(row: BoundSetting): Boolean = row.label == focusLabel ||
             row.children.orEmpty().any { containsLabel(it) }
         LaunchedEffect(selected, categoryRows, focusLabel) {
             if (focusLabel.isBlank() || selected < 0 || categoryRows.isEmpty()) return@LaunchedEffect
-            var position = 1
-            for ((source, rows) in categoryRows) {
-                if (currentCategory!!.sources.size > 1) position++
-                val index = rows.indexOfFirst { containsLabel(it) }
-                if (index >= 0) { categoryList.animateScrollToItem(position + index); break }
-                position += rows.size
-            }
+            val index = categoryRows.indexOfFirst { containsLabel(it) }
+            if (index >= 0) categoryList.animateScrollToItem(1 + index)
         }
         // Snapshot native toggle values on every preference refresh, even while the
         // asynchronous search index is being rebuilt. Keep the same controls/listeners.
@@ -181,11 +175,8 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                     try {
                         val text = StringBuilder("Haiagaru設定")
                         for (group in chosen) {
-                            text.append("\n").append(group.title(english))
-                            for (source in group.sources) {
-                                text.append("\n").append(SettingsCopy.hierarchy(sectionTitle(source, english), body(source)))
-                                withFrameNanos { }
-                            }
+                            text.append("\n").append(SettingsCopy.hierarchy(group.title(english), body(group.source)))
+                            withFrameNanos { }
                         }
                         SettingsCopy.copy(this@HaiagaruSettingsActivity, text.toString())
                     } finally { copying = false }
@@ -194,7 +185,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         }
         val back = {
             if (selected >= 0 && categoryQuery.isNotEmpty()) categoryQuery = ""
-            else if (selected >= 0) selected = -1
+            else if (selected >= 0) selectedSource = null
             else if (query.isNotEmpty()) query = "" else finish()
         }
         BackHandler { back() }
@@ -214,14 +205,16 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
             val found = mutableListOf<Pair<SettingsGroup, BoundSetting>>()
             val searchGroups = currentCategory?.let { listOf(it) } ?: groups
             for (group in searchGroups) {
-                group.sources.forEach { source -> flattenedSettingsRows(body(source)).forEach {
+                val category = SettingsSections.Category.valueOf(group.source)
+                val categoryKeywords = "${group.ja} ${group.en} ${category.ja} ${category.en}"
+                flattenedSettingsRows(body(group.source)).forEach {
                     val control = it.control
                     val actionable = control is android.widget.CompoundButton ||
                         control is android.widget.Button || control is android.widget.EditText ||
                         control is android.widget.Spinner || control.hasOnClickListeners()
-                    if (actionable && SettingsSections.matches(it.keywords + " " + group.ja + " " + group.en, searchQuery)) found.add(group to it.copy(
-                        searchTrail = listOf(sectionTitle(source, english), it.searchTrail).filter { part -> part.isNotBlank() }.joinToString(" > ")))
-                } }
+                    if (actionable && SettingsSections.matches("${it.keywords} $categoryKeywords", searchQuery))
+                        found.add(group to it)
+                }
                 withFrameNanos { }
             }
             matches = found; indexedQuery = searchQuery; indexedScope = selected; searching = false
@@ -238,7 +231,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
             else TopAppBar(expandedHeight = 64.dp, title = {
                 Column {
                     Text(if (selected < 0) (if (english) "Find a setting" else "設定を検索") else currentCategory?.title(english).orEmpty(),
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Patch ${BuildConfig.HAIAGARU_VERSION}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             },
@@ -252,6 +245,31 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                 }, if (selected >= 0) (if (english) "Search this category" else "このカテゴリ内を検索")
                     else if (english) "Find a setting" else "設定を検索") }
                 if (selected < 0 && query.isBlank()) {
+                        SettingsArea.entries.forEach { area ->
+                            item("area:${area.name}") {
+                                Column {
+                                    Text(if (english) area.en else area.ja, style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+                                    SettingsFrame(padded = false) {
+                                        groups.filter { it.area == area }.forEachIndexed { index, group ->
+                                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                                            ListItem(headlineContent = { Text(group.title(english), style = MaterialTheme.typography.titleMedium,
+                                                color = HaiagaruUi.settingsCategoryColor) },
+                                                supportingContent = { Text(if (english) group.enSummary else group.summary,
+                                                    style = MaterialTheme.typography.bodySmall) },
+                                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                                                modifier = Modifier.fillMaxWidth().clickable {
+                                                    focusLabel = ""
+                                                    categoryQuery = ""
+                                                    selectedSource = group.source
+                                                })
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             SettingsFrame {
                                 SettingsHomeAction(if (english) "Haiagaru update history" else "Haiagaru更新履歴") {
@@ -274,29 +292,6 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                             else "設定リンクまたは.haiagaru形式で表示・動作設定を共有します。認証情報、履歴、NG登録、標準ツールバー設定は含めません。",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
-                        item { Text(if (english) "Saved automatically. Choose what you want to change." else "変更は自動で保存されます。変えたいことから選べます。",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
-                        items(groups, key = { it.id }) { group ->
-                            SettingsFrame(onClick = {
-                                categoryQuery = ""
-                                selected = groups.indexOf(group)
-                            }, padded = false) {
-                                ListItem(headlineContent = { Text(group.title(english), style = MaterialTheme.typography.titleMedium, fontSize = 17.sp,
-                                    color = HaiagaruUi.settingsCategoryColor) },
-                                    supportingContent = { Text(if (english) group.enSummary else group.summary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    leadingContent = { Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                        SettingsCategoryIcon(group.id, group.mark)
-                                    } },
-                                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                                    modifier = Modifier.heightIn(min = 64.dp))
-                            }
-                        }
-                        item { Text(if (english) "Toolbar buttons: change visibility in ChMate's toolbar editor. Search options are on the search screen."
-                            else "ツールバーの表示はChMateのツールバー設定で。検索のオン／オフや履歴保存は検索画面で変更できます。",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(8.dp)) }
                         item {
                             SettingsFrame(onClick = { startActivity(SettingsSupport.intent(this@HaiagaruSettingsActivity)) }) {
                                 Text(if (english) "Support board" else "サポート板", style = MaterialTheme.typography.titleMedium)
@@ -320,10 +315,10 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                                 else "検索結果のスイッチでオン／オフできます。長押しすると設定一覧を開き、該当項目が青く点滅します。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        items(visibleMatches, key = { (group, option) -> "${group.id}:${System.identityHashCode(option.control)}" }) {
+                        items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) {
                             (group, option) -> Box(Modifier.combinedClickable(onClick = {}, onLongClick = {
                                 focusLabel = option.label
-                                selected = groups.indexOf(group)
+                                selectedSource = group.source
                                 categoryQuery = ""
                             })) { SettingsFrame(padded = false) {
                                 Text(group.title(english), style = MaterialTheme.typography.titleSmall,
@@ -335,21 +330,14 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
                         }
                 } else if (currentCategory != null) {
                     val group = currentCategory
-                    categoryRows.forEachIndexed { index, (source, rows) ->
-                        if (group.sources.size > 1) item("heading:$source") {
-                            Text(sectionTitle(source, english), style = MaterialTheme.typography.titleSmall, fontSize = 15.sp,
-                                color = HaiagaruUi.settingsCategoryColor,
-                                modifier = Modifier.padding(start = 12.dp, top = if (index == 0) 0.dp else 8.dp))
-                        }
-                        items(rows, key = { option ->
-                            if (option.control is SettingsSection) "$source:section:${option.label}"
-                            else "$source:control:${System.identityHashCode(option.control)}"
-                        }) { option ->
-                            SettingsFrame(padded = false) {
-                                SettingCopyScope(listOf("Haiagaru設定", group.title(english), sectionTitle(source, english))) {
-                                    CompositionLocalProvider(LocalSettingHighlight provides focusLabel) {
-                                        BoundSettingRow(option, update)
-                                    }
+                    items(categoryRows, key = { option ->
+                        if (option.control is SettingsSection) "${group.source}:section:${option.label}"
+                        else "${group.source}:control:${System.identityHashCode(option.control)}"
+                    }) { option ->
+                        SettingsFrame(padded = false) {
+                            SettingCopyScope(listOf("Haiagaru設定", group.title(english))) {
+                                CompositionLocalProvider(LocalSettingHighlight provides focusLabel) {
+                                    BoundSettingRow(option, update)
                                 }
                             }
                         }
@@ -372,21 +360,31 @@ internal fun sectionTitle(source: String, english: Boolean) = (when (source) {
     else -> "通信・外部板" to "Network and external boards"
 }).let { if (english) it.second else it.first }
 
-private data class SettingsGroup(val id: String, val ja: String, val en: String, val summary: String,
-    val enSummary: String, val mark: String, val sources: List<String>) {
+private enum class SettingsArea(val ja: String, val en: String) {
+    THREADS("閲覧・書き込み", "Reading and posting"),
+    TOOLS("検索・管理", "Search and management"),
+    APP("アプリ・通信", "App and network"),
+}
+
+private data class SettingsGroup(val ja: String, val en: String, val summary: String,
+    val enSummary: String, val area: SettingsArea, val source: String) {
     fun title(english: Boolean) = if (english) en else ja
 }
 
 private fun settingsGroups() = listOf(
-    SettingsGroup("reading", "スレッド", "Reading", "画面・文字・コピー・リンクカード", "Layout, text, copying and link cards", "Aa", listOf("DISPLAY", "SOCIAL")),
-    SettingsGroup("search", "探す・過去ログ", "Find posts and old threads", "IDチェッカー・DAT取得・保存したレス", "ID checker, DAT retrieval and saved posts", "↗", listOf("CHECKER", "ARCHIVE")),
-    SettingsGroup("posting", "書き込む", "Posting", "入力・送信・画像や動画のアップロード", "Editor, sending and media uploads", "✎", listOf("POSTING", "UPLOAD")),
-    SettingsGroup("media", "画像・動画", "Images and video", "再生・サムネイル・保存・キャッシュ", "Playback, thumbnails, downloads and cache", "▷", listOf("MEDIA")),
-    SettingsGroup("ng", "NG・ミュート", "NG and muting", "見たくない投稿・ID・名前を隠す", "Hide unwanted posts, IDs and names", "−", listOf("NG")),
-    SettingsGroup("history", "履歴・コピーした記事", "History and copied text", "閲覧・書き込みの履歴と保存件数", "Browsing, posting and retention", "↶", listOf("HISTORY")),
-    SettingsGroup("backup", "バックアップ・機種変更", "Backup and transfer", "ローカル保存・復元・MEGA同期・データ移行", "Local backups, restore, MEGA sync and transfer", "↓", listOf("BACKUP")),
-    SettingsGroup("system", "アプリ・通信", "App and network", "言語・広告・接続・外部板の認証", "Language, ads, connections and board sign-in", "⚙", listOf("GENERAL", "ADVANCED")),
-    SettingsGroup("expert", "エキスパート設定", "Expert settings", "個別の動作を細かく切り替える", "Control additional behaviors individually", "⚙", listOf("EXPERT")),
+    SettingsGroup("スレッド・HOME", "Threads and HOME", "表示、ツールバー、フィルター、自動リロード", "Display, toolbar, filters and auto-reload", SettingsArea.THREADS, "DISPLAY"),
+    SettingsGroup("リンクカード・X", "Link cards and X", "WebサイトとX投稿のプレビュー", "Website and X post previews", SettingsArea.THREADS, "SOCIAL"),
+    SettingsGroup("画像・動画を見る", "View images and video", "ビューア、サムネイル、キャッシュ", "Viewers, thumbnails and cache", SettingsArea.THREADS, "MEDIA"),
+    SettingsGroup("書き込む", "Posting", "入力、文字数、送信", "Editor, character limits and sending", SettingsArea.THREADS, "POSTING"),
+    SettingsGroup("画像・ファイルを投稿する", "Upload images and files", "アップロード先、投稿したファイル", "Upload services and upload history", SettingsArea.THREADS, "UPLOAD"),
+    SettingsGroup("NG・ミュート", "NG and muting", "見たくない投稿、ID、名前、語句", "Hide posts, IDs, names and words", SettingsArea.TOOLS, "NG"),
+    SettingsGroup("過去ログ・保存レス", "Old threads and saved posts", "過去ログ検索、アーカイブ、保存したレス", "Archive searches, archives and saved posts", SettingsArea.TOOLS, "ARCHIVE"),
+    SettingsGroup("ID・ワッチョイ検索", "ID and Wacchoi search", "必死チェッカー、ワッチョイ検索", "ID checker and Wacchoi search", SettingsArea.TOOLS, "CHECKER"),
+    SettingsGroup("履歴・コピーした文章", "History and copied text", "閲覧・書き込み・検索の履歴", "Browsing, posting and search history", SettingsArea.TOOLS, "HISTORY"),
+    SettingsGroup("バックアップ・機種変更", "Backup and transfer", "バックアップ、復元、MEGA同期", "Backups, restore and MEGA sync", SettingsArea.TOOLS, "BACKUP"),
+    SettingsGroup("アプリの基本設定", "App basics", "言語、広告、設定リンク、追加画面のタブ", "Language, ads, setting links and tool tabs", SettingsArea.APP, "GENERAL"),
+    SettingsGroup("通信・外部板", "Network and external boards", "外部板の認証、接続、取得間隔", "Board sign-in, connections and refresh intervals", SettingsArea.APP, "ADVANCED"),
+    SettingsGroup("エキスパート設定", "Expert settings", "実験的な機能と詳しい動作設定", "Experimental features and advanced behavior", SettingsArea.APP, "EXPERT"),
 )
 
 /** The settings home, category rows and search results share the same outer frame. */
@@ -411,46 +409,5 @@ private fun SettingsHomeAction(title: String, modifier: Modifier = Modifier, onC
         shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun SettingsCategoryIcon(id: String, mark: String) {
-    if (id == "reading") {
-        Text("Aa", style = MaterialTheme.typography.titleLarge)
-    } else {
-        // Vector paths avoid platform-dependent emoji and remain crisp at any density.
-        val color = MaterialTheme.colorScheme.onSurface
-        androidx.compose.foundation.Canvas(Modifier.size(30.dp)) {
-            val scale = size.width / 24f
-            fun path(points: List<Pair<Float, Float>>, close: Boolean = false) {
-                val p = androidx.compose.ui.graphics.Path()
-                points.forEachIndexed { i, v -> if (i == 0) p.moveTo(v.first * scale, v.second * scale) else p.lineTo(v.first * scale, v.second * scale) }
-                if (close) p.close()
-                drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * scale,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            }
-            when (id) {
-                "search" -> { path(listOf(5f to 19f, 19f to 5f)); path(listOf(7f to 5f, 19f to 5f, 19f to 17f)) }
-                "posting" -> { path(listOf(3f to 21f, 5f to 14f, 17f to 2f, 22f to 7f, 10f to 19f), true); path(listOf(14f to 5f, 19f to 10f)) }
-                "media" -> path(listOf(6f to 2f, 21f to 12f, 6f to 22f), true)
-                "ng" -> path(listOf(3f to 12f, 21f to 12f))
-                "backup" -> { path(listOf(12f to 2f, 12f to 21f)); path(listOf(6f to 15f, 12f to 21f, 18f to 15f)) }
-                "history" -> {
-                    drawArc(color, -135f, 300f, false, androidx.compose.ui.geometry.Offset(3f * scale, 3f * scale),
-                        androidx.compose.ui.geometry.Size(18f * scale, 18f * scale), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * scale))
-                    path(listOf(2f to 2f, 2f to 8f, 8f to 8f)); path(listOf(12f to 6f, 12f to 12f, 16f to 15f))
-                }
-                else -> {
-                    val points = (0 until 48).map { i ->
-                        val a = i * Math.PI / 24 - Math.PI / 2
-                        val r = if (i % 6 in 1..3) 10.0 else 8.0
-                        (12 + kotlin.math.cos(a) * r).toFloat() to (12 + kotlin.math.sin(a) * r).toFloat()
-                    }
-                    path(points, true)
-                    drawCircle(color, 3f * scale, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * scale))
-                }
-            }
-        }
     }
 }
