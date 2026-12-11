@@ -65,7 +65,6 @@ internal class NativeSettingsCategory(
     private fun modelRows() = listOf(BoundSetting(search, search.text.toString())) +
         settingsRows(model) + BoundSetting(copyPath, copyPath.text.toString())
 
-    private val openSections = mutableSetOf<View>()
     private val mounted = mutableListOf<Row>()
     private val rows = mutableMapOf<View, Row>()
     private var nextOrder = 10
@@ -92,9 +91,7 @@ internal class NativeSettingsCategory(
             var found = false
             for (item in items) {
                 row(item)
-                val section = item.control as? SettingsSection
                 val descendant = item.children?.let(::prepare) == true
-                if (section != null && (!section.collapsed || descendant)) openSections.add(section)
                 found = found || item.label == highlight || descendant
             }
             return found
@@ -164,7 +161,7 @@ internal class NativeSettingsCategory(
             // Let the native row commit its state first, then update dependent rows.
             surface?.post(update)
             button.isChecked == desired
-        }) else if (!isToggle) click.invoke(native, callback(clickType) {
+        }) else if (!isToggle && control !is SettingsSection) click.invoke(native, callback(clickType) {
             if (item.available() && control.isEnabled) activate(item)
             true
         })
@@ -189,21 +186,19 @@ internal class NativeSettingsCategory(
                 val row = row(item)
                 val view = row.view
                 val section = view as? SettingsSection
-                val expanded = section != null && section in openSections
-                val label = if (section != null) item.label + if (expanded) "  ∧" else "  ∨" else item.label
                 val value = when (view) {
                     is Spinner -> view.selectedItem?.toString().orEmpty()
                     is EditText -> if ((view.inputType and android.text.InputType.TYPE_MASK_VARIATION) in passwordTypes) "" else view.text.toString()
                     is SeekBar -> view.progress.toString()
-                    is SettingsSection -> if (expanded && !view.available.asBoolean) view.unavailableMessage else ""
+                    is SettingsSection -> if (!view.available.asBoolean) view.unavailableMessage else ""
                     else -> ""
                 }
                 val description = listOf(value, item.description).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
-                val rendered = listOf(label, description, item.enabled)
+                val rendered = listOf(item.label, description, item.enabled)
                 if (rendered != row.rendered) {
                     row.rendered = rendered
                     changed = true
-                    title.invoke(row.native, label)
+                    title.invoke(row.native, item.label)
                     summary.invoke(row.native, description)
                     enabled.invoke(row.native, item.enabled)
                 }
@@ -213,7 +208,7 @@ internal class NativeSettingsCategory(
                     row.state?.sync()
                 }
                 visible.add(row)
-                if (expanded) collect(item.children.orEmpty())
+                collect(item.children.orEmpty())
             }
         }
         collect(modelRows())
@@ -229,7 +224,7 @@ internal class NativeSettingsCategory(
 
     private fun activate(item: BoundSetting) {
         when (val control = item.control) {
-            is SettingsSection -> if (!openSections.add(control)) openSections.remove(control)
+            is SettingsSection -> return
             is Spinner -> android.app.AlertDialog.Builder(host).setTitle(item.label)
                 .setSingleChoiceItems(Array(control.count) { control.getItemAtPosition(it).toString() },
                     control.selectedItemPosition) { dialog, choice ->
