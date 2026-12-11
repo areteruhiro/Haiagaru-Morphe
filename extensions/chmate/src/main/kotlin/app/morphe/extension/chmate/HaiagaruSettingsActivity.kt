@@ -338,9 +338,13 @@ internal class SettingsScreenController(
                         }
                         items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) {
                             (group, option) -> Box(Modifier.combinedClickable(onClick = {}, onLongClick = {
-                                focusLabel = option.label
-                                selectedSource = group.source
-                                categoryQuery = ""
+                                if (globalSearch || intent.getBooleanExtra(NativeSettingsPage.CATEGORY_SEARCH, false))
+                                    activity.startActivity(NativeSettingsPage.categoryIntent(activity, group.source, option.label))
+                                else {
+                                    focusLabel = option.label
+                                    selectedSource = group.source
+                                    categoryQuery = ""
+                                }
                             })) { SettingsFrame(padded = false) {
                                 Text(group.title(english), style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
@@ -433,7 +437,7 @@ private fun SettingsHomeAction(title: String, modifier: Modifier = Modifier, onC
     }
 }
 
-private fun settingsScreenPreferences(activity: Activity): List<SharedPreferences> =
+internal fun settingsScreenPreferences(activity: Activity): List<SharedPreferences> =
     listOf(WacchoiSearchOptions.PREFS, "haiagaru_response_actions", ToolbarIcons.PREFS)
         .map { activity.getSharedPreferences(it, 0) } +
         android.preference.PreferenceManager.getDefaultSharedPreferences(activity)

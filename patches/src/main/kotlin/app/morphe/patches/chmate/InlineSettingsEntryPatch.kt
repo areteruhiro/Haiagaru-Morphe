@@ -48,7 +48,7 @@ internal fun BytecodePatchContext.patchInlineSettingsEntry(version: String) {
             else -> error("Unsupported stock settings title instruction")
         }
         onCreate.replaceInstruction(title.index, "$registers, $ENTRY->setLegacyTitle(Landroid/app/Activity;I)V")
-        onCreate.addInstructions(0, "invoke-static/range {p0 .. p0}, $PAGE->prepareLegacyEditor(Landroid/app/Activity;)V")
+        onCreate.addInstructions(0, "invoke-static/range {p0 .. p0}, $PAGE->prepareLegacyEditor$build(Landroid/app/Activity;)V")
     } else {
         val catalog = mutableClassDefBy("Lo/zzakg;").methods.single { it.name == "<clinit>" }
         val store = catalog.implementation!!.instructions.withIndex().single {
@@ -60,6 +60,7 @@ internal fun BytecodePatchContext.patchInlineSettingsEntry(version: String) {
             invoke-static {v0}, $ENTRY->catalog242(Ljava/util/List;)Ljava/util/List;
             move-result-object v0
         """.trimIndent())
+        patchNativeCategoryRenderer242()
     }
 
     val page = mutableClassDefBy(if (build == 191) "Lo/pja;" else STOCK_PAGE)
@@ -79,4 +80,40 @@ internal fun BytecodePatchContext.patchInlineSettingsEntry(version: String) {
     val result = (code[screen + 1] as OneRegisterInstruction).registerA
     val fragment = if (build == 191) "p0" else "v1"
     load.addInstructions(screen + 2, "invoke-static {$fragment, v$result}, $PAGE->bind$build(Ljava/lang/Object;Ljava/lang/Object;)V")
+}
+
+
+private fun BytecodePatchContext.patchNativeCategoryRenderer242() {
+    val page = mutableClassDefBy("Lo/zzajy;").methods.single { it.name == "b" }
+    val modelCall = page.implementation!!.instructions.withIndex().single {
+        ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.returnType == "Lo/zzahr;"
+    }
+    val screen = (modelCall.value as FiveRegisterInstruction).registerD
+    val model = (page.implementation!!.instructions.elementAt(modelCall.index + 1) as OneRegisterInstruction).registerA
+    page.addInstructions(modelCall.index + 2, "invoke-static {v$screen, v$model}, $PAGE->categoryModel242(Ljava/lang/Object;Ljava/lang/Object;)V")
+
+    val renderer = mutableClassDefBy("Lo/zzahq;")
+    val rows = renderer.methods.single { it.name == "e" && it.parameterTypes.firstOrNull() == "Lo/zzahr;" }
+    val stateCall = rows.implementation!!.instructions.withIndex().single {
+        ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.returnType == "Lo/saveOldPositions;"
+    }.index
+    val state = (rows.implementation!!.instructions.elementAt(stateCall + 1) as OneRegisterInstruction).registerA
+    // v11 is the stock row model after the renderer's argument relocation.
+    rows.addInstructions(stateCall + 2, "invoke-static {v11, v$state}, $PAGE->categoryList242(Ljava/lang/Object;Ljava/lang/Object;)V")
+
+    val checkbox = renderer.methods.single { it.name == "d" && it.parameterTypes.firstOrNull() == "Lo/zzaje;" }
+    val preferences = checkbox.implementation!!.instructions.withIndex().single {
+        ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.let { ref ->
+            ref.definingClass == "Lo/setSize;" && ref.name == "d"
+        } == true
+    }
+    val registers = preferences.value as FiveRegisterInstruction
+    check(registers.registerC == 8 && registers.registerD == 3 && registers.registerE == 4)
+    // v5 is free here. Keep the original SharedPreferences register for all
+    // later native dependency checks and replace only the toggle's writer.
+    checkbox.replaceInstruction(preferences.index, "invoke-static {v5, v3, v4}, Lo/setSize;->d(Landroid/content/SharedPreferences;Ljava/lang/String;Z)Lo/setScopes;")
+    checkbox.addInstructions(preferences.index, """
+        invoke-static {v8, v3}, $PAGE->checkbox242(Landroid/content/SharedPreferences;Ljava/lang/String;)Landroid/content/SharedPreferences;
+        move-result-object v5
+    """.trimIndent())
 }
