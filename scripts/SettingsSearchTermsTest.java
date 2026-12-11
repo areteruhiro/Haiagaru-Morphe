@@ -14,7 +14,10 @@ public final class SettingsSearchTermsTest {
             {"ユーザーエージェントを変更","User-Agent"},
             {"オルグ板の閲覧・板一覧","kenmo.org"},{"kenmo.orgの記者ID","オルグ板"},
             {"オルグ板の閲覧・板一覧","オル"},{"オルグ板の閲覧・板一覧","kenmo"},
-            {"動画サムネイル","サム"},{"Cookieを削除","cook"}};
+            {"動画サムネイル","サム"},{"Cookieを削除","cook"},
+            {"スレッド表示の設定","スレの表示設定"},{"新着時に自動リロードを行う","自動更新"},
+            {"掲示板一覧を編集","BBSMENU"},{"送信済みの書込履歴","書き込み"},
+            {"画像を表示・動画サムネイルを生成","サムネイル・画像"}};
         for(String[] pair:pairs){
             check(SettingsSearchTerms.matches(pair[0],pair[1]),"Haiagaru alias "+pair[1]);
             check(SettingsSearchTerms.reset(Pattern.compile(Pattern.quote(pair[1]),2).matcher(""),pair[0]).find(),"native alias "+pair[1]);

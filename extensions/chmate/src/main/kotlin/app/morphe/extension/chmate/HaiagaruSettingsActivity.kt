@@ -222,22 +222,25 @@ internal class SettingsScreenController(
         LaunchedEffect(searchQuery, selected, invalidation) {
             if (searchQuery.isBlank()) { matches = emptyList(); searching = false; return@LaunchedEffect }
             if (searchQuery != indexedQuery || selected != indexedScope) { searching = true; delay(200) }
-            val found = mutableListOf<Pair<SettingsGroup, BoundSetting>>()
+            val exact = mutableListOf<Pair<SettingsGroup, BoundSetting>>()
+            val related = mutableListOf<Pair<SettingsGroup, BoundSetting>>()
             val searchGroups = currentCategory?.let { listOf(it) } ?: groups
             for (group in searchGroups) {
                 val category = SettingsSections.Category.valueOf(group.source)
-                val categoryKeywords = "${group.ja} ${group.en} ${category.ja} ${category.en}"
+                val categoryKeywords = "${group.ja} ${group.en} ${category.ja} ${category.en} ${stockSettingsKeywords(group.source)}"
                 flattenedSettingsRows(body(group.source)).forEach {
                     val control = it.control
                     val actionable = control is android.widget.CompoundButton ||
                         control is android.widget.Button || control is android.widget.EditText ||
                         control is android.widget.Spinner || control.hasOnClickListeners()
-                    if (actionable && SettingsSections.matches("${it.keywords} $categoryKeywords", searchQuery))
-                        found.add(group to it)
+                    if (!actionable) return@forEach
+                    if (SettingsSections.matches(it.label, searchQuery)) exact.add(group to it)
+                    else if (SettingsSections.matches("${it.keywords} $categoryKeywords", searchQuery))
+                        related.add(group to it)
                 }
                 withFrameNanos { }
             }
-            matches = found; indexedQuery = searchQuery; indexedScope = selected; searching = false
+            matches = exact + related; indexedQuery = searchQuery; indexedScope = selected; searching = false
         }
         Scaffold(topBar = {
             if (selected < 0 && query.isBlank() && !globalSearch) TopAppBar(expandedHeight = 64.dp, title = {
@@ -430,6 +433,17 @@ private fun SettingsHomeAction(title: String, modifier: Modifier = Modifier, onC
         Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, modifier = Modifier.size(18.dp))
     }
+}
+
+private fun stockSettingsKeywords(source: String): String = when (source) {
+    "DISPLAY" -> "画面 向き スクロール スレッド表示 スレの表示設定 自動リロード"
+    "MEDIA" -> "サムネイル・画像 画像の保存 画像ビューア"
+    "POSTING" -> "書き込み 投稿 入力欄"
+    "NG" -> "NG設定 あぼーん 除外リスト"
+    "ADVANCED" -> "掲示板 BBSMENU UPLIFT 旧Ronin Be アカウント"
+    "BACKUP" -> "バックアップと復元"
+    "EXPERT" -> "実験的"
+    else -> ""
 }
 
 private fun settingsScreenPreferences(activity: Activity): List<SharedPreferences> =
