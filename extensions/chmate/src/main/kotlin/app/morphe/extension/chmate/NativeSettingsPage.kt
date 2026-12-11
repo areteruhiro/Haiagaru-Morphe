@@ -7,7 +7,8 @@ import android.content.Intent
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
+import android.os.Bundle
+import java.util.WeakHashMap
 import java.util.Locale
 
 /** Bridges the stock preference index with Haiagaru's existing setting editors. */
@@ -18,7 +19,14 @@ object NativeSettingsPage {
     private const val CONTENT = PREFIX + "content"
     const val SEARCH = PREFIX + "nativeSearch"
     private const val CATEGORY = PREFIX + "category"
+    const val CATEGORY_SEARCH = PREFIX + "categorySearch"
     private const val HIGHLIGHT = PREFIX + "highlight"
+    private val details = WeakHashMap<Any, NativeSettingsCategory>()
+    private val nativeHosts = WeakHashMap<Activity, Unit>()
+
+    private fun selected(host: Activity): SettingsGroup? =
+        if (host.intent.getBooleanExtra(CATEGORY_SEARCH, false)) null
+        else settingsGroups().firstOrNull { it.source == host.intent.getStringExtra(CATEGORY) }
 
     @JvmStatic
     fun indexResource(context: Context): Int = context.resources.getIdentifier(XML, "xml", context.packageName)
@@ -30,6 +38,9 @@ object NativeSettingsPage {
     @JvmStatic
     fun categoryIntent(activity: Activity, source: String, label: String): Intent =
         editorIntent(activity).putExtra(CATEGORY, source).putExtra(HIGHLIGHT, label)
+
+    fun categorySearchIntent(activity: Activity, source: String): Intent =
+        categoryIntent(activity, source, "").putExtra(CATEGORY_SEARCH, true)
 
     @JvmStatic
     fun searchIntent(activity: Activity): Intent = editorIntent(activity).putExtra(SEARCH, true)
@@ -52,6 +63,12 @@ object NativeSettingsPage {
         Locale.getDefault(), "ja", "en"
     ) == "en"
 
+    @JvmStatic fun checkbox242(prefs: android.content.SharedPreferences, key: String): android.content.SharedPreferences =
+        StockSettings242.checkbox(prefs, key)
+
+    @JvmStatic fun categoryModel242(screen: Any, model: Any) = StockSettings242.model(screen, model)
+    @JvmStatic fun categoryList242(model: Any, state: Any) = StockSettings242.list(model, state)
+
     @JvmStatic fun bind191(fragment: Any, screen: Any) = bindIndex(fragment, screen, 191)
     @JvmStatic fun bind226(fragment: Any, screen: Any) = bindIndex(fragment, screen, 226)
     @JvmStatic fun bind242(fragment: Any, screen: Any) = bindIndex(fragment, screen, 242)
@@ -62,6 +79,17 @@ object NativeSettingsPage {
             ?: return
         if (!ownsPage(fragment, host)) return
         try {
+            val category = selected(host)
+            if (category != null) {
+                val en = english(host)
+                val context = fragment.javaClass.getMethod("getContext").invoke(fragment) as? Context ?: host
+                val detail = NativeSettingsCategory(host, context, screen, version, fragment, category.source,
+                    host.intent.getStringExtra(HIGHLIGHT).orEmpty(), en)
+                detail.bind(category.title(en))
+                details[fragment] = detail
+                nativeHosts[host] = Unit
+                return
+            }
             val loader = host.classLoader
             val preference = loader.loadClass("androidx.preference.Preference")
             val group = loader.loadClass("androidx.preference.PreferenceGroup")
@@ -92,17 +120,48 @@ object NativeSettingsPage {
         }
     }
 
-    @JvmStatic
-    fun prepareLegacyEditor(host: Activity) {
+    @JvmStatic fun prepareLegacyEditor191(host: Activity) = prepareLegacyEditor(host, 191)
+    @JvmStatic fun prepareLegacyEditor226(host: Activity) = prepareLegacyEditor(host, 226)
+
+    private fun prepareLegacyEditor(host: Activity, version: Int) {
         if (!host.intent.getBooleanExtra(CONTENT, false)) return
-        // Legacy two-pane activities can restore their previous page instead of
-        // honoring the explicit XML destination. The stock window still owns Back.
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             val content = host.findViewById<ViewGroup>(android.R.id.content) ?: return@post
-            if (!host.isFinishing && !host.isDestroyed &&
-                content.findViewWithTag<View>(PREFIX + "editor") == null) {
-                mountEditor(host, content)
-            }
+            if (host.isFinishing || host.isDestroyed) return@post
+            if (selected(host) != null) {
+                // The legacy tablet route sometimes chooses the settings index
+                // instead of the requested XML. Use the same stock page fragment.
+                if (host !in nativeHosts) {
+                    if (!installLegacyDetail(host, content, version)) mountEditor(host, content)
+                }
+            } else if (content.findViewWithTag<View>(PREFIX + "editor") == null) mountEditor(host, content)
+        }
+    }
+
+    private fun installLegacyDetail(host: Activity, content: ViewGroup, version: Int): Boolean {
+        return try {
+            val old = version == 191
+            val fragmentType = host.classLoader.loadClass("androidx.fragment.app.Fragment")
+            val type = host.classLoader.loadClass(if (old) "o.pja" else "jp.syoboi.a2chMate.ui.setting.SettingPageFragment")
+            val page = type.getConstructor().newInstance()
+            fragmentType.getMethod("setArguments", Bundle::class.java).invoke(page,
+                Bundle().apply { putInt("layoutId", indexResource(host)) })
+            val manager = host.javaClass.getMethod(if (old) "o" else "n").invoke(host)
+            val transaction = manager.javaClass.getMethod("e").invoke(manager)
+            val transactionClass = host.classLoader.loadClass(if (old) "o.trimTrailingFrom" else "o.setClickDestinationBackupUri")
+            val replace = transactionClass.getDeclaredMethod(if (old) "e" else "d", Int::class.javaPrimitiveType,
+                fragmentType, String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+            val commit = transactionClass.getDeclaredMethod(if (old) "a" else "c").apply { isAccessible = true }
+            // Use the existing Activity container so FragmentManager can
+            // restore the category on rotation and after process recreation.
+            replace.invoke(transaction, content.id, page, null, 2)
+            commit.invoke(transaction)
+            for (index in 0 until content.childCount) content.getChildAt(index).visibility = View.GONE
+            host.actionBar?.setDisplayHomeAsUpEnabled(true)
+            true
+        } catch (error: ReflectiveOperationException) {
+            Log.w("Haiagaru", "Could not open the stock settings category", error)
+            false
         }
     }
 
@@ -110,21 +169,36 @@ object NativeSettingsPage {
     fun attach(fragment: Any, view: View) {
         val host = activity(view.context) ?: return
         if (!ownsPage(fragment, host) || view !is ViewGroup) return
-        // The stock Fragment owns its recycler and lifecycle. Leave them in the hierarchy.
-        if (host.intent.getBooleanExtra(CONTENT, false)) {
-            view.post {
-                if (view.isAttachedToWindow && !host.isFinishing &&
-                    host.window.decorView.findViewWithTag<View>(PREFIX + "editor") == null) mountEditor(host, view)
-            }
-        } else {
-            view.post {
-                if (view.isAttachedToWindow && !host.isFinishing) {
-                    SettingsBackupIntroduction.offer(host) {
-                        SettingsSupport.offer(host) { MinimalSetup.offer(host) }
-                    }
+        view.post {
+            if (!view.isAttachedToWindow || host.isFinishing) return@post
+            val detail = details.remove(fragment)
+            if (detail != null) {
+                detail.attach(view)
+                bindNavigation(host, view, { host.finish() }, { detail.scrollEdge(view, false) },
+                    { detail.scrollEdge(view, true) }) { detail.detach(view) }
+            } else if (host.intent.getBooleanExtra(CONTENT, false)) {
+                if (host.window.decorView.findViewWithTag<View>(PREFIX + "editor") == null) mountEditor(host, view)
+            } else {
+                bindNavigation(host, view, { host.onBackPressed() })
+                SettingsBackupIntroduction.offer(host) {
+                    SettingsSupport.offer(host) { MinimalSetup.offer(host) }
                 }
             }
         }
+    }
+
+    private fun bindNavigation(host: Activity, view: View, back: () -> Unit,
+        top: () -> Unit = { NativeSettingsNavigation.edge(view, false) },
+        bottom: () -> Unit = { NativeSettingsNavigation.edge(view, true) }, closed: () -> Unit = {}) {
+        val detach = NativeSettingsNavigation.gestures(host, view, { view.post(back) }, top, bottom)
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) {
+                view.removeOnAttachStateChangeListener(this)
+                detach()
+                closed()
+            }
+        })
     }
 
     private fun mountEditor(host: Activity, view: ViewGroup) {
@@ -132,7 +206,6 @@ object NativeSettingsPage {
         val editor = SettingsTabUi.composeView(host) { HaiagaruUi.Theme { controller.Content() } }
         editor.tag = PREFIX + "editor"
         for (index in 0 until view.childCount) view.getChildAt(index).visibility = View.GONE
-        view.addView(editor, ViewGroup.LayoutParams(-1, -1))
         editor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 Haiagaru.onSettingsResume(host)
@@ -140,6 +213,13 @@ object NativeSettingsPage {
             override fun onViewDetachedFromWindow(view: View) {
                 Haiagaru.settingsClosed()
             }
+        })
+        view.addView(editor, ViewGroup.LayoutParams(-1, -1))
+        val detach = NativeSettingsNavigation.gestures(host, editor, { editor.post { host.onBackPressed() } },
+            { controller.top() }, { controller.bottom() })
+        editor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) { detach() }
         })
     }
 

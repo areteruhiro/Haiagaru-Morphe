@@ -1,0 +1,308 @@
+package app.morphe.extension.chmate
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.util.AttributeSet
+import android.view.View
+import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.TextView
+import java.lang.reflect.Proxy
+
+/** Supplies Haiagaru settings to ChMate's own PreferenceScreen renderer. */
+internal class NativeSettingsCategory(
+    private val host: Activity,
+    context: Context,
+    private val screen: Any,
+    private val version: Int,
+    private val fragment: Any,
+    private val source: String,
+    private val highlight: String,
+    private val english: Boolean,
+) {
+    private val loader = host.classLoader
+    private val preference = loader.loadClass("androidx.preference.Preference")
+    private val switch = loader.loadClass(if (version == 242) "androidx.preference.CheckBoxPreference" else "androidx.preference.SwitchPreferenceCompat")
+    private val group = loader.loadClass("androidx.preference.PreferenceGroup")
+    private val plain = preference.getConstructor(Context::class.java)
+    private val toggle = switch.getConstructor(Context::class.java, AttributeSet::class.java)
+    private val title = preference.getMethod(if (version == 242) "b" else "e", CharSequence::class.java)
+    private val summary = preference.getMethod(if (version == 191) "c" else "d", CharSequence::class.java)
+    private val order = preference.getMethod(when (version) { 191 -> "i"; 226 -> "h"; else -> "c" }, Int::class.javaPrimitiveType)
+    private val enabled = preference.getMethod(if (version == 226) "e" else "c", Boolean::class.javaPrimitiveType)
+    private val checked = switch.getMethod(if (version == 242) "b" else "d", Boolean::class.javaPrimitiveType)
+    private val clickType = loader.loadClass("androidx.preference.Preference$" +
+        when (version) { 191 -> "setContentView"; 226 -> "ComponentActivity"; else -> "IconCompatParcelizer" })
+    private val changeType = loader.loadClass("androidx.preference.Preference$" +
+        if (version == 242) "ComponentActivity" else "read")
+    private val click = preference.getMethod(when (version) { 191 -> "a"; 226 -> "c"; else -> "e" }, clickType)
+    private val change = preference.getMethod(when (version) { 191 -> "c"; 226 -> "b"; else -> "a" }, changeType)
+    private val add = group.getMethod(if (version == 242) "c" else "e", preference)
+    private val remove = group.getMethod(if (version == 242) "a" else "c", preference)
+    private val find = group.getMethod(when (version) { 191 -> "a"; 226 -> "b"; else -> "e" }, CharSequence::class.java)
+    private val stock242 = if (version == 242) StockSettings242(host, fragment, screen) else null
+    private val model = Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
+    private val search = Button(host).apply {
+        text = if (english) "Search this category" else "このカテゴリ内を検索"
+        setOnClickListener { host.startActivity(NativeSettingsPage.categorySearchIntent(host, source)) }
+    }
+    private val copyPath = Button(host).apply {
+        text = if (english) "Copy settings hierarchy" else "階層をコピー"
+        setOnClickListener {
+            val group = settingsGroups().first { it.source == source }
+            SettingsCopy.copy(host, "Haiagaru設定\n" + SettingsCopy.hierarchy(group.title(english), model))
+        }
+    }
+
+    private fun modelRows() = listOf(BoundSetting(search, search.text.toString())) +
+        settingsRows(model) + BoundSetting(copyPath, copyPath.text.toString())
+
+    private val openSections = mutableSetOf<View>()
+    private val mounted = mutableListOf<Row>()
+    private val rows = mutableMapOf<View, Row>()
+    private var nextOrder = 10
+    private var surface: View? = null
+    private var blink: View? = null
+    private val preferences = settingsScreenPreferences(host)
+    private val update = Runnable { refresh() }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        surface?.let { it.removeCallbacks(update); it.post(update) }
+    }
+    private val themedContext = context
+    private var insetView: View? = null
+    private var originalPadding: IntArray? = null
+
+    private class Row(val view: View, val label: String, val native: Any, val toggle: Boolean,
+        val key: String?, val state: StockSettings242.Toggle?) {
+        var rendered: List<Any?>? = null
+    }
+
+    fun bind(pageTitle: String) {
+        val existing = (listOf("search", "more") + SettingsArea.entries.map { it.name })
+            .map { checkNotNull(find.invoke(screen, "haiagaru.settings.$it")) }
+        fun prepare(items: List<BoundSetting>): Boolean {
+            var found = false
+            for (item in items) {
+                row(item)
+                val section = item.control as? SettingsSection
+                val descendant = item.children?.let(::prepare) == true
+                if (section != null && (!section.collapsed || descendant)) openSections.add(section)
+                found = found || item.label == highlight || descendant
+            }
+            return found
+        }
+        prepare(modelRows())
+        existing.forEach { remove.invoke(screen, it) }
+        title.invoke(screen, pageTitle)
+        host.title = pageTitle
+        refresh()
+    }
+
+    fun attach(view: View) {
+        surface = view
+        applyLegacyActionBarInset(view)
+        preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+        Haiagaru.onSettingsResume(host)
+        if (highlight.isNotEmpty()) view.post { reveal(view) }
+    }
+
+    fun detach(view: View) {
+        if (surface !== view) return
+        surface = null
+        blink = null
+        view.removeCallbacks(update)
+        preferences.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) }
+        if (insetView === view) {
+            originalPadding?.let { view.setPadding(it[0], it[1], it[2], it[3]) }
+            originalPadding = null
+            insetView = null
+        }
+        Haiagaru.settingsClosed()
+    }
+
+    /** The 226 legacy host draws its action bar over android.R.id.content. */
+    private fun applyLegacyActionBarInset(view: View) {
+        if (version != 226) return
+        val resources = host.resources
+        val id = resources.getIdentifier("action_bar_container", "id", host.packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("action_bar_container", "id", "android")
+        if (id == 0) return
+        val bar = host.findViewById<View>(id) ?: return
+        val viewLocation = IntArray(2)
+        val barLocation = IntArray(2)
+        view.getLocationOnScreen(viewLocation)
+        bar.getLocationOnScreen(barLocation)
+        val top = (barLocation[1] + bar.height - viewLocation[1]).coerceAtLeast(0)
+        if (top <= view.paddingTop) return
+        if (insetView !== view) {
+            insetView = view
+            originalPadding = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+        }
+        view.setPadding(view.paddingLeft, top, view.paddingRight, view.paddingBottom)
+    }
+
+    private fun row(item: BoundSetting): Row = rows.getOrPut(item.control) {
+        val control = item.control
+        val isToggle = control is CompoundButton && control !is android.widget.RadioButton
+        val native = if (isToggle) toggle.newInstance(themedContext, null) else plain.newInstance(themedContext)
+        order.invoke(native, nextOrder++)
+        val key = stock242?.key(native, nextOrder)
+        val state = if (control is CompoundButton && isToggle && key != null)
+            checkNotNull(stock242).toggle(key, control) { surface?.post(update) } else null
+        if (isToggle && state == null) change.invoke(native, callback(changeType) { args ->
+            val desired = args[1] as Boolean
+            val button = control as CompoundButton
+            if (button.isEnabled && button.isChecked != desired) button.performClick()
+            // Let the native row commit its state first, then update dependent rows.
+            surface?.post(update)
+            button.isChecked == desired
+        }) else if (!isToggle) click.invoke(native, callback(clickType) {
+            if (item.available() && control.isEnabled) activate(item)
+            true
+        })
+        Row(control, item.label, native, isToggle, key, state)
+    }
+
+    private fun callback(type: Class<*>, action: (Array<out Any?>) -> Boolean): Any =
+        Proxy.newProxyInstance(loader, arrayOf(type)) { proxy, method, args ->
+            when (method.name) {
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === args?.firstOrNull()
+                "toString" -> type.simpleName
+                else -> action(args.orEmpty())
+            }
+        }
+
+    private fun refresh() {
+        val visible = mutableListOf<Row>()
+        var changed = false
+        fun collect(items: List<BoundSetting>) {
+            for (item in items) {
+                val row = row(item)
+                val view = row.view
+                val section = view as? SettingsSection
+                val expanded = section != null && section in openSections
+                val label = if (section != null) item.label + if (expanded) "  ∧" else "  ∨" else item.label
+                val value = when (view) {
+                    is Spinner -> view.selectedItem?.toString().orEmpty()
+                    is EditText -> if ((view.inputType and android.text.InputType.TYPE_MASK_VARIATION) in passwordTypes) "" else view.text.toString()
+                    is SeekBar -> view.progress.toString()
+                    is SettingsSection -> if (expanded && !view.available.asBoolean) view.unavailableMessage else ""
+                    else -> ""
+                }
+                val description = listOf(value, item.description).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
+                val rendered = listOf(label, description, item.enabled)
+                if (rendered != row.rendered) {
+                    row.rendered = rendered
+                    changed = true
+                    title.invoke(row.native, label)
+                    summary.invoke(row.native, description)
+                    enabled.invoke(row.native, item.enabled)
+                }
+                if (row.toggle) {
+                    val button = view as CompoundButton
+                    checked.invoke(row.native, button.isChecked)
+                    row.state?.sync()
+                }
+                visible.add(row)
+                if (expanded) collect(item.children.orEmpty())
+            }
+        }
+        collect(modelRows())
+        val wanted = visible.toSet()
+        mounted.filterNot { it in wanted }.forEach { remove.invoke(screen, it.native) }
+        val present = mounted.toSet()
+        visible.filterNot { it in present }.forEach { add.invoke(screen, it.native) }
+        changed = changed || mounted != visible
+        mounted.clear()
+        mounted.addAll(visible)
+        if (changed) stock242?.invalidate()
+    }
+
+    private fun activate(item: BoundSetting) {
+        when (val control = item.control) {
+            is SettingsSection -> if (!openSections.add(control)) openSections.remove(control)
+            is Spinner -> android.app.AlertDialog.Builder(host).setTitle(item.label)
+                .setSingleChoiceItems(Array(control.count) { control.getItemAtPosition(it).toString() },
+                    control.selectedItemPosition) { dialog, choice ->
+                    control.setSelection(choice)
+                    control.onItemSelectedListener?.onItemSelected(control, null, choice, control.getItemIdAtPosition(choice))
+                    dialog.dismiss()
+                    refresh()
+                }.setNegativeButton(android.R.string.cancel, null).show()
+            is EditText, is SeekBar, is ImageView -> HaiagaruDialog.Builder(host).setTitle(item.label)
+                .setView(SettingsTabUi.composeView(host) {
+                    HaiagaruUi.Theme {
+                        val form = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(item) }
+                        BoundSettingRow(form.value) { form.value = item.refreshed() }
+                    }
+                }).setPositiveButton(android.R.string.ok, null).setOnDismissListener { refresh() }.show()
+            is TextView -> {
+                if (control.performClick()) { refresh(); return }
+                val text = control.text as? android.text.Spanned
+                val urls = text?.getSpans(0, text.length, android.text.style.URLSpan::class.java).orEmpty()
+                if (urls.size == 1) host.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[0].url)))
+                else if (urls.isNotEmpty()) android.app.AlertDialog.Builder(host).setItems(
+                    Array(urls.size) { urls[it].url }) { _, index ->
+                    host.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[index].url)))
+                }.show()
+            }
+            else -> control.performClick()
+        }
+        refresh()
+    }
+
+    fun scrollEdge(view: View, bottom: Boolean) {
+        try {
+            if (stock242 != null) stock242.scroll(if (bottom) mounted.lastIndex.coerceAtLeast(0) else 0)
+            else NativeSettingsNavigation.edge(view, bottom)
+        } catch (error: ReflectiveOperationException) {
+            android.util.Log.w("Haiagaru", "Could not scroll the settings category", error)
+        }
+    }
+
+    private fun reveal(view: View) {
+        val position = mounted.indexOfFirst { it.label == highlight }
+        if (position < 0) return
+        val stock = stock242
+        if (stock != null) {
+            mounted[position].key?.let(stock::highlight)
+            return
+        }
+        val list = NativeSettingsNavigation.recycler(view) ?: return
+        NativeSettingsNavigation.scroll(list, position)
+        view.postDelayed({
+            if (surface !== view) return@postDelayed
+            for (index in 0 until list.childCount) {
+                val child = list.getChildAt(index)
+                val title = child.findViewById<TextView>(android.R.id.title)
+                if (title?.text?.toString() != highlight) continue
+                blink = child
+                val original = child.foreground
+                val tint = ColorDrawable(Color.argb(75, 68, 138, 255))
+                repeat(7) { phase ->
+                    child.postDelayed({
+                        if (blink === child && title.text?.toString() == highlight)
+                            child.foreground = if (phase % 2 == 0 && phase != 6) tint else original
+                        else if (child.foreground === tint) child.foreground = original
+                    }, phase * 300L)
+                }
+                break
+            }
+        }, 100)
+    }
+
+    private companion object {
+        val passwordTypes = setOf(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+    }
+}
