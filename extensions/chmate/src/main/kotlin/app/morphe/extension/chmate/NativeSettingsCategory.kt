@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.util.AttributeSet
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
@@ -30,7 +31,10 @@ internal class NativeSettingsCategory(
 ) {
     private val loader = host.classLoader
     private val preference = loader.loadClass("androidx.preference.Preference")
-    private val switch = loader.loadClass(if (version == 242) "androidx.preference.CheckBoxPreference" else "androidx.preference.SwitchPreferenceCompat")
+    // Use the stock checkbox control in all three ChMate versions. The older
+    // SwitchPreferenceCompat has a notably smaller touch target on the
+    // Haiagaru category rows than ChMate's own checkbox preferences.
+    private val switch = loader.loadClass("androidx.preference.CheckBoxPreference")
     private val group = loader.loadClass("androidx.preference.PreferenceGroup")
     private val plain = preference.getConstructor(Context::class.java)
     private val toggle = switch.getConstructor(Context::class.java, AttributeSet::class.java)
@@ -70,6 +74,7 @@ internal class NativeSettingsCategory(
     private var nextOrder = 10
     private var surface: View? = null
     private var blink: View? = null
+    private var titleLayoutListener: View.OnLayoutChangeListener? = null
     private val preferences = settingsScreenPreferences(host)
     private val update = Runnable { refresh() }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -105,6 +110,7 @@ internal class NativeSettingsCategory(
 
     fun attach(view: View) {
         surface = view
+        enableFullPreferenceTitles(view)
         applyLegacyActionBarInset(view)
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         Haiagaru.onSettingsResume(host)
@@ -115,6 +121,8 @@ internal class NativeSettingsCategory(
         if (surface !== view) return
         surface = null
         blink = null
+        titleLayoutListener?.let { listener -> NativeSettingsNavigation.recycler(view)?.removeOnLayoutChangeListener(listener) }
+        titleLayoutListener = null
         view.removeCallbacks(update)
         preferences.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) }
         if (insetView === view) {
@@ -123,6 +131,27 @@ internal class NativeSettingsCategory(
             insetView = null
         }
         Haiagaru.settingsClosed()
+    }
+
+    /** Let long option names wrap instead of being clipped to one line. */
+    private fun enableFullPreferenceTitles(view: View) {
+        val list = NativeSettingsNavigation.recycler(view) ?: return
+        fun updateTitles(node: View) {
+            if (node.id == android.R.id.title && node is TextView &&
+                (node.isSingleLine || node.maxLines == 1 || node.ellipsize != null)) {
+                node.setSingleLine(false)
+                node.maxLines = Int.MAX_VALUE
+                node.ellipsize = null
+                node.requestLayout()
+            }
+            if (node is ViewGroup) for (index in 0 until node.childCount) updateTitles(node.getChildAt(index))
+        }
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            for (index in 0 until list.childCount) updateTitles(list.getChildAt(index))
+        }
+        titleLayoutListener = listener
+        list.addOnLayoutChangeListener(listener)
+        list.post { for (index in 0 until list.childCount) updateTitles(list.getChildAt(index)) }
     }
 
     /** The 226 legacy host draws its action bar over android.R.id.content. */
