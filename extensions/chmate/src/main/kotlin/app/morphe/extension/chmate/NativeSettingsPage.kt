@@ -93,12 +93,29 @@ object NativeSettingsPage {
     }
 
     @JvmStatic
+    fun prepareLegacyEditor(host: Activity) {
+        if (!host.intent.getBooleanExtra(CONTENT, false)) return
+        // Legacy two-pane activities can restore their previous page instead of
+        // honoring the explicit XML destination. The stock window still owns Back.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val content = host.findViewById<ViewGroup>(android.R.id.content) ?: return@post
+            if (!host.isFinishing && !host.isDestroyed &&
+                content.findViewWithTag<View>(PREFIX + "editor") == null) {
+                mountEditor(host, content)
+            }
+        }
+    }
+
+    @JvmStatic
     fun attach(fragment: Any, view: View) {
         val host = activity(view.context) ?: return
         if (!ownsPage(fragment, host) || view !is ViewGroup) return
         // The stock Fragment owns its recycler and lifecycle. Leave them in the hierarchy.
         if (host.intent.getBooleanExtra(CONTENT, false)) {
-            view.post { if (view.isAttachedToWindow && !host.isFinishing) mountEditor(host, view) }
+            view.post {
+                if (view.isAttachedToWindow && !host.isFinishing &&
+                    host.window.decorView.findViewWithTag<View>(PREFIX + "editor") == null) mountEditor(host, view)
+            }
         } else {
             view.post {
                 if (view.isAttachedToWindow && !host.isFinishing) {

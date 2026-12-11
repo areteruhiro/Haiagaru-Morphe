@@ -48,6 +48,11 @@ internal fun BytecodePatchContext.patchInlineSettingsEntry(version: String) {
             else -> error("Unsupported stock settings title instruction")
         }
         onCreate.replaceInstruction(title.index, "$registers, $ENTRY->setLegacyTitle(Landroid/app/Activity;I)V")
+        val ready = onCreate.implementation!!.instructions.withIndex()
+            .filter { it.value.opcode == Opcode.RETURN_VOID }
+        ready.asReversed().forEach {
+            onCreate.addInstructions(it.index, "invoke-static/range {p0 .. p0}, $PAGE->prepareLegacyEditor(Landroid/app/Activity;)V")
+        }
     } else {
         val catalog = mutableClassDefBy("Lo/zzakg;").methods.single { it.name == "<clinit>" }
         val store = catalog.implementation!!.instructions.withIndex().single {
