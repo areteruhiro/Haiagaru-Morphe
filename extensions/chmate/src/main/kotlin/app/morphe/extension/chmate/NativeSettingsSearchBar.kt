@@ -44,8 +44,28 @@ internal object NativeSettingsSearchBar {
                 setColor(resolveColor(host, android.R.attr.colorBackground, Color.WHITE))
                 setStroke(dp(host, 1), resolveColor(host, android.R.attr.colorControlNormal, 0x66888888))
             }
-            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0,
+                android.R.drawable.ic_menu_close_clear_cancel, 0)
             compoundDrawablePadding = dp(host, 8)
+        }
+
+        field.setOnEditorActionListener { view, actionId, _ ->
+            if (actionId != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH &&
+                actionId != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+            hideKeyboard(host, view)
+            view.clearFocus()
+            true
+        }
+        field.setOnTouchListener { view, event ->
+            if (event.action != android.view.MotionEvent.ACTION_UP) return@setOnTouchListener false
+            val edit = view as EditText
+            val close = edit.compoundDrawables[2] ?: return@setOnTouchListener false
+            val hitStart = edit.width - edit.paddingRight - close.bounds.width() - edit.compoundDrawablePadding
+            if (event.x < hitStart) return@setOnTouchListener false
+            edit.text?.clear()
+            hideKeyboard(host, edit)
+            edit.clearFocus()
+            true
         }
 
         if (container !is FrameLayout) return null
@@ -68,7 +88,16 @@ internal object NativeSettingsSearchBar {
 
     fun remove(host: Activity) {
         val container = host.window?.decorView as? ViewGroup ?: return
-        container.findViewWithTag<EditText>(TAG)?.let(container::removeView)
+        container.findViewWithTag<EditText>(TAG)?.let { field ->
+            hideKeyboard(host, field)
+            field.clearFocus()
+            container.removeView(field)
+        }
+    }
+
+    private fun hideKeyboard(host: Activity, view: View) {
+        (host.getSystemService(Activity.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+            ?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
     private fun contentTop(host: Activity, root: View): Int {

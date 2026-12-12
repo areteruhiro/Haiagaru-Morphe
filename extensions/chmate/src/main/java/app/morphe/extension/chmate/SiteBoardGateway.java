@@ -60,6 +60,8 @@ public final class SiteBoardGateway {
     private static FutureTask<SavedBoards> boardPreload;
     static final int BAKUSAI_READ_INTERVAL_MS = 2500;
     static final int BAKUSAI_READ_TIMEOUT_MS = 120_000;
+    private static final int DEFAULT_UPSTREAM_READ_TIMEOUT_MS = 15_000;
+    private static final int EXTENDED_BAKUSAI_UPSTREAM_READ_TIMEOUT_MS = 30_000;
     private static final long BAKUSAI_PAGINATION_BUDGET_MS = 90_000;
     final SharedPreferences prefs;final Transport transport;
     final Map<String,SiteBoardProtocol.Board> boards;
@@ -1297,7 +1299,19 @@ public final class SiteBoardGateway {
                 long delay = listing ? bakusaiListInterval()
                         : Math.max(BAKUSAI_READ_INTERVAL_MS, slowerThumbnails ? 2000 : 0);
                 return bakusaiReads.fetchWithInterval(delay,gate->{
-                    Response response=request(url,null,null,null,userAgent,opening,id);
+                    boolean extend = context == null && opening == null && (listing
+                            ? prefs.getBoolean(EXTEND_BAKUSAI_LIST_TIMEOUT, false)
+                            : URI.create(url).getPath().startsWith("/thr_res/")
+                                    && prefs.getBoolean(EXTEND_BAKUSAI_THREAD_TIMEOUT, true));
+                    Response response;
+                    try {
+                        response = request(url, null, null, null, userAgent, opening, id,
+                                extend ? EXTENDED_BAKUSAI_UPSTREAM_READ_TIMEOUT_MS
+                                        : DEFAULT_UPSTREAM_READ_TIMEOUT_MS);
+                    } catch (SocketTimeoutException timeout) {
+                        throw new IOException(listing ? "爆サイのスレ一覧の取得がタイムアウトしました"
+                                : "爆サイのスレ本文の取得がタイムアウトしました", timeout);
+                    }
                     if(response.status==429||response.status==503&&response.retryAfter!=null)gate.defer(response.retryAfter);
                     return response;
                 });
@@ -1316,9 +1330,13 @@ public final class SiteBoardGateway {
             return request(address,body,contentType,referer,overrideUa,null,null);
         }
         private Response request(String address,byte[] body,String contentType,String referer,String overrideUa,SiteBoardProtocol.Board opening,String id)throws IOException{
+            return request(address,body,contentType,referer,overrideUa,opening,id,DEFAULT_UPSTREAM_READ_TIMEOUT_MS);
+        }
+        private Response request(String address,byte[] body,String contentType,String referer,String overrideUa,
+                SiteBoardProtocol.Board opening,String id,int readTimeoutMs)throws IOException{
             URI uri=URI.create(address);String host=uri.getHost();boolean boardMenu="bbs-menu.pages.dev".equals(host)&&body==null&&uri.getRawQuery()==null&&(uri.getPath().matches("/bakusai_bbsmenu/[a-z]+_bbsmenu\\.json")||uri.getPath().equals("/animanch_bbsmenu/bbsmenu.json"));
             if(!"https".equals(uri.getScheme())||uri.getPort()!=-1||uri.getUserInfo()!=null||!(boardMenu||SiteBoardProtocol.FUTABA_RANKING.equals(address)||"bakusai.com".equals(host)||"img2.bakusai.com".equals(host)||"bbs.animanch.com".equals(host)||host!=null&&host.matches("[a-z0-9-]+\\.2chan\\.net")))throw new IOException("未対応の接続先です");
-            HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(15000);
+            HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(readTimeoutMs);
             boolean blockCookies=SiteAuthenticationPolicy.blockCookies(host,prefs.getBoolean(BLOCK_BAKUSAI_COOKIES,false));
             boolean useCookies=!blockCookies&&prefs.getBoolean("cookies:"+host,false);
             boolean useSessionCookies=!blockCookies&&(host.endsWith(".2chan.net")||host.equals("bakusai.com"));

@@ -1,6 +1,7 @@
 package app.morphe.extension.chmate
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -21,12 +22,41 @@ object NativeSettingsPage {
     private const val CATEGORY = PREFIX + "category"
     const val CATEGORY_QUERY = PREFIX + "categoryQuery"
     private const val HIGHLIGHT = PREFIX + "highlight"
+    internal const val DETAILS = "DETAILS"
+    private val detailsGroup = SettingsGroup("設定の詳細表示", "Detailed settings",
+        "", "", SettingsArea.APP, DETAILS)
     private val details = WeakHashMap<Any, NativeSettingsCategory>()
     private val indexes = WeakHashMap<Any, NativeSettingsIndex>()
     private val nativeHosts = WeakHashMap<Activity, Unit>()
+    private val searchCleanup = WeakHashMap<Activity, Application.ActivityLifecycleCallbacks>()
 
-    private fun selected(host: Activity): SettingsGroup? =
-        settingsGroups().firstOrNull { it.source == host.intent.getStringExtra(CATEGORY) }
+    private fun trackSearchBar(host: Activity) {
+        if (searchCleanup.containsKey(host)) return
+        val callback = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity !== host) return
+                NativeSettingsSearchBar.remove(host)
+                host.application.unregisterActivityLifecycleCallbacks(this)
+                searchCleanup.remove(host)
+            }
+        }
+        searchCleanup[host] = callback
+        host.application.registerActivityLifecycleCallbacks(callback)
+    }
+
+    private fun selected(host: Activity): SettingsGroup? {
+        val source = host.intent.getStringExtra(CATEGORY)
+        return if (source == DETAILS) detailsGroup else settingsGroups().firstOrNull { it.source == source }
+    }
+
+    internal fun title(source: String, english: Boolean): String =
+        (if (source == DETAILS) detailsGroup else settingsGroups().first { it.source == source }).title(english)
 
     @JvmStatic
     fun indexResource(context: Context): Int = context.resources.getIdentifier(XML, "xml", context.packageName)
@@ -75,6 +105,7 @@ object NativeSettingsPage {
             catch (error: ReflectiveOperationException) { Log.w("Haiagaru", "Could not resolve settings activity", error); null }
             ?: return
         if (!ownsPage(fragment, host)) return
+        trackSearchBar(host)
         try {
             val category = selected(host)
             if (category != null) {
@@ -126,7 +157,16 @@ object NativeSettingsPage {
                 }
                 listenerSetter.invoke(target, listener)
             }
-            row("quick", if (en) "Quick actions" else "よく使う操作")
+            row("version", "Haiagaru", "Patch ${BuildConfig.HAIAGARU_VERSION}")
+            row("quick", if (en) "Other" else "その他")
+            action("appearance", if (en) "Settings interface" else "設定画面の表示方式",
+                SettingsAppearance.summary(host)) {
+                SettingsAppearance.choose(host) {
+                    if (SettingsAppearance.usesHaiagaru(host)) showHaiagaruFromIndex(host)
+                    else row("appearance", if (en) "Settings interface" else "設定画面の表示方式",
+                        SettingsAppearance.summary(host))
+                }
+            }
             action("preset", if (en) "Choose a preset" else "プリセットを選び直す",
                 if (en) "Recommended or ads-only setup" else "おすすめ構成または広告削除だけの構成を選びます") {
                 MinimalSetup.choose(host)
@@ -157,12 +197,23 @@ object NativeSettingsPage {
                     categoryIntent(host, entry.source, ""))
             }
             row("more", if (en) "Detailed settings" else "設定の詳細表示",
-                if (en) "Descriptions, setting search and hierarchy copy" else "説明付きの設定一覧、画面内検索、階層コピー", editorIntent(host))
+                if (en) "Descriptions, setting search and hierarchy copy" else "説明付きの設定一覧、画面内検索、階層コピー",
+                categoryIntent(host, DETAILS, ""))
             indexes[fragment] = NativeSettingsIndex(host, fragment, screen, version)
         } catch (error: ReflectiveOperationException) {
             Log.e("Haiagaru", "Could not bind the native settings page", error)
         } catch (error: IllegalStateException) {
             Log.e("Haiagaru", "Native settings page resources changed", error)
+        }
+    }
+
+    private fun showHaiagaruFromIndex(host: Activity) {
+        if (host.intent.getIntExtra("preferenceXml", 0) == indexResource(host)) {
+            SettingsAppearance.openHaiagaru(host)
+            host.finish()
+        } else {
+            host.onBackPressed()
+            if (!host.isFinishing && !host.isDestroyed) SettingsAppearance.openHaiagaru(host)
         }
     }
 
@@ -238,20 +289,37 @@ object NativeSettingsPage {
             } else {
                 val index = indexes.remove(fragment)
                 if (index != null) {
+                    if (SettingsAppearance.usesHaiagaru(host)) {
+                        showHaiagaruFromIndex(host)
+                        return@post
+                    }
+                    if (!SettingsAppearance.chosen(host)) {
+                        SettingsAppearance.choose(host) {
+                            if (SettingsAppearance.usesHaiagaru(host)) showHaiagaruFromIndex(host)
+                            else offerIntroductions(host)
+                        }
+                    } else offerIntroductions(host)
+                }
+                if (index != null) {
                     index.attach(view)
                     bindNavigation(host, view, { host.onBackPressed() }, closed = { index.detach() })
                 } else bindNavigation(host, view, { host.onBackPressed() })
-                SettingsBackupIntroduction.offer(host) {
-                    SettingsSupport.offer(host) { MinimalSetup.offer(host) }
-                }
             }
+        }
+    }
+
+    private fun offerIntroductions(host: Activity) {
+        SettingsBackupIntroduction.offer(host) {
+            SettingsSupport.offer(host) { MinimalSetup.offer(host) }
         }
     }
 
     private fun bindNavigation(host: Activity, view: View, back: () -> Unit,
         top: () -> Unit = { NativeSettingsNavigation.edge(view, false) },
         bottom: () -> Unit = { NativeSettingsNavigation.edge(view, true) }, closed: () -> Unit = {}) {
-        val detach = NativeSettingsNavigation.gestures(host, view, { view.post(back) }, top, bottom)
+        val detach = NativeSettingsNavigation.gestures(host, view, {
+            view.post { if (view.isAttachedToWindow && !host.isFinishing) back() }
+        }, top, bottom)
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = Unit
             override fun onViewDetachedFromWindow(view: View) {

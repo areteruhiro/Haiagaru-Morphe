@@ -15,7 +15,7 @@ internal object NativeSettingsNavigation {
         val window = host.window
         val original = window.callback ?: return {}
         val gestures = HaiagaruSettingsGestures(host, surface, back, top, bottom)
-        gestures.setCloseAction { host.finish() }
+        gestures.setCloseAction(back)
         val callback = Proxy.newProxyInstance(Window.Callback::class.java.classLoader,
             arrayOf(Window.Callback::class.java)) { _, method, args ->
             if (method.name == "dispatchTouchEvent") {

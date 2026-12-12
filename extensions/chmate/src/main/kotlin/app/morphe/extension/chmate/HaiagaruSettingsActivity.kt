@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -169,6 +170,7 @@ internal class SettingsScreenController(
             else if (query.isBlank()) homeList else searchList
         val scope = rememberCoroutineScope()
         val invalidation = revision
+        val customized = remember(invalidation, selected) { SettingsProfiles.customizedKeys(activity) }
         // The backing Views are detached from Compose. Resnapshot their visibility
         // when settings change so the lazy list receives a new set of rows.
         val categoryRows = remember(currentCategory, searchQuery.isBlank(), invalidation) {
@@ -180,7 +182,7 @@ internal class SettingsScreenController(
         LaunchedEffect(selected, categoryRows, focusLabel) {
             if (focusLabel.isBlank() || selected < 0 || categoryRows.isEmpty()) return@LaunchedEffect
             val index = categoryRows.indexOfFirst { containsLabel(it) }
-            if (index >= 0) categoryList.animateScrollToItem(1 + index)
+            if (index >= 0) categoryList.scrollToItem(index)
         }
         // Snapshot native toggle values on every preference refresh, even while the
         // asynchronous search index is being rebuilt. Keep the same controls/listeners.
@@ -312,6 +314,14 @@ internal class SettingsScreenController(
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 SettingsHomeAction(if (english) "Choose minimal setup again" else "最低限構成を選び直す") { MinimalSetup.choose(activity) }
+                                if (!embedded) SettingsHomeAction(if (english) "Settings interface" else "設定画面の表示方式") {
+                                    SettingsAppearance.choose(activity) {
+                                        if (!SettingsAppearance.usesHaiagaru(activity)) {
+                                            activity.startActivity(NativeToolTabs.settingsIntent(activity))
+                                            activity.finish()
+                                        }
+                                    }
+                                }
 
                             }
                         }
@@ -342,18 +352,27 @@ internal class SettingsScreenController(
                                 else "検索結果のスイッチでオン／オフできます。長押しすると設定一覧を開き、該当項目が青く点滅します。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) {
-                            (group, option) -> Box(Modifier.combinedClickable(onClick = {}, onLongClick = {
+                        items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) { match ->
+                            val (group, option) = match
+                            val focusManager = LocalFocusManager.current
+                            val openSetting = {
+                                focusManager.clearFocus()
                                 focusLabel = option.label
                                 selectedSource = group.source
                                 categoryQuery = ""
-                            })) { SettingsFrame(padded = false) {
-                                Text(group.title(english), style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
-                                SettingCopyScope(listOf("Haiagaru設定", group.title(english))) {
-                                    BoundSettingRow(option, update)
+                            }
+                            Box(Modifier.combinedClickable(onClick = {}, onLongClick = openSetting)) {
+                                SettingsFrame(padded = false) {
+                                    Text(group.title(english), style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
+                                    // Search-result long press navigates to and highlights the
+                                    // setting. Text selection would otherwise consume the gesture.
+                                    CompositionLocalProvider(LocalSettingCopyPath provides emptyList(),
+                                        LocalCustomizedSettings provides customized) {
+                                        BoundSettingRow(option, update, openSetting)
+                                    }
                                 }
-                            } }
+                            }
                         }
                 } else if (currentCategory != null) {
                     val group = currentCategory
@@ -363,7 +382,8 @@ internal class SettingsScreenController(
                     }) { option ->
                         SettingsFrame(padded = false) {
                             SettingCopyScope(listOf("Haiagaru設定", group.title(english))) {
-                                CompositionLocalProvider(LocalSettingHighlight provides focusLabel) {
+                                CompositionLocalProvider(LocalSettingHighlight provides focusLabel,
+                                    LocalCustomizedSettings provides customized) {
                                     BoundSettingRow(option, update)
                                 }
                             }
