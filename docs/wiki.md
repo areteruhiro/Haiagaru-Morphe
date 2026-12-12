@@ -6,12 +6,8 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.68.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.68.0)
+[Haiagaru 1.69.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.69.0)
 
 ### 追加機能
 
-Haiagaru設定の先頭に検索、プリセット、更新履歴、共有・読み込み、サポート板、FAQへのショートカットを追加しました。
-
-昼夜テーマとAMOLEDブラックを独立したテーマカテゴリにまとめ、設定リンクとツールバーのカテゴリ一覧にも反映しました。設定検索・カテゴリ画面では戻る操作とジェスチャーを設定画面内の遷移に合わせ、トグルの現在状態を表示します。
-
-AMOLEDブラック適用時も投稿画面と投稿ダイアログはChMate標準の背景色を保ちます。既存ユーザーの黒い投稿配色キャッシュも初回に再生成します。
+- 設定画面上部に検索欄を追加
