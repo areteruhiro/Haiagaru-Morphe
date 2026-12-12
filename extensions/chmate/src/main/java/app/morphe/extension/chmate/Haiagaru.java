@@ -3554,8 +3554,14 @@ public final class Haiagaru {
     }
 
     static void showSettingsDialog(Activity activity) {
-        if (NativeToolTabs.open(activity, "settings")) return;
-        activity.startActivity(NativeToolTabs.settingsIntent(activity));
+        if (!SettingsAppearance.chosen(activity)) {
+            SettingsAppearance.choose(activity, () -> showSettingsDialog(activity));
+            return;
+        }
+        if (SettingsAppearance.usesHaiagaru(activity)) {
+            if (!NativeToolTabs.open(activity, "settings"))
+                SettingsAppearance.openHaiagaru(activity);
+        } else activity.startActivity(NativeToolTabs.settingsIntent(activity));
     }
 
     /** Existing preference writers, rendered by the Compose settings catalog. */

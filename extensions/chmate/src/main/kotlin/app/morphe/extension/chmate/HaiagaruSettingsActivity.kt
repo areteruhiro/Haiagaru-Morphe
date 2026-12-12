@@ -170,6 +170,7 @@ internal class SettingsScreenController(
             else if (query.isBlank()) homeList else searchList
         val scope = rememberCoroutineScope()
         val invalidation = revision
+        val customized = remember(invalidation, selected) { SettingsProfiles.customizedKeys(activity) }
         // The backing Views are detached from Compose. Resnapshot their visibility
         // when settings change so the lazy list receives a new set of rows.
         val categoryRows = remember(currentCategory, searchQuery.isBlank(), invalidation) {
@@ -313,6 +314,14 @@ internal class SettingsScreenController(
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 SettingsHomeAction(if (english) "Choose minimal setup again" else "最低限構成を選び直す") { MinimalSetup.choose(activity) }
+                                if (!embedded) SettingsHomeAction(if (english) "Settings interface" else "設定画面の表示方式") {
+                                    SettingsAppearance.choose(activity) {
+                                        if (!SettingsAppearance.usesHaiagaru(activity)) {
+                                            activity.startActivity(NativeToolTabs.settingsIntent(activity))
+                                            activity.finish()
+                                        }
+                                    }
+                                }
 
                             }
                         }
@@ -358,7 +367,8 @@ internal class SettingsScreenController(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
                                     // Search-result long press navigates to and highlights the
                                     // setting. Text selection would otherwise consume the gesture.
-                                    CompositionLocalProvider(LocalSettingCopyPath provides emptyList()) {
+                                    CompositionLocalProvider(LocalSettingCopyPath provides emptyList(),
+                                        LocalCustomizedSettings provides customized) {
                                         BoundSettingRow(option, update, openSetting)
                                     }
                                 }
@@ -372,7 +382,8 @@ internal class SettingsScreenController(
                     }) { option ->
                         SettingsFrame(padded = false) {
                             SettingCopyScope(listOf("Haiagaru設定", group.title(english))) {
-                                CompositionLocalProvider(LocalSettingHighlight provides focusLabel) {
+                                CompositionLocalProvider(LocalSettingHighlight provides focusLabel,
+                                    LocalCustomizedSettings provides customized) {
                                     BoundSettingRow(option, update)
                                 }
                             }

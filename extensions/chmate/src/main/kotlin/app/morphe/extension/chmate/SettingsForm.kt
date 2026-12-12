@@ -195,6 +195,9 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit) = BoundSet
 @Composable
 internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)?) {
     val highlight = LocalSettingHighlight.current
+    val customized = LocalCustomizedSettings.current
+    val settingKey = item.control.getTag(SettingLinkEntry.KEY_TAG) as? String
+    val custom = settingKey != null && settingKey in customized
     val bringIntoView = remember { BringIntoViewRequester() }
     var blue by remember(item.control, highlight) { mutableStateOf(false) }
     LaunchedEffect(item.control, highlight) {
@@ -207,12 +210,16 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClic
         }
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
-        .background(if (blue) Color(0x55448AFF) else Color.Transparent)) {
+        .background(if (blue) Color(0x55448AFF) else if (custom) Color(0x22F59E0B) else Color.Transparent)) {
+        if (custom) Text("🟠 個別設定", Modifier.padding(start = 12.dp, top = 8.dp),
+            style = MaterialTheme.typography.labelSmall)
         BoundSettingContent(item, changed, onLongClick)
     }
 }
 
 internal val LocalSettingHighlight = staticCompositionLocalOf { "" }
+internal val LocalCustomizedSettings = staticCompositionLocalOf<Set<String>> { emptySet() }
+internal const val CUSTOM_MARKER = "🟠 "
 
 @Composable
 private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)? = null) {

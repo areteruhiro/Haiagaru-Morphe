@@ -56,7 +56,7 @@ final class HaiagaruSettingsGestures {
                     if (method.getName().equals("equals")) return proxy == args[0];
                     return "HaiagaruSettingsGestureListener";
                 }
-                if (!closed && !cancelling && args != null && args.length == 3 && args[0] instanceof Integer)
+                if (!closed && !cancelling && !handled && args != null && args.length == 3 && args[0] instanceof Integer)
                     handled = complete((Integer) args[0]);
                 return null;
             });

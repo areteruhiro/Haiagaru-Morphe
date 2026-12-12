@@ -44,7 +44,7 @@ internal class NativeSettingsIndex(
     private val english = SettingsLanguage.text(
         host.getSharedPreferences(WacchoiSearchOptions.PREFS, 0).getString("settingsLanguage", "ja"),
         Locale.getDefault(), "ja", "en") == "en"
-    private val quickTerms = "その他 プリセット 設定を共有 設定を読み込む サポート板 よくある質問 " +
+    private val quickTerms = "その他 プリセット 設定を共有 設定を読み込む サポート板 よくある質問 設定画面の表示方式 " +
         "Other preset share settings load settings support board frequently asked questions"
     private val updateTerms = "更新履歴 バージョン Haiagaru Patch update history version"
     private val moreTerms = "設定の詳細表示 説明付きの設定一覧 階層コピー 詳細検索 Detailed settings descriptions hierarchy copy"

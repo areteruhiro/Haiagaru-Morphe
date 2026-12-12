@@ -25,6 +25,7 @@
         <Preference android:key="haiagaru.settings.EXPERT" android:title="エキスパート設定" />
     </PreferenceCategory>
     <PreferenceCategory android:key="haiagaru.settings.quick" android:order="90" android:title="その他">
+        <Preference android:key="haiagaru.settings.appearance" android:title="設定画面の表示方式" />
         <Preference android:key="haiagaru.settings.preset" android:title="プリセットを選び直す"
             android:summary="おすすめ構成または広告削除だけの構成を選びます" />
         <Preference android:key="haiagaru.settings.share" android:title="設定を共有"

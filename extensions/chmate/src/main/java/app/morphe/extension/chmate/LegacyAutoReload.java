@@ -72,22 +72,17 @@ public final class LegacyAutoReload {
         List<String> labels = new ArrayList<>();
         uris.add(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
         labels.add("端末の標準通知音");
-        Cursor cursor = manager.getCursor();
-        if (cursor == null) {
-            new AlertDialog.Builder(activity).setTitle("自動リロードの通知音")
-                    .setMessage("この端末の通知音を取得できませんでした")
-                    .setPositiveButton(android.R.string.ok, null).show();
-            return;
-        }
-        try {
-            for (int index = 0; index < cursor.getCount(); index++) {
+        try (Cursor cursor = manager.getCursor()) {
+            for (int index = 0; cursor != null && index < cursor.getCount(); index++) {
                 Uri uri = manager.getRingtoneUri(index);
                 if (uri == null) continue;
                 Ringtone ringtone = RingtoneManager.getRingtone(activity, uri);
                 uris.add(uri);
                 labels.add(ringtone == null ? "通知音 " + (index + 1) : ringtone.getTitle(activity));
             }
-        } finally { cursor.close(); }
+        } catch (RuntimeException error) {
+            Log.w("HaiagaruAutoReload", "Unable to list notification sounds", error);
+        }
         String current = SettingsProfiles.prefs(activity).getString(SOUND_URI, "");
         int selected = 0;
         for (int index = 1; index < uris.size(); index++)
@@ -97,7 +92,9 @@ public final class LegacyAutoReload {
                     SettingsProfiles.prefs(activity).edit().putString(SOUND_URI,
                             which == 0 ? "" : uris.get(which).toString()).apply();
                     dialog.dismiss();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+                }).setNeutralButton("音声ファイルを選ぶ", (dialog, which) ->
+                        SettingsImportActivity.chooseReloadSound(activity))
+                .setNegativeButton(android.R.string.cancel, null).show();
     }
 
     /** Called only on the stock CLIENT_MIN_RELOAD_SEC branch; nonpositive values

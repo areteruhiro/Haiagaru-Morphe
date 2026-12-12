@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -56,7 +57,15 @@ internal class NativeSettingsCategory(
     private val remove = group.getMethod(if (version == 242) "a" else "c", preference)
     private val find = group.getMethod(when (version) { 191 -> "a"; 226 -> "b"; else -> "e" }, CharSequence::class.java)
     private val stock242 = if (version == 242) StockSettings242(host, fragment, screen) else null
-    private val model = Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
+    private val model = if (source == NativeSettingsPage.DETAILS) {
+        LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            for (category in settingsGroups()) {
+                SettingsSection.add(this, category.title(english), "", false)
+                    .addView(Haiagaru.settingsCategory(host, category.source))
+            }
+        }.also(::prepareSettingsBindings)
+    } else Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
     private var query = host.intent.getStringExtra(NativeSettingsPage.CATEGORY_QUERY).orEmpty().take(160)
     private var inlineSearch: EditText? = null
     private var optionAttachList: ViewGroup? = null
@@ -73,8 +82,7 @@ internal class NativeSettingsCategory(
     private val copyPath = Button(host).apply {
         text = if (english) "Copy settings hierarchy" else "階層をコピー"
         setOnClickListener {
-            val group = settingsGroups().first { it.source == source }
-            SettingsCopy.copy(host, "Haiagaru設定\n" + SettingsCopy.hierarchy(group.title(english), model))
+            SettingsCopy.copy(host, "Haiagaru設定\n" + SettingsCopy.hierarchy(NativeSettingsPage.title(source, english), model))
         }
     }
 
@@ -102,7 +110,7 @@ internal class NativeSettingsCategory(
     }
 
     fun bind(pageTitle: String) {
-        val existing = (listOf("quick", "more") + SettingsArea.entries.map { it.name })
+        val existing = (listOf("version", "updates", "quick", "more") + SettingsArea.entries.map { it.name })
             .map { checkNotNull(find.invoke(screen, "haiagaru.settings.$it")) }
         fun prepare(items: List<BoundSetting>): Boolean {
             var found = false
@@ -235,7 +243,7 @@ internal class NativeSettingsCategory(
     private fun bindVisibleOptionLongPress(root: View) {
         fun visit(node: View) {
             if (node is TextView && node.id == android.R.id.title) {
-                val label = node.text?.toString()
+                val label = node.text?.toString()?.removePrefix(CUSTOM_MARKER)
                 if (label != null && mounted.any { it.label == label && it.view !is SettingsSection }) {
                     var row: View = node
                     var parent = node.parent
@@ -255,11 +263,11 @@ internal class NativeSettingsCategory(
     /** Long-press a filtered option to clear the query, locate it in the full
      * category, and flash the exact ChMate preference row blue. */
     private fun bindOptionLongPress(itemView: View, root: View) {
-        val title = itemView.findViewById<TextView>(android.R.id.title)?.text?.toString() ?: return
+        val title = itemView.findViewById<TextView>(android.R.id.title)?.text?.toString()?.removePrefix(CUSTOM_MARKER) ?: return
         val list = NativeSettingsNavigation.recycler(root)
         if (mounted.none { it.label == title && it.view !is SettingsSection }) return
         itemView.setOnLongClickListener {
-            val currentTitle = itemView.findViewById<TextView>(android.R.id.title)?.text?.toString()
+            val currentTitle = itemView.findViewById<TextView>(android.R.id.title)?.text?.toString()?.removePrefix(CUSTOM_MARKER)
             val currentPosition = try {
                 list?.javaClass?.getMethod("getChildAdapterPosition", View::class.java)
                     ?.invoke(list, itemView) as? Int
@@ -346,6 +354,7 @@ internal class NativeSettingsCategory(
         }
 
     private fun refresh() {
+        val customized = SettingsProfiles.customizedKeys(host)
         var changed = false
         fun collect(items: List<BoundSetting>, inheritedMatch: Boolean = false): List<Row> {
             val result = mutableListOf<Row>()
@@ -367,13 +376,17 @@ internal class NativeSettingsCategory(
                     if (english) if (on) "Current: On" else "Current: Off"
                     else if (on) "現在: オン" else "現在: オフ"
                 } else ""
-                val description = listOf(toggleState, value, item.description)
+                val settingKey = view.getTag(SettingLinkEntry.KEY_TAG) as? String
+                val custom = settingKey != null && settingKey in customized
+                val displayTitle = if (custom) CUSTOM_MARKER + item.label else item.label
+                val description = listOf(if (custom) (if (english) "Custom value" else "個別設定") else "",
+                    toggleState, value, item.description)
                     .filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
-                val rendered = listOf(item.label, description, item.enabled, toggleState)
+                val rendered = listOf(displayTitle, description, item.enabled, toggleState)
                 if (rendered != row.rendered) {
                     row.rendered = rendered
                     changed = true
-                    title.invoke(row.native, item.label)
+                    title.invoke(row.native, displayTitle)
                     summary.invoke(row.native, description)
                     enabled.invoke(row.native, item.enabled)
                 }
@@ -478,7 +491,7 @@ internal class NativeSettingsCategory(
                     list.javaClass.getMethod("getChildAdapterPosition", View::class.java).invoke(list, child) as Int
                 } catch (_: ReflectiveOperationException) { -1 }
                 if (childPosition >= 0 && childPosition != position) continue
-                if (childPosition < 0 && title?.text?.toString() != rowLabel) continue
+                if (childPosition < 0 && title?.text?.toString()?.removePrefix(CUSTOM_MARKER) != rowLabel) continue
                 flashRow(child, list, position, childPosition, rowLabel)
                 flashed = true
                 break
@@ -500,7 +513,7 @@ internal class NativeSettingsCategory(
     }
 
     private fun findTitle(root: View, label: String): TextView? {
-        if (root is TextView && root.id == android.R.id.title && root.text?.toString() == label) return root
+        if (root is TextView && root.id == android.R.id.title && root.text?.toString()?.removePrefix(CUSTOM_MARKER) == label) return root
         if (root is ViewGroup) for (index in 0 until root.childCount)
             findTitle(root.getChildAt(index), label)?.let { return it }
         return null
