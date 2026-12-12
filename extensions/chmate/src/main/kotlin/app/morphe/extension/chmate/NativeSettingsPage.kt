@@ -1,6 +1,7 @@
 package app.morphe.extension.chmate
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -24,6 +25,27 @@ object NativeSettingsPage {
     private val details = WeakHashMap<Any, NativeSettingsCategory>()
     private val indexes = WeakHashMap<Any, NativeSettingsIndex>()
     private val nativeHosts = WeakHashMap<Activity, Unit>()
+    private val searchCleanup = WeakHashMap<Activity, Application.ActivityLifecycleCallbacks>()
+
+    private fun trackSearchBar(host: Activity) {
+        if (searchCleanup.containsKey(host)) return
+        val callback = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity !== host) return
+                NativeSettingsSearchBar.remove(host)
+                host.application.unregisterActivityLifecycleCallbacks(this)
+                searchCleanup.remove(host)
+            }
+        }
+        searchCleanup[host] = callback
+        host.application.registerActivityLifecycleCallbacks(callback)
+    }
 
     private fun selected(host: Activity): SettingsGroup? =
         settingsGroups().firstOrNull { it.source == host.intent.getStringExtra(CATEGORY) }
@@ -75,6 +97,7 @@ object NativeSettingsPage {
             catch (error: ReflectiveOperationException) { Log.w("Haiagaru", "Could not resolve settings activity", error); null }
             ?: return
         if (!ownsPage(fragment, host)) return
+        trackSearchBar(host)
         try {
             val category = selected(host)
             if (category != null) {
@@ -126,7 +149,8 @@ object NativeSettingsPage {
                 }
                 listenerSetter.invoke(target, listener)
             }
-            row("quick", if (en) "Quick actions" else "よく使う操作")
+            row("version", "Haiagaru", "Patch ${BuildConfig.HAIAGARU_VERSION}")
+            row("quick", if (en) "Other" else "その他")
             action("preset", if (en) "Choose a preset" else "プリセットを選び直す",
                 if (en) "Recommended or ads-only setup" else "おすすめ構成または広告削除だけの構成を選びます") {
                 MinimalSetup.choose(host)

@@ -192,6 +192,9 @@ public final class SettingsProfiles {
         booleanKey(PostEditorLimits.KEY);defaultValue(PostEditorLimits.KEY,true);
         booleanKey(LegacyAutoReload.KEY);defaultValue(LegacyAutoReload.KEY,true);
         booleanKey(LegacyAutoReload.SOUND);
+        RULES.put(LegacyAutoReload.SOUND_URI,v->v instanceof String&&((String)v).length()<=1024
+                &&(((String)v).isEmpty()||"content".equals(Uri.parse((String)v).getScheme())));
+        defaultValue(LegacyAutoReload.SOUND_URI,"");
         booleanKey(LegacyAutoReload.NO_FOLLOW);
         booleanKey(PostedHistoryDeletion.KEY);defaultValue(PostedHistoryDeletion.KEY,false);
         for (String key : new String[]{"notesShowImages", "notesShowVideos", "notesShowGifs",

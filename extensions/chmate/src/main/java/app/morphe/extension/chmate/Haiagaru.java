@@ -3891,6 +3891,11 @@ public final class Haiagaru {
                         text("自動リロードで新着があったら通知音を鳴らす",
                                 "Play a notification sound for new replies on auto-reload"),
                         preferences.getBoolean(LegacyAutoReload.SOUND, false)), LegacyAutoReload.SOUND);
+                Button autoReloadSound = new Button(activity);
+                autoReloadSound.setText(text("通知音を選択（端末の通知音から選べます）",
+                        "Choose an auto-reload sound from this device"));
+                autoReloadSound.setOnClickListener(view -> LegacyAutoReload.chooseSound(activity));
+                behavior.addView(autoReloadSound);
                 live.toggle(addSwitch(behavior, activity,
                         text("自動リロードの新着時にスクロールしない",
                                 "Keep the current position when auto-reload finds new replies"),

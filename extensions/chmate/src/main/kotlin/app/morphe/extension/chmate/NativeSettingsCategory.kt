@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
@@ -58,6 +59,9 @@ internal class NativeSettingsCategory(
     private val model = Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
     private var query = host.intent.getStringExtra(NativeSettingsPage.CATEGORY_QUERY).orEmpty().take(160)
     private var inlineSearch: EditText? = null
+    private var optionAttachList: ViewGroup? = null
+    private var optionAttachListener: Any? = null
+    private var optionGlobalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
     private val searchWatcher = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -81,6 +85,7 @@ internal class NativeSettingsCategory(
     private var nextOrder = 10
     private var surface: View? = null
     private var blink: View? = null
+    private var pendingHighlight: View? = null
     private var titleLayoutListener: View.OnLayoutChangeListener? = null
     private val preferences = settingsScreenPreferences(host)
     private val update = Runnable { refresh() }
@@ -117,6 +122,14 @@ internal class NativeSettingsCategory(
 
     fun attach(view: View) {
         surface = view
+        installOptionLongPress(view)
+        optionGlobalLayoutListener?.let { previous ->
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnGlobalLayoutListener(previous)
+        }
+        optionGlobalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+            if (surface === view) bindVisibleOptionLongPress(view)
+        }.also(view.viewTreeObserver::addOnGlobalLayoutListener)
+        view.post { if (surface === view) bindVisibleOptionLongPress(view) }
         enableFullPreferenceTitles(view)
         bindSearchField(view)
         applyLegacyActionBarInset(view)
@@ -129,8 +142,23 @@ internal class NativeSettingsCategory(
         if (surface !== view) return
         surface = null
         blink = null
+        pendingHighlight = null
         inlineSearch?.removeTextChangedListener(searchWatcher)
         inlineSearch = null
+        optionAttachList?.let { list ->
+            optionAttachListener?.let { callback ->
+                try {
+                    val listenerType = loader.loadClass("androidx.recyclerview.widget.RecyclerView\$OnChildAttachStateChangeListener")
+                    list.javaClass.getMethod("removeOnChildAttachStateChangeListener", listenerType).invoke(list, callback)
+                } catch (_: ReflectiveOperationException) { }
+            }
+        }
+        optionAttachList = null
+        optionAttachListener = null
+        optionGlobalLayoutListener?.let { listener ->
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnGlobalLayoutListener(listener)
+        }
+        optionGlobalLayoutListener = null
         titleLayoutListener?.let { listener -> NativeSettingsNavigation.recycler(view)?.removeOnLayoutChangeListener(listener) }
         titleLayoutListener = null
         view.removeCallbacks(update)
@@ -159,11 +187,97 @@ internal class NativeSettingsCategory(
         }
         val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             bindSearchField(view)
-            for (index in 0 until list.childCount) updateTitles(list.getChildAt(index))
+            for (index in 0 until list.childCount) {
+                val child = list.getChildAt(index)
+                updateTitles(child)
+                bindOptionLongPress(child, view)
+            }
         }
         titleLayoutListener = listener
         list.addOnLayoutChangeListener(listener)
-        list.post { for (index in 0 until list.childCount) updateTitles(list.getChildAt(index)) }
+        list.post { for (index in 0 until list.childCount) {
+            val child = list.getChildAt(index)
+            updateTitles(child)
+            bindOptionLongPress(child, view)
+        } }
+    }
+
+    /** Bind handlers when RecyclerView creates/reuses a preference row. */
+    private fun installOptionLongPress(root: View) {
+        val list = NativeSettingsNavigation.recycler(root) ?: return
+        if (optionAttachList === list) return
+        val listenerType = try {
+            loader.loadClass("androidx.recyclerview.widget.RecyclerView\$OnChildAttachStateChangeListener")
+        } catch (_: ClassNotFoundException) { return }
+        val callback = Proxy.newProxyInstance(loader, arrayOf(listenerType)) { proxy, method, args ->
+            when (method.name) {
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === args?.firstOrNull()
+                "toString" -> "HaiagaruSettingsLongPress"
+                "onChildViewAttachedToWindow" -> {
+                    (args?.firstOrNull() as? View)?.let { child ->
+                        root.post { if (surface === root) bindOptionLongPress(child, root) }
+                    }
+                    null
+                }
+                else -> null
+            }
+        }
+        try {
+            list.javaClass.getMethod("addOnChildAttachStateChangeListener", listenerType).invoke(list, callback)
+            optionAttachList = list
+            optionAttachListener = callback
+        } catch (error: ReflectiveOperationException) {
+            android.util.Log.w("Haiagaru", "Could not observe native settings rows", error)
+        }
+    }
+
+    private fun bindVisibleOptionLongPress(root: View) {
+        fun visit(node: View) {
+            if (node is TextView && node.id == android.R.id.title) {
+                val label = node.text?.toString()
+                if (label != null && mounted.any { it.label == label && it.view !is SettingsSection }) {
+                    var row: View = node
+                    var parent = node.parent
+                    var depth = 0
+                    while (parent is ViewGroup && depth++ < 10) {
+                        if (parent.isClickable || parent.isLongClickable) { row = parent; break }
+                        parent = parent.parent
+                    }
+                    bindOptionLongPress(row, root)
+                }
+            }
+            if (node is ViewGroup) for (index in 0 until node.childCount) visit(node.getChildAt(index))
+        }
+        visit(root)
+    }
+
+    /** Long-press a filtered option to clear the query, locate it in the full
+     * category, and flash the exact ChMate preference row blue. */
+    private fun bindOptionLongPress(itemView: View, root: View) {
+        val title = itemView.findViewById<TextView>(android.R.id.title)?.text?.toString() ?: return
+        val list = NativeSettingsNavigation.recycler(root)
+        if (mounted.none { it.label == title && it.view !is SettingsSection }) return
+        itemView.setOnLongClickListener {
+            val currentTitle = itemView.findViewById<TextView>(android.R.id.title)?.text?.toString()
+            val currentPosition = try {
+                list?.javaClass?.getMethod("getChildAdapterPosition", View::class.java)
+                    ?.invoke(list, itemView) as? Int
+            } catch (_: ReflectiveOperationException) { null } ?: -1
+            val target = mounted.getOrNull(currentPosition)?.takeIf { it.label == currentTitle }
+                ?: mounted.firstOrNull { it.label == currentTitle && it.view !is SettingsSection }
+                ?: return@setOnLongClickListener false
+            pendingHighlight = target.view
+            inlineSearch?.let { search ->
+                if (search.text.isNotEmpty()) search.setText("")
+                val input = host.getSystemService(Activity.INPUT_METHOD_SERVICE)
+                    as? android.view.inputmethod.InputMethodManager
+                input?.hideSoftInputFromWindow(search.windowToken, 0)
+                search.clearFocus()
+            } ?: run { query = ""; refresh() }
+            root.post { if (surface === root) refresh() }
+            true
+        }
     }
 
     /** The 226 legacy host draws its action bar over android.R.id.content. */
@@ -285,6 +399,19 @@ internal class NativeSettingsCategory(
         mounted.clear()
         mounted.addAll(visible)
         if (changed) stock242?.invalidate()
+        // RecyclerView can replace children after an adapter update without
+        // changing its own bounds, so its layout-change callback is not enough
+        // to install long-press handlers on newly bound search-result rows.
+        surface?.let { root -> root.post {
+            if (surface !== root) return@post
+            val list = NativeSettingsNavigation.recycler(root) ?: return@post
+            for (index in 0 until list.childCount) bindOptionLongPress(list.getChildAt(index), root)
+        } }
+        val target = pendingHighlight
+        if (target != null && query.isBlank() && mounted.any { it.view === target }) {
+            pendingHighlight = null
+            surface?.let { root -> root.post { reveal(root, target) } }
+        }
     }
 
     private fun activate(item: BoundSetting) {
@@ -329,35 +456,73 @@ internal class NativeSettingsCategory(
         }
     }
 
-    private fun reveal(view: View) {
-        val position = mounted.indexOfFirst { it.label == highlight }
+    private fun reveal(view: View, target: View? = null) {
+        val position = if (target == null) mounted.indexOfFirst { it.label == highlight }
+            else mounted.indexOfFirst { it.view === target }
         if (position < 0) return
+        val rowLabel = mounted[position].label
         val stock = stock242
         if (stock != null) {
             mounted[position].key?.let(stock::highlight)
             return
         }
-        val list = NativeSettingsNavigation.recycler(view) ?: return
-        NativeSettingsNavigation.scroll(list, position)
+        val list = NativeSettingsNavigation.recycler(view)
+        if (list != null) NativeSettingsNavigation.scroll(list, position)
         view.postDelayed({
             if (surface !== view) return@postDelayed
-            for (index in 0 until list.childCount) {
+            var flashed = false
+            if (list != null) for (index in 0 until list.childCount) {
                 val child = list.getChildAt(index)
                 val title = child.findViewById<TextView>(android.R.id.title)
-                if (title?.text?.toString() != highlight) continue
-                blink = child
-                val original = child.foreground
-                val tint = ColorDrawable(Color.argb(75, 68, 138, 255))
-                repeat(7) { phase ->
-                    child.postDelayed({
-                        if (blink === child && title.text?.toString() == highlight)
-                            child.foreground = if (phase % 2 == 0 && phase != 6) tint else original
-                        else if (child.foreground === tint) child.foreground = original
-                    }, phase * 300L)
-                }
+                val childPosition = try {
+                    list.javaClass.getMethod("getChildAdapterPosition", View::class.java).invoke(list, child) as Int
+                } catch (_: ReflectiveOperationException) { -1 }
+                if (childPosition >= 0 && childPosition != position) continue
+                if (childPosition < 0 && title?.text?.toString() != rowLabel) continue
+                flashRow(child, list, position, childPosition, rowLabel)
+                flashed = true
                 break
             }
+            if (!flashed) {
+                val title = findTitle(view, rowLabel) ?: return@postDelayed
+                title.requestRectangleOnScreen(android.graphics.Rect(0, 0, title.width, title.height), true)
+                var row: View = title
+                var parent = title.parent
+                var depth = 0
+                while (parent is ViewGroup && depth++ < 10) {
+                    row = parent
+                    if (parent.isClickable || parent.isLongClickable) break
+                    parent = parent.parent
+                }
+                flashRow(row, null, position, -1, rowLabel)
+            }
         }, 100)
+    }
+
+    private fun findTitle(root: View, label: String): TextView? {
+        if (root is TextView && root.id == android.R.id.title && root.text?.toString() == label) return root
+        if (root is ViewGroup) for (index in 0 until root.childCount)
+            findTitle(root.getChildAt(index), label)?.let { return it }
+        return null
+    }
+
+    private fun flashRow(row: View, list: ViewGroup?, position: Int, childPosition: Int, label: String) {
+        blink = row
+        val original = row.foreground
+        val tint = ColorDrawable(Color.argb(75, 68, 138, 255))
+        repeat(7) { phase ->
+            row.postDelayed({
+                val currentPosition = if (list != null && childPosition >= 0) try {
+                    list.javaClass.getMethod("getChildAdapterPosition", View::class.java).invoke(list, row) as Int
+                } catch (_: ReflectiveOperationException) { -1 } else childPosition
+                val currentTitle = findTitle(row, label)
+                val stillTarget = if (childPosition >= 0) currentPosition == position
+                    else row.isAttachedToWindow && currentTitle != null
+                if (blink === row && stillTarget)
+                    row.foreground = if (phase % 2 == 0 && phase != 6) tint else original
+                else if (row.foreground === tint) row.foreground = original
+            }, phase * 300L)
+        }
     }
 
     private companion object {

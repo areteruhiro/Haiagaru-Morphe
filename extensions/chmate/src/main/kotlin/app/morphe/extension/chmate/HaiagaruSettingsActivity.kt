@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -180,7 +181,7 @@ internal class SettingsScreenController(
         LaunchedEffect(selected, categoryRows, focusLabel) {
             if (focusLabel.isBlank() || selected < 0 || categoryRows.isEmpty()) return@LaunchedEffect
             val index = categoryRows.indexOfFirst { containsLabel(it) }
-            if (index >= 0) categoryList.animateScrollToItem(1 + index)
+            if (index >= 0) categoryList.scrollToItem(index)
         }
         // Snapshot native toggle values on every preference refresh, even while the
         // asynchronous search index is being rebuilt. Keep the same controls/listeners.
@@ -342,18 +343,26 @@ internal class SettingsScreenController(
                                 else "検索結果のスイッチでオン／オフできます。長押しすると設定一覧を開き、該当項目が青く点滅します。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) {
-                            (group, option) -> Box(Modifier.combinedClickable(onClick = {}, onLongClick = {
+                        items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) { match ->
+                            val (group, option) = match
+                            val focusManager = LocalFocusManager.current
+                            val openSetting = {
+                                focusManager.clearFocus()
                                 focusLabel = option.label
                                 selectedSource = group.source
                                 categoryQuery = ""
-                            })) { SettingsFrame(padded = false) {
-                                Text(group.title(english), style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
-                                SettingCopyScope(listOf("Haiagaru設定", group.title(english))) {
-                                    BoundSettingRow(option, update)
+                            }
+                            Box(Modifier.combinedClickable(onClick = {}, onLongClick = openSetting)) {
+                                SettingsFrame(padded = false) {
+                                    Text(group.title(english), style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
+                                    // Search-result long press navigates to and highlights the
+                                    // setting. Text selection would otherwise consume the gesture.
+                                    CompositionLocalProvider(LocalSettingCopyPath provides emptyList()) {
+                                        BoundSettingRow(option, update, openSetting)
+                                    }
                                 }
-                            } }
+                            }
                         }
                 } else if (currentCategory != null) {
                     val group = currentCategory

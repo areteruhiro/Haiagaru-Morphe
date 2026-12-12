@@ -32,6 +32,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -160,11 +163,14 @@ internal fun SettingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     label: @Composable () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .combinedClickable(enabled = enabled, role = Role.Switch,
+                onClick = { onCheckedChange(!checked) }, onLongClick = onLongClick)
+            .semantics { toggleableState = if (checked) ToggleableState.On else ToggleableState.Off }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -183,7 +189,11 @@ internal fun SettingSwitchRow(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit) {
+internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit) = BoundSettingRow(item, changed, null)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)?) {
     val highlight = LocalSettingHighlight.current
     val bringIntoView = remember { BringIntoViewRequester() }
     var blue by remember(item.control, highlight) { mutableStateOf(false) }
@@ -198,14 +208,14 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit) {
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
         .background(if (blue) Color(0x55448AFF) else Color.Transparent)) {
-        BoundSettingContent(item, changed)
+        BoundSettingContent(item, changed, onLongClick)
     }
 }
 
 internal val LocalSettingHighlight = staticCompositionLocalOf { "" }
 
 @Composable
-private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit) {
+private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val view = item.control
     when (view) {
         is SettingsSection -> {
@@ -242,7 +252,7 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit) {
                 if (view.isChecked != it) view.performClick()
                 checked = view.isChecked
                 changed()
-            }, enabled = item.enabled) {
+            }, enabled = item.enabled, onLongClick = onLongClick) {
                 SelectableSettingLabel {
                     Text(item.label, style = MaterialTheme.typography.bodyLarge,
                         color = if (item.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -256,7 +266,7 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit) {
             val bitmap = remember(drawable) { drawable.toBitmap(width = 96, height = 96).asImageBitmap() }
             Image(bitmap, view.contentDescription?.toString(), modifier = Modifier.size(56.dp).padding(8.dp)
                 .combinedClickable(enabled = view.isEnabled && (view.hasOnClickListeners() || view.isLongClickable),
-                    onClick = { view.performClick(); changed() }, onLongClick = { view.performLongClick(); changed() }),
+                    onClick = { view.performClick(); changed() }, onLongClick = onLongClick ?: { view.performLongClick(); changed() }),
                 colorFilter = if (view.tag == false) androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.onSurface) else null)
         }
         is Spinner -> {
@@ -287,7 +297,7 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit) {
             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth().combinedClickable(enabled = item.enabled,
-                onClick = { view.performClick(); changed() }, onLongClick = if (LocalSettingCopyPath.current.isEmpty()) ({ view.performLongClick(); changed() }) else null))
+                onClick = { view.performClick(); changed() }, onLongClick = onLongClick ?: if (LocalSettingCopyPath.current.isEmpty()) ({ view.performLongClick(); changed() }) else null))
         is TextView -> {
             if (item.previewColor != null) Text(view.text.toString(),
                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
@@ -297,7 +307,7 @@ private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .combinedClickable(enabled = view.isEnabled, onClick = { view.performClick(); changed() },
-                        onLongClick = if (LocalSettingCopyPath.current.isEmpty()) ({ view.performLongClick(); changed() }) else null).padding(12.dp)) }
+                        onLongClick = onLongClick ?: if (LocalSettingCopyPath.current.isEmpty()) ({ view.performLongClick(); changed() }) else null).padding(12.dp)) }
             else if (view.text.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
                 val content = androidx.compose.ui.text.buildAnnotatedString {
                     append(view.text.toString())

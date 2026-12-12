@@ -30,6 +30,8 @@ internal class NativeSettingsIndex(
     ).mapValues { (_, key) -> checkNotNull(find.invoke(screen, "haiagaru.settings.$key")) }
     private val quick = checkNotNull(find.invoke(screen, "haiagaru.settings.quick"))
     private val more = checkNotNull(find.invoke(screen, "haiagaru.settings.more"))
+    private val version = checkNotNull(find.invoke(screen, "haiagaru.settings.version"))
+    private val updates = checkNotNull(find.invoke(screen, "haiagaru.settings.updates"))
     private val originalAreaChildren = areas.keys.associateWith { area ->
         groups.filter { it.area == area }.map { entry ->
             checkNotNull(find.invoke(screen, "haiagaru.settings.${entry.source}"))
@@ -42,8 +44,9 @@ internal class NativeSettingsIndex(
     private val english = SettingsLanguage.text(
         host.getSharedPreferences(WacchoiSearchOptions.PREFS, 0).getString("settingsLanguage", "ja"),
         Locale.getDefault(), "ja", "en") == "en"
-    private val quickTerms = "よく使う操作 プリセット 更新履歴 設定を共有 設定を読み込む サポート板 よくある質問 " +
-        "Quick actions preset update history share settings load settings support board frequently asked questions"
+    private val quickTerms = "その他 プリセット 設定を共有 設定を読み込む サポート板 よくある質問 " +
+        "Other preset share settings load settings support board frequently asked questions"
+    private val updateTerms = "更新履歴 バージョン Haiagaru Patch update history version"
     private val moreTerms = "設定の詳細表示 説明付きの設定一覧 階層コピー 詳細検索 Detailed settings descriptions hierarchy copy"
     private var query = ""
     private var closed = false
@@ -101,7 +104,10 @@ internal class NativeSettingsIndex(
             matches("${entry.source} ${entry.title(english)} ${entry.summary} ${entry.en} ${entry.enSummary}", q)
         }
         val included = mutableListOf<Pair<Int, Any>>()
-        if (q.isBlank() || matches(quickTerms, q)) included += 10 to quick
+        if (q.isBlank() || matches(updateTerms, q)) {
+            included += 1 to version
+            included += 2 to updates
+        }
         for ((area, node) in areas) {
             val areaName = if (english) area.en else area.ja
             val areaMatches = q.isNotBlank() && matches("$areaName ${area.ja} ${area.en}", q)
@@ -114,9 +120,10 @@ internal class NativeSettingsIndex(
                 included += order to node
             }
         }
+        if (q.isBlank() || matches(quickTerms, q)) included += 90 to quick
         if (q.isBlank() || matches(moreTerms, q)) included += 100 to more
 
-        val topNodes = listOf(quick, more) + areas.values
+        val topNodes = listOf(version, updates, quick, more) + areas.values
         topNodes.forEach { remove.invoke(screen, it) }
         included.sortedBy { it.first }.forEach { (order, node) ->
             setOrder.invoke(node, order)
