@@ -1,7 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:title="@string/haiagaru_settings_entry">
-    <Preference android:key="haiagaru.settings.search" android:title="設定を検索" />
+    <PreferenceCategory android:key="haiagaru.settings.quick" android:title="よく使う操作">
+        <Preference android:key="haiagaru.settings.search" android:title="設定を検索"
+            android:summary="設定項目を名前や説明から検索します" />
+        <Preference android:key="haiagaru.settings.preset" android:title="プリセットを選び直す"
+            android:summary="おすすめ構成または広告削除だけの構成を選びます" />
+        <Preference android:key="haiagaru.settings.updates" android:title="Haiagaru更新履歴"
+            android:summary="バージョンごとの変更点と追加機能を確認します" />
+        <Preference android:key="haiagaru.settings.share" android:title="設定を共有"
+            android:summary="設定リンクまたは設定ファイルを作成します" />
+        <Preference android:key="haiagaru.settings.import" android:title="設定を読み込む"
+            android:summary="設定リンクまたは.haiagaruファイルから復元します" />
+        <Preference android:key="haiagaru.settings.support" android:title="サポート板"
+            android:summary="Haiagaruのサポートスレッドを開きます" />
+        <Preference android:key="haiagaru.settings.faq" android:title="よくある質問"
+            android:summary="GitHubのFAQをアプリ内で開きます" />
+    </PreferenceCategory>
     <PreferenceCategory android:key="haiagaru.settings.THREADS" android:title="閲覧・書き込み">
         <Preference android:key="haiagaru.settings.DISPLAY" android:title="スレッド・HOME" />
         <Preference android:key="haiagaru.settings.SOCIAL" android:title="リンクカード・X" />
@@ -19,6 +34,7 @@
     <PreferenceCategory android:key="haiagaru.settings.APP" android:title="アプリ・通信">
         <Preference android:key="haiagaru.settings.GENERAL" android:title="アプリの基本設定" />
         <Preference android:key="haiagaru.settings.ADVANCED" android:title="通信・外部板" />
+        <Preference android:key="haiagaru.settings.THEME" android:title="テーマ" />
         <Preference android:key="haiagaru.settings.EXPERT" android:title="エキスパート設定" />
     </PreferenceCategory>
     <Preference android:key="haiagaru.settings.more" android:title="設定の共有・サポート" />

@@ -629,8 +629,8 @@ public final class NativeToolTabs {
         private static final String SELECTED="haiagaru.native.settings.category";
         final Activity activity;final Bundle args;final LinearLayout root,body;final TextView title;final ScrollView scroll;final FrameLayout categoryHost;final Object fragment;
         String selected;
-        final String[] ids={"DISPLAY","SOCIAL","CHECKER","ARCHIVE","POSTING","UPLOAD","MEDIA","NG","HISTORY","BACKUP","GENERAL","ADVANCED","EXPERT"};
-        final String[] labels={"画面と操作","リンクカード・X","IDチェッカー","過去ログ・保存レス","書き込む","画像・動画の投稿","画像・動画の表示","NG・ミュート","履歴","バックアップ","基本設定","通信・外部板","エキスパート設定"};
+        final String[] ids={"DISPLAY","SOCIAL","CHECKER","ARCHIVE","POSTING","UPLOAD","MEDIA","NG","HISTORY","BACKUP","GENERAL","ADVANCED","THEME","EXPERT"};
+        final String[] labels={"画面と操作","リンクカード・X","IDチェッカー","過去ログ・保存レス","書き込む","画像・動画の投稿","画像・動画の表示","NG・ミュート","履歴","バックアップ","基本設定","通信・外部板","テーマ","エキスパート設定"};
         SettingsContent(Activity activity,Bundle args,Bundle restored,Object fragment){
             super(new LinearLayout(activity));this.activity=activity;this.args=args;this.fragment=fragment;root=(LinearLayout)view;root.setOrientation(1);
             int padding=(int)(12*activity.getResources().getDisplayMetrics().density);root.setPadding(padding,padding,padding,padding);

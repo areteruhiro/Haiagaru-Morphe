@@ -3564,6 +3564,7 @@ public final class Haiagaru {
             case "EXPERT": return ExpertSettings.create(activity);
             case "GENERAL": return settingsGENERAL(activity);
             case "DISPLAY": return settingsDISPLAY(activity);
+            case "THEME": return settingsTHEME(activity);
             case "POSTING": return settingsPOSTING(activity);
             case "ADVANCED": return settingsADVANCED(activity);
             case "CHECKER": return settingsCHECKER(activity);
@@ -3867,11 +3868,6 @@ public final class Haiagaru {
                 "Additional position recovery, separate from ChMate. Initially off; when website or X cards are enabled, an unset value turns on automatically. A manual choice is kept. Restart required; native read positions and logs are kept."));
         behavior.addView(readingRecoveryHelp);
         live.toggle(readingRecovery, ReadingPosition.ENABLED);
-        Button importThemes = new Button(activity);
-        importThemes.setText(text("自作テーマをファイル／フォルダから取り込み・削除", "Import / delete custom themes from files / folder"));
-        importThemes.setOnClickListener(view -> activity.startActivity(new Intent(activity, ThemeImportActivity.class)));
-        appearance.addView(importThemes);
-        if (NativeThemeSync.supported(activity)) NativeThemeSync.addControls(activity, appearance, live);
         Switch topAlignShortThreads = null;
         if (supportsModernThreadList(activity)) {
             topAlignShortThreads = addSwitch(
@@ -4069,6 +4065,24 @@ public final class Haiagaru {
         live.toggle(readThreadsFirstSwitch,"readThreadsFirst",Haiagaru::refreshBoardListAfterReadSortChange);
         live.toggle(edgeReporterId,"edgeReporterId");
         live.toggle(edgeReporterBoardList,EdgeReporterOptions.BOARD);
+        return layout;
+    }
+
+    private static LinearLayout settingsTHEME(Activity activity) {
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        if (NativeThemeSync.supported(activity)) {
+            SharedPreferences settings = FeatureSwitches.prefs(activity);
+            LiveSettings live = new LiveSettings(settings, () -> {
+                View decor = activity.getWindow().getDecorView();
+                decor.requestLayout(); decor.invalidate();
+            });
+            NativeThemeSync.addControls(activity, layout, live);
+        }
+        Button importThemes = new Button(activity);
+        importThemes.setText(text("自作テーマをファイル／フォルダから取り込み・削除", "Import / delete custom themes from files / folder"));
+        importThemes.setOnClickListener(view -> activity.startActivity(new Intent(activity, ThemeImportActivity.class)));
+        layout.addView(importThemes);
         return layout;
     }
 

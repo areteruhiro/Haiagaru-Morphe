@@ -90,7 +90,7 @@ internal class NativeSettingsCategory(
     }
 
     fun bind(pageTitle: String) {
-        val existing = (listOf("search", "more") + SettingsArea.entries.map { it.name })
+        val existing = (listOf("quick", "search", "more") + SettingsArea.entries.map { it.name })
             .map { checkNotNull(find.invoke(screen, "haiagaru.settings.$it")) }
         fun prepare(items: List<BoundSetting>): Boolean {
             var found = false
@@ -222,8 +222,14 @@ internal class NativeSettingsCategory(
                     is SettingsSection -> if (!view.available.asBoolean) view.unavailableMessage else ""
                     else -> ""
                 }
-                val description = listOf(value, item.description).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
-                val rendered = listOf(item.label, description, item.enabled)
+                val toggleState = if (row.toggle) {
+                    val on = (view as CompoundButton).isChecked
+                    if (english) if (on) "Current: On" else "Current: Off"
+                    else if (on) "現在: オン" else "現在: オフ"
+                } else ""
+                val description = listOf(toggleState, value, item.description)
+                    .filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
+                val rendered = listOf(item.label, description, item.enabled, toggleState)
                 if (rendered != row.rendered) {
                     row.rendered = rendered
                     changed = true

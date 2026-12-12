@@ -125,6 +125,8 @@ internal class SettingsScreenController(
         private set
     var bottom: () -> Unit = {}
         private set
+    var backAction: () -> Unit = {}
+        private set
     fun refresh() { revision++ }
 
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -210,6 +212,7 @@ internal class SettingsScreenController(
         }
         if (!embedded) BackHandler { back() }
         SideEffect {
+            backAction = back
             top = { scope.launch { list.animateScrollToItem(0) }; Unit }
             bottom = { scope.launch { list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }; Unit }
         }
@@ -382,6 +385,7 @@ internal fun sectionTitle(source: String, english: Boolean) = (when (source) {
     "CHECKER" -> "IDチェッカー" to "ID checker"
     "ARCHIVE" -> "過去ログと保存レス" to "Old threads and saved posts"
     "GENERAL" -> "基本設定" to "Basics"
+    "THEME" -> "テーマ" to "Themes"
     else -> "通信・外部板" to "Network and external boards"
 }).let { if (english) it.second else it.first }
 
@@ -409,6 +413,7 @@ internal fun settingsGroups() = listOf(
     SettingsGroup("バックアップ・機種変更", "Backup and transfer", "バックアップ、復元、MEGA同期", "Backups, restore and MEGA sync", SettingsArea.TOOLS, "BACKUP"),
     SettingsGroup("アプリの基本設定", "App basics", "言語、広告、設定リンク、追加画面のタブ", "Language, ads, setting links and tool tabs", SettingsArea.APP, "GENERAL"),
     SettingsGroup("通信・外部板", "Network and external boards", "外部板の認証、接続、取得間隔", "Board sign-in, connections and refresh intervals", SettingsArea.APP, "ADVANCED"),
+    SettingsGroup("テーマ", "Themes", "昼・夜テーマとAMOLEDブラック", "Day, night and AMOLED black themes", SettingsArea.APP, "THEME"),
     SettingsGroup("エキスパート設定", "Expert settings", "実験的な機能と詳しい動作設定", "Experimental features and advanced behavior", SettingsArea.APP, "EXPERT"),
 )
 

@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.os.Bundle
 import java.util.WeakHashMap
 import java.util.Locale
+import java.lang.reflect.Proxy
 
 /** Bridges the stock preference index with Haiagaru's existing setting editors. */
 object NativeSettingsPage {
@@ -98,26 +99,88 @@ object NativeSettingsPage {
             val setSummary = preference.getMethod(if (version == 191) "c" else "d", CharSequence::class.java)
             val setIntent = preference.getMethod(when (version) { 191 -> "HQ_"; 226 -> "a"; else -> "d" }, Intent::class.java)
             val en = english(host)
-            fun row(key: String, title: String, summary: String? = null, intent: Intent? = null) {
+            fun row(key: String, title: String, summary: String? = null, intent: Intent? = null): Any {
                 val target = checkNotNull(find.invoke(screen, PREFIX + key)) { "Missing Haiagaru preference $key" }
                 setTitle.invoke(target, title)
                 if (summary != null) setSummary.invoke(target, summary)
                 if (intent != null) setIntent.invoke(target, intent)
+                return target
             }
-            row("search", if (en) "Find a setting" else "設定を検索",
-                "Patch ${BuildConfig.HAIAGARU_VERSION}", searchIntent(host))
+            fun action(key: String, title: String, summary: String, callback: () -> Unit) {
+                val target = row(key, title, summary)
+                val listenerName = when (version) {
+                    191 -> "setContentView"
+                    226 -> "ComponentActivity"
+                    else -> "IconCompatParcelizer"
+                }
+                val listenerType = loader.loadClass("androidx.preference.Preference\$$listenerName")
+                val listenerSetter = preference.getMethod(when (version) { 191 -> "a"; 226 -> "c"; else -> "e" }, listenerType)
+                val listener = Proxy.newProxyInstance(loader, arrayOf(listenerType)) { proxy, method, args ->
+                    when (method.name) {
+                        "hashCode" -> System.identityHashCode(proxy)
+                        "equals" -> proxy === args?.firstOrNull()
+                        "toString" -> "HaiagaruSettingsAction:$key"
+                        else -> {
+                            try { if (!host.isFinishing && !host.isDestroyed) callback() }
+                            catch (error: Throwable) { Log.e("Haiagaru", "Settings action failed: $key", error) }
+                            true
+                        }
+                    }
+                }
+                listenerSetter.invoke(target, listener)
+            }
+            row("quick", if (en) "Quick actions" else "よく使う操作")
+            action("search", if (en) "Find a setting" else "設定を検索",
+                if (en) "Search setting names and descriptions" else "設定名や説明から検索します") {
+                host.startActivity(searchIntent(host))
+            }
+            action("preset", if (en) "Choose a preset" else "プリセットを選び直す",
+                if (en) "Recommended or ads-only setup" else "おすすめ構成または広告削除だけの構成を選びます") {
+                MinimalSetup.choose(host)
+            }
+            action("updates", if (en) "Haiagaru update history" else "Haiagaru更新履歴",
+                if (en) "Changes by version and added options" else "バージョンごとの変更点と追加機能を確認します") {
+                UpdateHistory.show(host)
+            }
+            action("share", if (en) "Share settings" else "設定を共有",
+                if (en) "Create a settings link or file" else "設定リンクまたは設定ファイルを作成します") {
+                SettingsProfiles.shareChoices(host)
+            }
+            action("import", if (en) "Load settings" else "設定を読み込む",
+                if (en) "Restore from a link or .haiagaru file" else "設定リンクまたは.haiagaruファイルから復元します") {
+                SettingsImportActivity.chooseFile(host)
+            }
+            action("support", if (en) "Support board" else "サポート板",
+                if (en) "Open the Haiagaru support thread" else "Haiagaruのサポートスレッドを開きます") {
+                host.startActivity(SettingsSupport.intent(host))
+            }
+            action("faq", if (en) "Frequently asked questions" else "よくある質問",
+                if (en) "Open the FAQ in the app" else "GitHubのFAQをアプリ内で開きます") {
+                host.startActivity(SettingsSupport.faqIntent(host))
+            }
             for (area in SettingsArea.entries) row(area.name, if (en) area.en else area.ja)
             for (entry in settingsGroups()) {
                 row(entry.source, entry.title(en), if (en) entry.enSummary else entry.summary,
                     categoryIntent(host, entry.source, ""))
             }
-            row("more", if (en) "Settings sharing and support" else "設定の共有・サポート",
-                if (en) "Import, update history and help" else "読み込み、更新履歴、よくある質問", editorIntent(host))
+            row("more", if (en) "Detailed settings and search" else "設定の詳細表示",
+                if (en) "Setting descriptions, hierarchy copy and advanced search" else "説明付きの設定一覧、階層コピー、詳細検索", editorIntent(host))
         } catch (error: ReflectiveOperationException) {
             Log.e("Haiagaru", "Could not bind the native settings page", error)
         } catch (error: IllegalStateException) {
             Log.e("Haiagaru", "Native settings page resources changed", error)
         }
+    }
+
+    /** Handle ChMate's action-bar Up button on our embedded search/category pages. */
+    @JvmStatic
+    fun handleUp(activity: Activity, item: android.view.MenuItem): Boolean {
+        if (item.itemId != android.R.id.home) return false
+        val intent = activity.intent ?: return false
+        if (intent.getIntExtra("preferenceXml", 0) != indexResource(activity) ||
+            !intent.getBooleanExtra(CONTENT, false)) return false
+        activity.finish()
+        return true
     }
 
     @JvmStatic fun prepareLegacyEditor191(host: Activity) = prepareLegacyEditor(host, 191)
@@ -215,7 +278,7 @@ object NativeSettingsPage {
             }
         })
         view.addView(editor, ViewGroup.LayoutParams(-1, -1))
-        val detach = NativeSettingsNavigation.gestures(host, editor, { editor.post { host.onBackPressed() } },
+        val detach = NativeSettingsNavigation.gestures(host, editor, { editor.post { controller.backAction() } },
             { controller.top() }, { controller.bottom() })
         editor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = Unit

@@ -1,8 +1,10 @@
 package app.morphe.patches.chmate
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -61,6 +63,21 @@ internal fun BytecodePatchContext.patchInlineSettingsEntry(version: String) {
             move-result-object v0
         """.trimIndent())
         patchNativeCategoryRenderer242()
+    }
+
+    val settingsActivity = mutableClassDefBy("Ljp/syoboi/a2chMate/activity/SettingActivity;")
+    val navigate = settingsActivity.methods.singleOrNull {
+        it.name == "onOptionsItemSelected" && it.parameterTypes == listOf("Landroid/view/MenuItem;") && it.returnType == "Z"
+    }
+    if (navigate != null) {
+        val original = navigate.implementation!!.instructions.first()
+        navigate.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p1}, $PAGE->handleUp(Landroid/app/Activity;Landroid/view/MenuItem;)Z
+            move-result v0
+            if-eqz v0, :native_settings_up
+            const/4 v0, 0x1
+            return v0
+        """.trimIndent(), ExternalLabel("native_settings_up", original))
     }
 
     val page = mutableClassDefBy(if (build == 191) "Lo/pja;" else STOCK_PAGE)
