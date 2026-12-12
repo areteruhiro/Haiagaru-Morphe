@@ -136,7 +136,6 @@ internal class SettingsScreenController(
         var selectedSource by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.category")) }
         var query by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.search").orEmpty().take(160)) }
         var categoryQuery by rememberSaveable { mutableStateOf("") }
-        val globalSearch = embedded && intent.getBooleanExtra(NativeSettingsPage.SEARCH, false)
         if (embedded) {
             DisposableEffect(activity) {
                 val prefs = settingsScreenPreferences(activity)
@@ -206,7 +205,7 @@ internal class SettingsScreenController(
         }
         val back = {
             if (selected >= 0 && categoryQuery.isNotEmpty()) categoryQuery = ""
-            else if (selected >= 0 && embedded && !globalSearch) activity.finish()
+            else if (selected >= 0 && embedded) activity.finish()
             else if (selected >= 0) selectedSource = null
             else if (query.isNotEmpty()) query = "" else activity.finish()
         }
@@ -244,7 +243,7 @@ internal class SettingsScreenController(
             matches = exact + related; indexedQuery = searchQuery; indexedScope = selected; searching = false
         }
         Scaffold(topBar = {
-            if (selected < 0 && query.isBlank() && !globalSearch) TopAppBar(expandedHeight = 64.dp, title = {
+            if (selected < 0) TopAppBar(expandedHeight = 64.dp, title = {
                 Column {
                     Text("Haiagaru", maxLines = 1)
                     Text("Patch ${BuildConfig.HAIAGARU_VERSION}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -254,7 +253,7 @@ internal class SettingsScreenController(
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (english) "Back" else "戻る") } })
             else TopAppBar(expandedHeight = 64.dp, title = {
                 Column {
-                    Text(if (selected < 0) (if (english) "Find a setting" else "設定を検索") else currentCategory?.title(english).orEmpty(),
+                    Text(currentCategory?.title(english).orEmpty(),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Patch ${BuildConfig.HAIAGARU_VERSION}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
@@ -262,13 +261,17 @@ internal class SettingsScreenController(
                 actions = { copyAction() },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (english) "Back" else "戻る") } })
         }) { insets ->
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(insets).imePadding(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = if (selected < 0) 4.dp else 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!embedded || globalSearch || selected >= 0) item { SettingsSearchField(searchQuery, {
+            Column(Modifier.fillMaxSize().padding(insets).imePadding()) {
+                // Pin the search field above the scrolling settings list so it
+                // remains available after browsing deeper into any category.
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    SettingsSearchField(searchQuery, {
                     if (selected >= 0) categoryQuery = it.take(160) else query = it.take(160)
                 }, if (selected >= 0) (if (english) "Search this category" else "このカテゴリ内を検索")
                     else if (english) "Find a setting" else "設定を検索") }
-                if (selected < 0 && query.isBlank() && !globalSearch) {
+                LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selected < 0 && query.isBlank()) {
                         if (!embedded) SettingsArea.entries.forEach { area ->
                             item("area:${area.name}") {
                                 Column {
@@ -341,13 +344,9 @@ internal class SettingsScreenController(
                         }
                         items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) {
                             (group, option) -> Box(Modifier.combinedClickable(onClick = {}, onLongClick = {
-                                if (globalSearch || intent.getBooleanExtra(NativeSettingsPage.CATEGORY_SEARCH, false))
-                                    activity.startActivity(NativeSettingsPage.categoryIntent(activity, group.source, option.label))
-                                else {
-                                    focusLabel = option.label
-                                    selectedSource = group.source
-                                    categoryQuery = ""
-                                }
+                                focusLabel = option.label
+                                selectedSource = group.source
+                                categoryQuery = ""
                             })) { SettingsFrame(padded = false) {
                                 Text(group.title(english), style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
@@ -372,6 +371,7 @@ internal class SettingsScreenController(
                     }
                 }
                 item { Spacer(Modifier.height(12.dp)) }
+            }
             }
         }
     }

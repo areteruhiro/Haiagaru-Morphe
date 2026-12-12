@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
@@ -54,9 +56,15 @@ internal class NativeSettingsCategory(
     private val find = group.getMethod(when (version) { 191 -> "a"; 226 -> "b"; else -> "e" }, CharSequence::class.java)
     private val stock242 = if (version == 242) StockSettings242(host, fragment, screen) else null
     private val model = Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
-    private val search = Button(host).apply {
-        text = if (english) "Search this category" else "このカテゴリ内を検索"
-        setOnClickListener { host.startActivity(NativeSettingsPage.categorySearchIntent(host, source)) }
+    private var query = host.intent.getStringExtra(NativeSettingsPage.CATEGORY_QUERY).orEmpty().take(160)
+    private var inlineSearch: EditText? = null
+    private val searchWatcher = object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            query = s?.toString().orEmpty().take(160)
+            surface?.let { it.removeCallbacks(update); it.post(update) }
+        }
+        override fun afterTextChanged(s: Editable?) = Unit
     }
     private val copyPath = Button(host).apply {
         text = if (english) "Copy settings hierarchy" else "階層をコピー"
@@ -66,8 +74,7 @@ internal class NativeSettingsCategory(
         }
     }
 
-    private fun modelRows() = listOf(BoundSetting(search, search.text.toString())) +
-        settingsRows(model) + BoundSetting(copyPath, copyPath.text.toString())
+    private fun modelRows() = settingsRows(model) + BoundSetting(copyPath, copyPath.text.toString())
 
     private val mounted = mutableListOf<Row>()
     private val rows = mutableMapOf<View, Row>()
@@ -90,7 +97,7 @@ internal class NativeSettingsCategory(
     }
 
     fun bind(pageTitle: String) {
-        val existing = (listOf("quick", "search", "more") + SettingsArea.entries.map { it.name })
+        val existing = (listOf("quick", "more") + SettingsArea.entries.map { it.name })
             .map { checkNotNull(find.invoke(screen, "haiagaru.settings.$it")) }
         fun prepare(items: List<BoundSetting>): Boolean {
             var found = false
@@ -111,6 +118,7 @@ internal class NativeSettingsCategory(
     fun attach(view: View) {
         surface = view
         enableFullPreferenceTitles(view)
+        bindSearchField(view)
         applyLegacyActionBarInset(view)
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         Haiagaru.onSettingsResume(host)
@@ -121,10 +129,13 @@ internal class NativeSettingsCategory(
         if (surface !== view) return
         surface = null
         blink = null
+        inlineSearch?.removeTextChangedListener(searchWatcher)
+        inlineSearch = null
         titleLayoutListener?.let { listener -> NativeSettingsNavigation.recycler(view)?.removeOnLayoutChangeListener(listener) }
         titleLayoutListener = null
         view.removeCallbacks(update)
         preferences.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) }
+        NativeSettingsSearchBar.remove(host)
         if (insetView === view) {
             originalPadding?.let { view.setPadding(it[0], it[1], it[2], it[3]) }
             originalPadding = null
@@ -147,6 +158,7 @@ internal class NativeSettingsCategory(
             if (node is ViewGroup) for (index in 0 until node.childCount) updateTitles(node.getChildAt(index))
         }
         val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            bindSearchField(view)
             for (index in 0 until list.childCount) updateTitles(list.getChildAt(index))
         }
         titleLayoutListener = listener
@@ -173,6 +185,18 @@ internal class NativeSettingsCategory(
             originalPadding = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
         }
         view.setPadding(view.paddingLeft, top, view.paddingRight, view.paddingBottom)
+    }
+
+    private fun bindSearchField(view: View) {
+        val field = NativeSettingsSearchBar.mount(host, view, if (english)
+            "Search settings in this category" else "この画面の設定を検索") ?: return
+        if (inlineSearch === field) return
+        inlineSearch?.removeTextChangedListener(searchWatcher)
+        inlineSearch = field
+        field.hint = if (english) "Search settings in this category" else "この画面の設定を検索"
+        field.contentDescription = if (english) "Search settings in this category" else "この画面の設定を検索"
+        field.setText(query)
+        field.addTextChangedListener(searchWatcher)
     }
 
     private fun row(item: BoundSetting): Row = rows.getOrPut(item.control) {
@@ -208,12 +232,14 @@ internal class NativeSettingsCategory(
         }
 
     private fun refresh() {
-        val visible = mutableListOf<Row>()
         var changed = false
-        fun collect(items: List<BoundSetting>) {
+        fun collect(items: List<BoundSetting>, inheritedMatch: Boolean = false): List<Row> {
+            val result = mutableListOf<Row>()
             for (item in items) {
                 val row = row(item)
                 val view = row.view
+                val ownMatch = query.isBlank() || inheritedMatch || SettingsSections.matches(
+                    item.searchableLabel + " " + item.description, query)
                 val section = view as? SettingsSection
                 val value = when (view) {
                     is Spinner -> view.selectedItem?.toString().orEmpty()
@@ -242,11 +268,15 @@ internal class NativeSettingsCategory(
                     checked.invoke(row.native, button.isChecked)
                     row.state?.sync()
                 }
-                visible.add(row)
-                collect(item.children.orEmpty())
+                val children = collect(item.children.orEmpty(), ownMatch)
+                if (query.isBlank() || ownMatch || children.isNotEmpty()) {
+                    result.add(row)
+                    result.addAll(children)
+                }
             }
+            return result
         }
-        collect(modelRows())
+        val visible = collect(modelRows())
         val wanted = visible.toSet()
         mounted.filterNot { it in wanted }.forEach { remove.invoke(screen, it.native) }
         val present = mounted.toSet()

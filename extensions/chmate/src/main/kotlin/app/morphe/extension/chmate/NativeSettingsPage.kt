@@ -18,16 +18,15 @@ object NativeSettingsPage {
     private const val XML = "haiagaru_settings_index"
     private const val PREFIX = "haiagaru.settings."
     private const val CONTENT = PREFIX + "content"
-    const val SEARCH = PREFIX + "nativeSearch"
     private const val CATEGORY = PREFIX + "category"
-    const val CATEGORY_SEARCH = PREFIX + "categorySearch"
+    const val CATEGORY_QUERY = PREFIX + "categoryQuery"
     private const val HIGHLIGHT = PREFIX + "highlight"
     private val details = WeakHashMap<Any, NativeSettingsCategory>()
+    private val indexes = WeakHashMap<Any, NativeSettingsIndex>()
     private val nativeHosts = WeakHashMap<Activity, Unit>()
 
     private fun selected(host: Activity): SettingsGroup? =
-        if (host.intent.getBooleanExtra(CATEGORY_SEARCH, false)) null
-        else settingsGroups().firstOrNull { it.source == host.intent.getStringExtra(CATEGORY) }
+        settingsGroups().firstOrNull { it.source == host.intent.getStringExtra(CATEGORY) }
 
     @JvmStatic
     fun indexResource(context: Context): Int = context.resources.getIdentifier(XML, "xml", context.packageName)
@@ -40,11 +39,8 @@ object NativeSettingsPage {
     fun categoryIntent(activity: Activity, source: String, label: String): Intent =
         editorIntent(activity).putExtra(CATEGORY, source).putExtra(HIGHLIGHT, label)
 
-    fun categorySearchIntent(activity: Activity, source: String): Intent =
-        categoryIntent(activity, source, "").putExtra(CATEGORY_SEARCH, true)
-
-    @JvmStatic
-    fun searchIntent(activity: Activity): Intent = editorIntent(activity).putExtra(SEARCH, true)
+    fun categoryIntent(activity: Activity, source: String, label: String, query: String): Intent =
+        categoryIntent(activity, source, label).putExtra(CATEGORY_QUERY, query)
 
     private fun editorIntent(activity: Activity): Intent = indexIntent(activity).putExtra(CONTENT, true)
 
@@ -82,6 +78,7 @@ object NativeSettingsPage {
         try {
             val category = selected(host)
             if (category != null) {
+                indexes.remove(fragment)
                 val en = english(host)
                 val context = fragment.javaClass.getMethod("getContext").invoke(fragment) as? Context ?: host
                 val detail = NativeSettingsCategory(host, context, screen, version, fragment, category.source,
@@ -130,10 +127,6 @@ object NativeSettingsPage {
                 listenerSetter.invoke(target, listener)
             }
             row("quick", if (en) "Quick actions" else "よく使う操作")
-            action("search", if (en) "Find a setting" else "設定を検索",
-                if (en) "Search setting names and descriptions" else "設定名や説明から検索します") {
-                host.startActivity(searchIntent(host))
-            }
             action("preset", if (en) "Choose a preset" else "プリセットを選び直す",
                 if (en) "Recommended or ads-only setup" else "おすすめ構成または広告削除だけの構成を選びます") {
                 MinimalSetup.choose(host)
@@ -163,8 +156,9 @@ object NativeSettingsPage {
                 row(entry.source, entry.title(en), if (en) entry.enSummary else entry.summary,
                     categoryIntent(host, entry.source, ""))
             }
-            row("more", if (en) "Detailed settings and search" else "設定の詳細表示",
-                if (en) "Setting descriptions, hierarchy copy and advanced search" else "説明付きの設定一覧、階層コピー、詳細検索", editorIntent(host))
+            row("more", if (en) "Detailed settings" else "設定の詳細表示",
+                if (en) "Descriptions, setting search and hierarchy copy" else "説明付きの設定一覧、画面内検索、階層コピー", editorIntent(host))
+            indexes[fragment] = NativeSettingsIndex(host, fragment, screen, version)
         } catch (error: ReflectiveOperationException) {
             Log.e("Haiagaru", "Could not bind the native settings page", error)
         } catch (error: IllegalStateException) {
@@ -242,7 +236,11 @@ object NativeSettingsPage {
             } else if (host.intent.getBooleanExtra(CONTENT, false)) {
                 if (host.window.decorView.findViewWithTag<View>(PREFIX + "editor") == null) mountEditor(host, view)
             } else {
-                bindNavigation(host, view, { host.onBackPressed() })
+                val index = indexes.remove(fragment)
+                if (index != null) {
+                    index.attach(view)
+                    bindNavigation(host, view, { host.onBackPressed() }, closed = { index.detach() })
+                } else bindNavigation(host, view, { host.onBackPressed() })
                 SettingsBackupIntroduction.offer(host) {
                     SettingsSupport.offer(host) { MinimalSetup.offer(host) }
                 }
