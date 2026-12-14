@@ -1,8 +1,6 @@
 package app.morphe.extension.chmate;
 
 import android.app.Activity;
-import android.content.Intent;
-import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -14,7 +12,6 @@ import java.util.List;
 /** Opens the site's verification page from the board's actions. */
 public final class EdgeBoardMenu {
     private static final String LABEL = "エッヂの閲覧認証";
-    private static final Uri URL = Uri.parse("https://bbs.eddibb.cc/liveedge");
 
     public static void appendLegacy(Object fragment, View root) {
         try {
@@ -92,11 +89,7 @@ public final class EdgeBoardMenu {
     private static void open() {
         Activity activity = Haiagaru.toolbarActivity(null);
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, URL).addCategory(Intent.CATEGORY_BROWSABLE));
-        } catch (android.content.ActivityNotFoundException unavailable) {
-            android.widget.Toast.makeText(activity, "ブラウザを開けませんでした", android.widget.Toast.LENGTH_SHORT).show();
-        }
+        ReadingAuth.open(activity, ReadingAuthRules.BOARD_PAGE);
     }
 
     private EdgeBoardMenu() {}

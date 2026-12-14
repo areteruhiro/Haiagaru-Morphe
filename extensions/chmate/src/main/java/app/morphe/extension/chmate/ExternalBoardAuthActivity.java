@@ -226,7 +226,7 @@ public final class ExternalBoardAuthActivity extends HaiagaruComposeActivity {
         if(reading){
             if(!ReadingAuth.hasClearance(board)){setStatus("閲覧認証のCookieをまだ取得できていません。認証を完了するか、この画面で閲覧してください。");return;}
             ReadingAuth.complete(this,web.getSettings().getUserAgentString());
-            android.widget.Toast.makeText(this,"閲覧認証を反映しました。スレを再読み込みしてください。",android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(this,"閲覧認証を反映しました。板やスレを再読み込みしてください。",android.widget.Toast.LENGTH_LONG).show();
             finish();return;
         }
         try{if(board!=null&&web!=null)BoardCookies.importAuth(board,web.getUrl()==null?board:web.getUrl());}

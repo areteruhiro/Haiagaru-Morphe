@@ -41,6 +41,7 @@ public final class SiteBoardGateway {
             ||key.startsWith("bbs.haiagaru_")&&key.endsWith(".enable");
     }
     static final String KEY_PATTERN="h(?:[bfat])?[a-f0-9]{32}";
+    private static final Pattern SAVED_BOARD_KEY = Pattern.compile(KEY_PATTERN);
     private static final Pattern SITE_THREAD_ID = Pattern.compile("[1-9][0-9]{0,11}");
     private static final Pattern ANIMANCH_CATEGORY = Pattern.compile("/category[1-9][0-9]{0,3}/");
 
@@ -134,13 +135,18 @@ public final class SiteBoardGateway {
             this.status=status;this.bytes=bytes;this.type=type;this.location=location;this.retryAfter=retryAfter;
         }
         String text()throws IOException{
+            return text(false);
+        }
+        String text(boolean tanukiReplies)throws IOException{
             String charset="UTF-8";Matcher header=RoutePatterns.CHARSET.matcher(type);
             if(header.find())charset=header.group(1);else{
                 Matcher meta=RoutePatterns.CHARSET.matcher(new String(bytes,0,Math.min(bytes.length,8192),"ISO-8859-1"));
                 if(meta.find())charset=meta.group(1);
             }
             if(charset.equalsIgnoreCase("Shift_JIS"))charset="windows-31j";
-            try{return new String(bytes,Charset.forName(charset));}catch(RuntimeException unsupported){throw new IOException("未対応の文字コードです");}
+            Charset encoding;
+            try{encoding=Charset.forName(charset);}catch(IllegalArgumentException unsupported){throw new IOException("未対応の文字コードです",unsupported);}
+            return tanukiReplies ? TanukiProtocol.decodeReplies(bytes,encoding) : new String(bytes,encoding);
         }
     }
     static synchronized void preloadBoards(SharedPreferences prefs) {
@@ -272,7 +278,7 @@ public final class SiteBoardGateway {
             for (int index = 0; index < saved.length(); index++) {
                 JSONObject row = saved.getJSONObject(index);
                 String key = row.getString("key");
-                if (!savedBoardKey(key)) continue;
+                if (!SAVED_BOARD_KEY.matcher(key).matches()) continue;
                 restoreBoard(result, key, row.getString("url"), row.optString("name", null), row.optString("folder", null));
             }
         } catch (Exception invalid) {
@@ -287,7 +293,7 @@ public final class SiteBoardGateway {
     }
 
     private static void restoreBoard(SavedBoards result, String key, String url, String name, String folder) {
-        if (!savedBoardKey(key)) return;
+        if (!SAVED_BOARD_KEY.matcher(key).matches()) return;
         try {
             SiteBoardProtocol.Board board = SiteBoardProtocol.savedBoardAddress(url);
             result.boards.put(key, board);
@@ -298,16 +304,6 @@ public final class SiteBoardGateway {
         }
     }
 
-    private static boolean savedBoardKey(String key) {
-        int start = key.length() - 32;
-        if ((start != 1 && start != 2) || key.charAt(0) != 'h') return false;
-        if (start == 2 && "bfa".indexOf(key.charAt(1)) < 0) return false;
-        for (int i = start; i < key.length(); i++) {
-            char digit = key.charAt(i);
-            if ((digit < '0' || digit > '9') && (digit < 'a' || digit > 'f')) return false;
-        }
-        return true;
-    }
     private static boolean isAnimanchGamesBoard(SiteBoardProtocol.Board board) {
         return board.kind.equals("animanch") && board.path.equals("/category32/");
     }
@@ -792,7 +788,11 @@ public final class SiteBoardGateway {
                     page = thread(sourceBoard, id, html);
                 }
                 SiteBoardProtocol.Board linkBoard = sourceBoard;
-                if(!page.entries.isEmpty())SiteThreadMetadata.remember(key,id,SiteThreadDates.parse(page.entries.get(0).date));
+                if (!page.entries.isEmpty()) {
+                    long created = tanukiBoard(key) ? TanukiProtocol.creationTime(id, System.currentTimeMillis() / 1000)
+                            : SiteThreadDates.parse(page.entries.get(0).date);
+                    SiteThreadMetadata.remember(key, id, created);
+                }
                 data=SiteNativeData.dat(board,page,source->{if(board.kind.equals("animanch"))return origin()+"/m/"+key+URI.create(source).getPath()+".jpg";return source;},
                         source->{String other=SiteBoardProtocol.threadIn(linkBoard,source);if(other==null)return source;try{String targetKey=key;if(board.kind.equals("animanch")){String targetCategory=animanchCategories().get(other);if(targetCategory==null)return source;targetKey=null;for(Map.Entry<String,SiteBoardProtocol.Board> entry:boards.entrySet())if(boardEnabled(entry.getKey())&&entry.getValue().kind.equals("animanch")&&entry.getValue().path.equals(targetCategory)){targetKey=entry.getKey();break;}if(targetKey==null)return source;}return origin()+"/test/read.cgi/"+targetKey+"/"+SiteThreadIds.nativeId(other)+"/";}catch(IOException invalid){return source;}});
             }
@@ -902,7 +902,7 @@ public final class SiteBoardGateway {
         if(response.status==403&&TanukiProtocol.allowedOrigin(URI.create(url)))
             throw new IOException("たぬき板が取得を拒否しました（HTTP 403）");
         if(response.status!=200)throw new IOException("HTTP "+response.status);
-        return response.text();
+        return response.text(TanukiProtocol.isRepliesUrl(URI.create(url)));
     }
     private static boolean isRanking(SiteBoardProtocol.Board board){return board!=null&&SiteBoardProtocol.FUTABA_RANKING.equals(board.url);}
     private synchronized String rankingSource(String id){return rankingSources.get(id);}
@@ -922,8 +922,13 @@ public final class SiteBoardGateway {
         }return topics;
     }
     long creationTime(String key,String id)throws IOException{SiteBoardProtocol.Board board=boards.get(key);if(board==null||!boardEnabled(key))throw new IOException("使用しない板です");
+        if (TanukiProtocol.KIND.equals(board.kind)) return TanukiProtocol.creationTime(id, System.currentTimeMillis() / 1000);
         if(isRanking(board)){String url=rankingSource(id);if(url==null)throw new IOException("スレ一覧を更新してください");board=SiteBoardProtocol.address(url);id=board.thread;}
         board=newsSource(key,id,board);return SiteThreadDates.opening(board,id,page(board.threadUrl(id)));}
+    boolean tanukiBoard(String key) {
+        SiteBoardProtocol.Board board = boards.get(key);
+        return board != null && TanukiProtocol.KIND.equals(board.kind);
+    }
     /** Retrieve opening attachments on an I/O worker. */
     String openingImage(String key,String id)throws IOException{
         List<String> urls=openingImages(key,id,1,null);
