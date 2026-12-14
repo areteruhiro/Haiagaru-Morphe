@@ -192,6 +192,12 @@ public final class ThreadTitleActions {
             }
             if(menu.reporterId!=null&&FeatureSwitches.enabled(SHOW_REPORTER,true)){labels.add("記者IDをコピー");actions.add(()->copyReporterId(a,menu.reporterId));}
             if(menu.reporterBoard!=null&&menu.target!=null){labels.add("記者IDをNGにする");actions.add(()->reporterNg(a,menu));}
+            UnreadThreadVisibility.Action visibility = UnreadThreadVisibility.action(a, menu.info,
+                    DisplayNames.nativeThreadTitle(fragment));
+            if (visibility != null) {
+                labels.add(visibility.label());
+                actions.add(visibility);
+            }
             if(labels.isEmpty())return middle?twoNativeColumns(original):original;
             ClassLoader loader=fragment.getClass().getClassLoader();
             Class<?> row=loader.loadClass(middle?"o.getTtAdContainer$IconCompatParcelizer":"o.zzbbs$RemoteActionCompatParcelizer");
@@ -322,6 +328,9 @@ public final class ThreadTitleActions {
             entries.add(legacyItem(template,"記者IDをコピー",()->copyReporterId(a,menu.reporterId)));
         if(menu.reporterBoard!=null&&menu.target!=null)
             entries.add(legacyItem(template,"記者IDをNGにする",()->reporterNg(a,menu)));
+        UnreadThreadVisibility.Action visibility = UnreadThreadVisibility.action(a, menu.info,
+                DisplayNames.nativeThreadTitle(fragment));
+        if (visibility != null) entries.add(legacyItem(template, visibility.label(), visibility));
         int leftCount=visibleItems(left),rightCount=visibleItems(right);
         for(Button entry:entries){
             LinearLayout column=leftCount<=rightCount?left:right;

@@ -2,6 +2,17 @@
 
 # Android導入・署名台帳
 
+## 2026-12-14 サポートスレッド513–523確認（隔離APK）
+
+Mi Note 10 Android 11 / ADB `d5497008`。191／226／242の専用 `settingsdirectreview` パッケージへ更新。署名証明書SHA-256は全件 `0af4ddc1302b93481adb5c7d9657aae48d8d6733afc1e15d01129107a59c1eed`。
+
+- MPP `C:\Users\narum\.codex\worktrees\haiagaru-171-official\Haiagaru-Morphe\build\support-20261214\candidate.mpp` / SHA-256 `a39d47cd1c02e3d99378aa81a710b40f1cc3b039e1beeb5e4406beb1e3210e26`。
+- 191 / ChMate `0.8.10.191 dev` / package `jp.co.airfront.android.a2chMate.haiagaru.settingsdirectreview191` / `C:\Users\narum\.codex\worktrees\haiagaru-171-official\Haiagaru-Morphe\build\support-20261214\test191.apk` / SHA-256 `3f78be38943dfe52c9212f3ee72bc2f4cdccadd99b3b91cac7343d2326ee5d2c` / `adb install -r` Success。
+- 226 / ChMate `0.8.10.226 dev` / package `jp.co.airfront.android.a2chMate.haiagaru.settingsdirectreview226` / `C:\Users\narum\.codex\worktrees\haiagaru-171-official\Haiagaru-Morphe\build\support-20261214\test226.apk` / SHA-256 `4b17a6da936dea65dc0770d9560b4116abd1d221a5a9ad2eec94d6e535038f17` / `adb install -r` Success。
+- 242 / ChMate `0.8.10.242 dev` / package `jp.co.airfront.android.a2chMate.haiagaru.settingsdirectreview242` / `C:\Users\narum\.codex\worktrees\haiagaru-171-official\Haiagaru-Morphe\build\support-20261214\test242.apk` / SHA-256 `5dff25ecdc465e698ff4f2b5a0a8cbb20c6a8c45d8d9be2581b272b9a7bf0cd9` / `adb install -r` Success。
+
+Fridaで各版の説明文検索、カテゴリ詳細画面、表示UI切替後の戻り先、未読一覧の板単位非表示・解除を確認。通常ChMateアプリのデータは変更していない。詳細は `docs/support-thread-settings-unread-20261214.md`。
+
 ## 2026-11-18 NG登録・ワッチョイ・記者ID修正（プレリリース公開済み）
 
 - Haiagaru `1.46.0-dev.2` をプレリリース公開。https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.46.0-dev.2

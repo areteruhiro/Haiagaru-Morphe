@@ -35,17 +35,17 @@ def read_settings():
     return ET.fromstring(adb("exec-out", "cat", dump_path))
 
 
-def tap_entry():
+def tap_text(*labels):
     for _ in range(3):
         tree = read_settings()
         for node in tree.iter("node"):
-            if node.get("text") not in {"Haiagaru設定", "Haiagaru settings"}:
+            if node.get("text") not in labels:
                 continue
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
             if x1 < x2 and y1 < y2:
                 adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
                 return
-    raise RuntimeError("Haiagaru settings entry not found")
+    raise RuntimeError(f"Settings row not found: {labels}")
 
 
 adb("shell", "am", "start", "-W", "-n", f"{package}/jp.syoboi.a2chMate.activity.HomeActivity")
@@ -59,14 +59,14 @@ try:
     script.load()
     script.exports_sync.open("haiagaru")
     wait_for_activity(stock)
-    tap_entry()
+    tap_text("Haiagaru設定", "Haiagaru settings")
     wait_for_activity(haiagaru)
     print(version, "direct route:", script.exports_sync.assertdirect())
     adb("shell", "input", "keyevent", "4")
     wait_for_activity(stock)
     script.exports_sync.stock()
     script.exports_sync.clear()
-    tap_entry()
+    tap_text("Haiagaru設定", "Haiagaru settings")
     for _ in range(3):
         if any(node.get("text") in {"Haiagaru更新履歴", "Haiagaru update history"}
                for node in read_settings().iter("node")):
@@ -74,6 +74,38 @@ try:
     else:
         raise RuntimeError("ChMate UI preference page did not open")
     print(version, "stock route:", script.exports_sync.assertstock())
+    script.exports_sync.search("ここから再表示できます")
+    for _ in range(3):
+        if any(node.get("text") == "未読一覧で非表示にしたスレ" for node in read_settings().iter("node")):
+            break
+    else:
+        raise RuntimeError("Search did not match a description-only query")
+    print(version, "PASS native settings description search")
+    script.exports_sync.search("スレッド・HOMEの詳細設定")
+    tap_text("スレッド・HOMEの詳細設定")
+    wait_for_activity(stock)
+    for _ in range(3):
+        if any(node.get("content-desc") in {"この画面の設定を検索", "Search settings in this category"}
+               for node in read_settings().iter("node")):
+            break
+    else:
+        raise RuntimeError("Category details did not open in ChMate UI")
+    print(version, "PASS category details route")
+    adb("shell", "input", "keyevent", "4")
+    wait_for_activity(stock)
+    script.exports_sync.search("")
+    tap_text("設定画面の表示方式", "Settings interface")
+    tap_text("Haiagaru UI")
+    wait_for_activity(haiagaru)
+    adb("shell", "input", "keyevent", "4")
+    wait_for_activity(stock)
+    tree = read_settings()
+    if not any(node.get("text") in {"Haiagaru設定", "Haiagaru settings"} for node in tree.iter("node")):
+        raise RuntimeError("Back did not return to the ChMate settings root")
+    if any(node.get("text") == "Haiagaru更新履歴" for node in tree.iter("node")):
+        raise RuntimeError("A native Haiagaru settings page remained behind Haiagaru UI")
+    print(version, "PASS changing UI and returning once")
+    print(version, script.exports_sync.unread())
 finally:
     try:
         if script is not None:
