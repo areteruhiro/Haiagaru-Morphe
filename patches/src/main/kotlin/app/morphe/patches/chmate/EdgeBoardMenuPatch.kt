@@ -28,11 +28,17 @@ internal fun BytecodePatchContext.patchEdgeBoardMenu(version: String) {
     fun reference(index: Int) = (code[index] as? ReferenceInstruction)?.reference as? MethodReference
     val listRegister = if (middle) 10 else 8
     val modelRegister = if (middle) 9 else 1
-    val target = if (middle) code.indices.single {
-        reference(it)?.toString() == "Lo/GNk8;->a([Ljava/lang/Object;)Ljava/util/List;" &&
-            code.getOrNull(it + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT &&
-            (code[it + 1] as OneRegisterInstruction).registerA == listRegister
-    } + 2 else code.indices.first {
+    val target = if (middle) {
+        val listConsumer = code.indices.single {
+            val candidate = reference(it)
+            candidate?.definingClass == "Lo/jni_YGConfigSetErrataJNI;" && candidate.name == "<init>" &&
+                candidate.parameterTypes.lastOrNull() == "Ljava/util/List;"
+        }
+        (0 until listConsumer).last {
+            code[it].opcode == Opcode.MOVE_RESULT_OBJECT &&
+                (code[it] as OneRegisterInstruction).registerA == listRegister
+        } + 1
+    } else code.indices.first {
         reference(it)?.toString() == "Lo/zzbyy;->b()V"
     }
     val callback = "$bridge->appendRows(Ljava/util/List;Ljava/lang/Object;)Ljava/util/List;"
