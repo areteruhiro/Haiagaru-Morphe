@@ -52,6 +52,13 @@ public final class TanukiProtocolTest {
         reject(() -> TanukiProtocol.thread(board, ID, metadata + row(1, "本文"), url -> row(1, "本文")), "incomplete reply response");
         reject(() -> TanukiProtocol.thread(board, ID, metadata + row(3, "本文"),
                 url -> row(2, "本文")), "missing beginning does not overwrite a partial cache");
+        String closed = "<div><font><a>2003</a>:2001 Over 2000 Thread ---</font>"
+                + "<br>受付終了<hr></div>";
+        var longPage = TanukiProtocol.thread(board, ID,
+                metadata.replace("1/1頁 (3件)", "2/101頁 (2003件)") + row(1, "先頭"),
+                url -> row(2002, "最終投稿") + closed);
+        check(longPage.entries.size() == 2003 && longPage.entries.get(2002).body.contains("受付終了"),
+                "keep the final closed-thread notice and its native response number");
         SitePostProtocol.Plan plan = SitePostProtocol.reply(board, ID, FORM, "投稿者", "sage", ">>1\n返信", "");
         check(plan.fields.get("MESSAGE").equals(">>1\n返信") && plan.fields.get("session").equals("fixture")
                 && plan.url.equals("https://b.2ch2.net/test/bbs.cgi?guid=on"), "reply form fields");

@@ -38,6 +38,8 @@ final class TanukiProtocol {
     private static final Pattern PAGER = Pattern.compile("[0-9]+\\s*/\\s*[0-9]+頁\\s*[（(]([0-9]{1,4})件[）)]");
     private static final Pattern HEADER = Pattern.compile(
             "^([0-9]{1,4})\\s*[:：]\\s*(.*?)\\s*((?:[0-9]{2,4}/)?[0-9]{1,2}/[0-9]{1,2}\\s+[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)(.*)$");
+    private static final Pattern CLOSED_HEADER = Pattern.compile(
+            "^([1-9][0-9]{0,3})\\s*[:：]\\s*[0-9]{1,4} Over [0-9]{1,4} Thread(?: ---)?$");
     private static final Pattern POST_SUCCESS = Pattern.compile("success(?::[1-9][0-9]{0,5})?");
     private static final Pattern DECLARED_CHARSET = Pattern.compile("(?i)charset\\s*=\\s*([A-Z0-9_-]+)");
     private static final ZoneId JST = ZoneId.of("Asia/Tokyo");
@@ -172,9 +174,14 @@ final class TanukiProtocol {
         for (Element font : page.select("div > font")) {
             Element anchor = font.selectFirst("a");
             if (anchor == null) continue;
-            Matcher header = HEADER.matcher(font.text());
-            if (!header.matches() || !header.group(1).equals(anchor.text())) continue;
-            int number = Integer.parseInt(header.group(1));
+            String label = font.text();
+            Matcher header = HEADER.matcher(label);
+            Matcher closed = CLOSED_HEADER.matcher(label);
+            boolean regular = header.matches();
+            if (!regular && !closed.matches()) continue;
+            String index = regular ? header.group(1) : closed.group(1);
+            if (!index.equals(anchor.text())) continue;
+            int number = Integer.parseInt(index);
             if (number < 1 || number > MAX_REPLIES) continue;
             Element next = font.nextElementSibling();
             if (next == null || !next.normalName().equals("br")) continue;
@@ -184,8 +191,9 @@ final class TanukiProtocol {
                 if (node instanceof TextNode) body.appendText(((TextNode) node).getWholeText().replaceAll("[\\r\\n]+", ""));
                 else body.appendChild(node.clone());
             }
-            to.put(number, replyEntry(board, header.group(1), header.group(2).trim(),
-                    date(header.group(3)) + header.group(4), body));
+            String author = regular ? header.group(2).trim() : "";
+            String posted = regular ? date(header.group(3)) + header.group(4) : "Over Thread";
+            to.put(number, replyEntry(board, index, author, posted, body));
             found++;
         }
         return found;
