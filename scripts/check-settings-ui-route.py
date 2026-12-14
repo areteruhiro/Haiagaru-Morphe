@@ -51,6 +51,7 @@ def tap_entry():
 adb("shell", "am", "start", "-W", "-n", f"{package}/jp.syoboi.a2chMate.activity.HomeActivity")
 pid = int(adb("shell", "pidof", package).split()[0])
 session = frida.get_device_manager().get_device(serial, timeout=15).attach(pid)
+script = None
 try:
     # Generate this bundle with prepare-frida-verification.ps1 -Checks frida-settings-ui-route.
     bundle = Path("build/frida-verification/frida-settings-ui-route.bundle.js")
@@ -74,4 +75,8 @@ try:
         raise RuntimeError("ChMate UI preference page did not open")
     print(version, "stock route:", script.exports_sync.assertstock())
 finally:
-    session.detach()
+    try:
+        if script is not None:
+            script.exports_sync.dispose()
+    finally:
+        session.detach()
