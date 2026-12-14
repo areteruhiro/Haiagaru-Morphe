@@ -5903,6 +5903,12 @@ val haiagaruPatch = resourcePatch(
                 "bakusai.com" to "/thr_res/",
                 "bakusai.com" to "/thr_tl/",
                 "bakusai.com" to "/yamibaito/",
+                "b.2ch2.net" to "/test/read.cgi/zatsudan/",
+                "b.2ch2.net" to "/zatsudan/",
+                "v.2ch2.net" to "/test/read.cgi/nohara/",
+                "v.2ch2.net" to "/nohara/",
+                "kenmo.org" to "/test/read.cgi/",
+                "kenmo.org" to "/poverty/",
             )) document.addOpenUrlFilter(openUrlActivity, listOf("http", "https"), host,
                 path = path, pathAttribute = "android:pathPrefix")
             document.addOpenUrlFilter(openUrlActivity, listOf("http", "https"), "*.2chan.net",

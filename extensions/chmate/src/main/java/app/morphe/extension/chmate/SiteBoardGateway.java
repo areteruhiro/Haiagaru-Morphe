@@ -492,8 +492,7 @@ public final class SiteBoardGateway {
         }
         if(selected==null)return null;String result=nativeUrl(selected,source.thread);
         if(source.thread!=null&&source.kind.equals(TanukiProtocol.KIND)){
-            String response=uri.getPath().substring(uri.getPath().lastIndexOf('/')+1);
-            if(response.matches("[0-9ln-]+")&&!response.equals(source.thread))result+=response;
+            result+=TanukiProtocol.responseSelector(uri.getPath());
         }else if(source.thread!=null&&source.kind.equals("animanch")){
             String response=AnimanchProtocol.replyNumber(canonical),fragment=uri.getFragment();
             if(response==null&&fragment!=null&&fragment.matches("res[1-9][0-9]{0,5}"))response=fragment.substring(3);

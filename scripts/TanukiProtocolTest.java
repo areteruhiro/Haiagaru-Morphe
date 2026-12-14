@@ -17,6 +17,13 @@ public final class TanukiProtocolTest {
     public static void main(String[] args) throws Exception {
         SiteBoardProtocol.Board board = SiteBoardProtocol.address(URL);
         check(board.thread.equals(ID) && board.replyFormUrl(ID).equals(URL + "1-"), "thread address");
+        String mobileLink = "https://b.2ch2.net/test/read.cgi/zatsudan/1797121416/l7i";
+        check("1797121416".equals(SiteBoardProtocol.address(mobileLink).thread)
+                && "l7".equals(TanukiProtocol.responseSelector(URI.create(mobileLink).getPath())),
+                "mobile suffix preserves last-seven selector on the native URL");
+        check(TanukiProtocol.responseSelector(URI.create(URL + "i").getPath()).isEmpty()
+                && "21-".equals(TanukiProtocol.responseSelector(URI.create(URL + "21-i/").getPath())),
+                "mobile and desktop range selectors");
         List<SiteBoardProtocol.Topic> topics = SiteBoardProtocol.topics(board,
                 "<a href='" + URL + "i'><i>NEW</i> テスト (3)</a><a href='" + URL + "i'>重複 (4)</a>");
         check(topics.size() == 1 && topics.get(0).count == 3, "unique thread list");

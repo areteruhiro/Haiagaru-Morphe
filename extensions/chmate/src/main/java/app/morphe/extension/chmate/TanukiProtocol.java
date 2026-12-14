@@ -32,7 +32,7 @@ final class TanukiProtocol {
     static final String NOHARA_HOME = "https://" + NOHARA_HOST + "/" + NOHARA_BOARD + "/";
     static final String HOME = "https://" + HOST + "/" + BOARD + "/";
     private static final int MAX_REPLIES = 2500;
-    private static final Pattern THREAD = Pattern.compile("/test/read\\.cgi/(zatsudan|nohara)/([1-9][0-9]{9})(?:/(?:i/?|[0-9ln-]*))?");
+    private static final Pattern THREAD = Pattern.compile("/test/read\\.cgi/(zatsudan|nohara)/([1-9][0-9]{9})(?:/([0-9ln-]*)i?/?)?");
     private static final Pattern INDEX_ITEM = Pattern.compile("([1-9][0-9]{9})/i/?");
     private static final Pattern COUNT = Pattern.compile("^(.*?)\\s*[（(]([0-9]{1,6})[）)]$");
     private static final Pattern PAGER = Pattern.compile("[0-9]+\\s*/\\s*[0-9]+頁\\s*[（(]([0-9]{1,4})件[）)]");
@@ -59,6 +59,12 @@ final class TanukiProtocol {
     static String threadId(String path, String board) {
         Matcher match = THREAD.matcher(path);
         return match.matches() && board.equals(match.group(1)) ? match.group(2) : null;
+    }
+
+    static String responseSelector(String path) {
+        Matcher match = THREAD.matcher(path);
+        if (!match.matches() || match.group(3) == null) return "";
+        return match.group(3);
     }
 
     /** Both supported boards use the creation time in Unix seconds as the thread key. */
@@ -144,6 +150,25 @@ final class TanukiProtocol {
 
     private static int readRows(SiteBoardProtocol.Board board, Document page, TreeMap<Integer, SiteBoardProtocol.Entry> to) {
         int found = 0;
+        for (Element row : page.select("div.res[n]")) {
+            Element numberLink = row.selectFirst("> .info > a.num");
+            Element body = row.selectFirst("> .mess");
+            Element timestamp = row.selectFirst("> .info date");
+            if (numberLink == null || body == null || timestamp == null) continue;
+            String label = row.attr("n");
+            if (!label.matches("[1-9][0-9]{0,3}") || !label.equals(numberLink.text())) continue;
+            int number = Integer.parseInt(label);
+            if (number > MAX_REPLIES) continue;
+            String posted = timestamp.text();
+            Element details = timestamp.parent();
+            if (details != null && details.normalName().equals("d")) {
+                String text = details.text();
+                if (text.startsWith(posted)) posted = text;
+            }
+            Element author = row.selectFirst("> .info .name");
+            to.put(number, replyEntry(board, label, author == null ? "" : author.text(), posted, body.clone()));
+            found++;
+        }
         for (Element font : page.select("div > font")) {
             Element anchor = font.selectFirst("a");
             if (anchor == null) continue;
@@ -159,15 +184,20 @@ final class TanukiProtocol {
                 if (node instanceof TextNode) body.appendText(((TextNode) node).getWholeText().replaceAll("[\\r\\n]+", ""));
                 else body.appendChild(node.clone());
             }
-            for (Element quote : body.select("a[resnum]")) {
-                String target = quote.attr("resnum");
-                if (target.matches("[1-9][0-9]{0,4}")) quote.replaceWith(new TextNode(">>" + target));
-            }
-            to.put(number, SiteBoardProtocol.entry(board, header.group(1), header.group(2).trim(),
+            to.put(number, replyEntry(board, header.group(1), header.group(2).trim(),
                     date(header.group(3)) + header.group(4), body));
             found++;
         }
         return found;
+    }
+
+    private static SiteBoardProtocol.Entry replyEntry(SiteBoardProtocol.Board board, String number,
+                                                     String name, String posted, Element body) {
+        for (Element quote : body.select("a[resnum]")) {
+            String target = quote.attr("resnum");
+            if (target.matches("[1-9][0-9]{0,4}")) quote.replaceWith(new TextNode(">>" + target));
+        }
+        return SiteBoardProtocol.entry(board, number, name, posted, body);
     }
 
     private static String date(String value) {
