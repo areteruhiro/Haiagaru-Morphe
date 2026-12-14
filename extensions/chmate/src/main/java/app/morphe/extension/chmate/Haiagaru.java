@@ -4107,6 +4107,8 @@ public final class Haiagaru {
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterBoardList, EdgeReporterOptions.BOARD);
         Button reporterSearch = new Button(activity);
         reporterSearch.setText(ReporterSearchUi.ACTION);
+        reporterSearch.setTag(SettingsSection.KEYWORDS_TAG, ReporterSearchUi.SEARCH_WORDS);
+        reporterSearchEnabled.setTag(SettingsSection.KEYWORDS_TAG, ReporterSearchUi.SEARCH_WORDS);
         reporterSearch.setOnClickListener(v -> ReporterSearchUi.show(activity, null));
         search.addView(reporterSearch);
         Runnable updateReporterSearch = () -> reporterSearch.setVisibility(

@@ -186,7 +186,17 @@ internal class SettingsScreenController(
         }
         // Snapshot native toggle values on every preference refresh, even while the
         // asynchronous search index is being rebuilt. Keep the same controls/listeners.
-        val visibleMatches = if (indexedScope == selected) matches.map { (group, option) -> group to option.refreshed() } else emptyList()
+        val visibleMatches = if (indexedScope == selected) matches.filter { (_, option) ->
+            option.control.visibility == android.view.View.VISIBLE && option.available()
+        }.map { (group, option) -> group to option.refreshed() } else emptyList()
+        val homeSearchActions = remember(activity, english, embedded) {
+            settingsHomeSearchActions(activity, english) {
+                if (embedded) SettingsImportActivity.chooseFile(activity) else SettingsProfiles.open(activity)
+            }
+        }
+        val homeMatches = if (selected < 0 && searchQuery.isNotBlank()) homeSearchActions
+            .mapNotNull { action -> action.searchRank(searchQuery)?.let { it to action } }
+            .sortedBy { it.first }.map { it.second } else emptyList()
         val update: () -> Unit = { revision++ }
         val appearanceTitle = if (english) "Settings interface" else "設定画面の表示方式"
         val appearanceResult = !embedded && selected < 0 && searchQuery.isNotBlank() &&
@@ -340,16 +350,19 @@ internal class SettingsScreenController(
                             }
                         }
                 } else if (searchQuery.isNotBlank()) {
-                        val matchCount = visibleMatches.size + if (appearanceResult) 1 else 0
+                        val matchCount = visibleMatches.size + homeMatches.size + if (appearanceResult) 1 else 0
                         item { Text(if (searching || indexedScope != selected) (if (english) "Searching…" else "検索中…") else if (matchCount == 0)
                             (if (english) "No settings found. Try a shorter word." else "見つかりませんでした。短い言葉で探してみてください。")
                             else if (english) "$matchCount settings" else "${matchCount}件の設定") }
                         if (appearanceResult) item("settings-appearance") {
                             SettingsFrame { SettingsHomeAction(appearanceTitle, onClick = chooseAppearance) }
                         }
+                        items(homeMatches, key = { "home-action:${it.label}" }) { action ->
+                            SettingsFrame(padded = false) { BoundSettingRow(action, update) }
+                        }
                         if (visibleMatches.isNotEmpty()) item {
                             Text(if (english) "Change settings here. Changes are saved automatically."
-                                else "検索結果のスイッチでオン／オフできます。長押しすると設定一覧を開き、該当項目が青く点滅します。",
+                                else "スイッチはその場で切り替えられます。ボタンをタップすると対応する画面が開きます。設定項目の長押しで元の場所を確認できます。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         items(visibleMatches, key = { (group, option) -> "${group.source}:${System.identityHashCode(option.control)}" }) { match ->

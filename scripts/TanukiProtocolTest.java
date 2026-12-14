@@ -3,6 +3,7 @@ package app.morphe.extension.chmate;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 public final class TanukiProtocolTest {
@@ -19,10 +20,26 @@ public final class TanukiProtocolTest {
         List<SiteBoardProtocol.Topic> topics = SiteBoardProtocol.topics(board,
                 "<a href='" + URL + "i'><i>NEW</i> テスト (3)</a><a href='" + URL + "i'>重複 (4)</a>");
         check(topics.size() == 1 && topics.get(0).count == 3, "unique thread list");
+        long now = 1_797_200_000L;
+        long recent = TanukiProtocol.creationTime(ID, now);
+        long old = TanukiProtocol.creationTime("1781151116", now);
+        check(recent == 1_797_028_049L && old == 1_781_151_116L, "both boards use the thread's creation epoch");
+        check(TanukiProtocol.creationTime("1999999999", now) == 0
+                && TanukiProtocol.creationTime("12345", now) == 0, "future or invalid thread ID");
+        check(SiteThreadDates.momentum(20, recent, now) > SiteThreadDates.momentum(100, old, now),
+                "newer thread can outrank older thread with more replies");
         String metadata = "<title>スレ名 - 雑談たぬき</title><font>1/1頁 (3件)</font>";
+        Charset windows31j = Charset.forName("windows-31j");
+        String fragment = row(3, "<a resnum='1'>1</a><br>二行目<script>discard()</script>") + row(1, "最初のレス");
+        check(fragment.equals(TanukiProtocol.decodeReplies(fragment.getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8)), "correctly declared UTF-8 reply fragment");
+        check(fragment.equals(TanukiProtocol.decodeReplies(fragment.getBytes(windows31j), windows31j)),
+                "correctly declared Windows-31J reply fragment");
+        reject(() -> TanukiProtocol.decodeReplies(new byte[]{(byte) 0x82}, StandardCharsets.UTF_8),
+                "truncated character is not stored as a replacement character");
         SiteBoardProtocol.ThreadPage page = TanukiProtocol.thread(board, ID, metadata + row(1, "古い内容"),
-                url -> row(3, "<a resnum='1'>1</a><br>二行目<script>discard()</script>") + row(1, "最初のレス"));
-        String dat = new String(SiteNativeData.dat(board, page, value -> value, value -> value), Charset.forName("windows-31j"));
+                url -> TanukiProtocol.decodeReplies(fragment.getBytes(windows31j), StandardCharsets.UTF_8));
+        String dat = new String(SiteNativeData.dat(board, page, value -> value, value -> value), windows31j);
         check(dat.lines().count() == 3 && dat.contains("あぼーん"), "deleted slot and stable DAT numbering");
         check(dat.contains("最初のレス") && dat.contains("&gt;&gt;1<br>二行目") && !dat.contains("discard()"), "anchor, line break and sanitize");
         reject(() -> TanukiProtocol.thread(board, ID, metadata + row(1, "本文"), url -> row(1, "本文")), "incomplete reply response");
@@ -77,6 +94,11 @@ public final class TanukiProtocolTest {
                 && "ajax".equals(mobile.fields.get("mode")), "mobile form uses UTF-8 AJAX");
         check(TanukiProtocol.postSucceeded(200, "success") && !TanukiProtocol.postSucceeded(200, "error:success"),
                 "only accept an explicit AJAX success marker");
+        check(TanukiProtocol.postRejection(200, "<b>エラー：</b>携帯端末情報を取得できませんでした。") != null
+                && TanukiProtocol.postRejection(200, "<b>確認してください</b>") == null,
+                "a terminal identity rejection remains a failed post and has a specific explanation");
+        check(TanukiProtocol.readRejection(403).contains("HTTP 403") && TanukiProtocol.readRejection(503).contains("HTTP 503"),
+                "distinguish upstream rejection and unavailability");
         check(SitePostProtocol.reply(nohara, noharaId,
                 "<meta http-equiv='Content-Type' content='text/html; charset=Shift_JIS'>" + splitForm,
                 "", "", "返信", "").charset.equals("windows-31j"), "use the site's declared form encoding");

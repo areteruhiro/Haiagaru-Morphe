@@ -2,7 +2,10 @@ package app.morphe.extension.chmate;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -58,6 +61,13 @@ final class TanukiProtocol {
         return match.matches() && board.equals(match.group(1)) ? match.group(2) : null;
     }
 
+    /** Both supported boards use the creation time in Unix seconds as the thread key. */
+    static long creationTime(String id, long now) {
+        if (id == null || !id.matches("[1-9][0-9]{9}")) return 0;
+        long seconds = Long.parseLong(id);
+        return seconds <= now + 300 ? seconds : 0;
+    }
+
     static List<SiteBoardProtocol.Topic> topics(SiteBoardProtocol.Board board, String html) throws IOException {
         Document document = Jsoup.parse(html, board.indexUrl());
         LinkedHashMap<String, SiteBoardProtocol.Topic> topics = new LinkedHashMap<>();
@@ -84,6 +94,22 @@ final class TanukiProtocol {
     }
 
     interface Fetch { String get(String url) throws IOException; }
+
+    static String decodeReplies(byte[] bytes, Charset declared) throws IOException {
+        if (!StandardCharsets.UTF_8.equals(declared)) return new String(bytes, declared);
+        ByteBuffer input = ByteBuffer.wrap(bytes);
+        try {
+            return declared.newDecoder().decode(input).toString();
+        } catch (CharacterCodingException invalidUtf8) {
+            // The reply fragment on b.2ch2.net can declare UTF-8 while sending Windows-31J.
+            input.rewind();
+            try {
+                return Charset.forName("windows-31j").newDecoder().decode(input).toString();
+            } catch (CharacterCodingException invalidWindows31j) {
+                throw new IOException("たぬき板の追加レスの文字コードを確認できません", invalidWindows31j);
+            }
+        }
+    }
 
     static SiteBoardProtocol.ThreadPage thread(SiteBoardProtocol.Board board, String id, String html, Fetch fetch)
             throws IOException {
@@ -232,6 +258,24 @@ final class TanukiProtocol {
         return status == 200 && body != null && POST_SUCCESS.matcher(body.trim()).matches();
     }
 
+    static String postRejection(int status, String body) {
+        if (status != 200 || body == null || body.length() > 65536) return null;
+        String reason = Jsoup.parse(body).body().text();
+        if (reason.contains("携帯端末情報を取得できませんでした"))
+            return "たぬき板が投稿を拒否しました。投稿欄の「" + ExternalPostingDialog.TANUKI_LABEL
+                    + "」から公式フォームを開けます。";
+        return null;
+    }
+
+    static String readRejection(int status) {
+        switch (status) {
+            case 403: return "たぬき板が現在の接続からの取得を拒否しました（HTTP 403）。";
+            case 429: return "たぬき板へのアクセスが制限されています（HTTP 429）。時間をおいて再読み込みしてください。";
+            case 503: return "たぬき板は現在応答できません（HTTP 503）。時間をおいて再読み込みしてください。";
+            default: return "たぬき板から正常な応答を取得できませんでした（HTTP " + status + "）。";
+        }
+    }
+
     static boolean allowedOrigin(URI uri) {
         return "https".equalsIgnoreCase(uri.getScheme()) && boardForHost(uri.getHost()) != null
                 && uri.getUserInfo() == null && uri.getPort() == -1;
@@ -245,9 +289,17 @@ final class TanukiProtocol {
             return "/test/bbs.cgi".equals(path) && (query == null || "guid=on".equalsIgnoreCase(query));
         String board = boardForHost(uri.getHost());
         if (board == null) return false;
-        if (path.matches("/test/ajax/get_res\\.v3\\.cgi/" + board + "/[1-9][0-9]{9}/"))
+        if (isRepliesPath(path, board))
             return query != null && query.matches("pre=0&now=[1-9][0-9]{0,3}");
         return query == null && (("/" + board + "/i/").equals(path) || threadId(path, board) != null);
+    }
+
+    static boolean isRepliesUrl(URI uri) {
+        return allowedOrigin(uri) && isRepliesPath(uri.getRawPath(), boardForHost(uri.getHost()));
+    }
+
+    private static boolean isRepliesPath(String path, String board) {
+        return path.matches("/test/ajax/get_res\\.v3\\.cgi/" + board + "/[1-9][0-9]{9}/");
     }
 
     private TanukiProtocol() {}

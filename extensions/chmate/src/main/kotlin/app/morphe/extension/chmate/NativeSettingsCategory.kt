@@ -98,6 +98,9 @@ internal class NativeSettingsCategory(
             SettingsCopy.copy(host, "Haiagaru設定\n$hierarchy")
         }
     }
+    private val homeSearchActions = if (rootPage) settingsHomeSearchActions(host, english) {
+        SettingsImportActivity.chooseFile(host)
+    } else emptyList()
 
 
     private val mounted = mutableListOf<Row>()
@@ -444,10 +447,10 @@ internal class NativeSettingsCategory(
                 }
             }
             detailDestinations = destinations
-            items + copy
+            items + copy + if (query.isBlank()) emptyList() else homeSearchActions
         }
         val displayed = if (query.isBlank()) visibleItems else
-            visibleItems.mapNotNull { item -> item.searchRank(query)?.let { it to item } }
+            visibleItems.filter { it.available() }.mapNotNull { item -> item.searchRank(query)?.let { it to item } }
                 .sortedBy { it.first }.map { it.second }
         val showActions = query.isBlank()
         if (rootActionsVisible != showActions) {

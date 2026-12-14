@@ -1,7 +1,7 @@
 Java.perform(() => {
     const j = name => Java.use('app.morphe.extension.chmate.' + name);
     const application = Java.use('android.app.ActivityThread').currentApplication();
-    const version = (String(application.getPackageName()).match(/\.reporter(191|226|242)$/) || [])[1];
+    const version = (String(application.getPackageName()).match(/\.(?:reporter|settingsdirectreview)(191|226|242)$/) || [])[1];
     if (!version) throw Error('isolated reporter required');
     const boardProtocol = j('SiteBoardProtocol');
     const menu = j('SiteBoardMenuProtocol');
@@ -26,6 +26,7 @@ Java.perform(() => {
     try {
         const board = boardProtocol.address(index);
         const gateway = j('SiteBoardGateway');
+        const response = j('SiteBoardGateway$Response');
         if (typeof LIVE_BOARD_ENABLED === 'undefined')
             check(!gateway.get(application).siteEnabled('tanuki'), 'experimental board starts disabled');
         const Key = gateway.KEY_PATTERN.value;
@@ -49,6 +50,11 @@ Java.perform(() => {
         check(String(first.original.value) === '1' && String(third.original.value) === '3' &&
             body.includes('&gt;&gt;1<br>二行目') && !body.includes('discard()'),
             'parsed response keeps number, anchor and line break: ' + first.original.value + ',' + third.original.value + ',' + JSON.stringify(body));
+        const fragment = Java.use('java.lang.String').$new(row(3, '日本語の返信'));
+        const source = response.$new(200, fragment.getBytes('windows-31j'), 'text/html; charset=UTF-8', null);
+        check(String(source.text(true)) === String(fragment), 'mislabelled AJAX reply decoded on Android');
+        const correctlyLabelled = response.$new(200, fragment.getBytes('UTF-8'), 'text/html; charset=UTF-8', null);
+        check(String(correctlyLabelled.text(true)) === String(fragment), 'UTF-8 replies stay intact');
         const plan = post.reply(board,id,form,'投稿者','sage','>>1\n返信','');
         const fields = plan.fields.value;
         check(String(fields.get('key')) === id && String(fields.get('session')) === 'fixture' &&
@@ -63,6 +69,15 @@ Java.perform(() => {
         check(String(nohara.thread.value) === noharaId && String(nohara.threadUrl(noharaId)) === noharaUrl,
             'requested mobile thread URL stays on nohara');
         check(String(catalog.key(nohara)) !== String(catalog.key(board)), 'independent native board');
+        const boardKey = String(catalog.key(board)), noharaKey = String(catalog.key(nohara));
+        const stored = JSON.stringify([
+            {key: boardKey, url: String(board.url.value), name: '雑談たぬき'},
+            {key: noharaKey, url: String(nohara.url.value), name: 'たぬき（nohara）'},
+            {key: 'hx' + 'f'.repeat(32), url: String(nohara.url.value)}
+        ]);
+        const restored = gateway.readSavedBoards(stored).boards.value;
+        check(restored.size() === 2 && restored.containsKey(boardKey) && restored.containsKey(noharaKey),
+            'both Tanuki registrations survive startup; invalid aliases are rejected');
         const noharaForm = form.replace('zatsudan','nohara').replace(id,noharaId);
         const noharaPlan = post.reply(nohara,noharaId,noharaForm,'','','reply','');
         check(String(noharaPlan.url.value).startsWith('https://v.2ch2.net/'), 'reply host');
@@ -73,6 +88,12 @@ Java.perform(() => {
         const splitPlan = post.reply(nohara,noharaId,splitForm,'','','test','');
         check(String(splitPlan.fields.value.get('session')) === 'fixture' &&
             String(splitPlan.charset.value) === 'windows-31j', 'form-owned controls and Shift_JIS');
+        const mobilePlan = post.reply(nohara,noharaId,splitForm.replace('<form ', '<form id=form1 '),'','','日本語の返信 😀','');
+        const wire = Java.use('java.lang.String').$new(post.encoded(mobilePlan,'Haiagaru-fixture'), 'US-ASCII');
+        check(String(mobilePlan.charset.value) === 'UTF-8' &&
+            String(mobilePlan.fields.value.get('mode')) === 'ajax' &&
+            String(Java.use('java.net.URLDecoder').decode(wire, 'UTF-8')).includes('MESSAGE=日本語の返信 😀'),
+            'mobile composer encodes a Japanese reply and emoji');
         rejected(() => post.reply(nohara,noharaId,noharaForm.replace('/test/bbs.cgi',
             'https://b.2ch2.net/test/bbs.cgi'),'','','reply',''), 'POST to another Tanuki host refused');
         send({pass:true, version, transport:'fixtures only'});
