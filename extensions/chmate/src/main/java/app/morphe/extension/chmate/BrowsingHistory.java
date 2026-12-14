@@ -572,16 +572,28 @@ public final class BrowsingHistory {
             if (!type.getName().equals("androidx.recyclerview.widget.RecyclerView")) continue;
             Object adapter = view.getClass().getMethod("getAdapter").invoke(view);
             Display current = modernDisplay(adapter, mode);
-            if (current == null || current.expanded == null) return false;
+            if (current == null) return false;
             int revision;
             synchronized (orderRevisions) {
                 revision = orderRevisions.getOrDefault(mode, 0) + 1;
                 orderRevisions.put(mode, revision);
             }
-            List<?> rows = HomeThreadOrder.refold(current.expanded, mode);
-            DisplayRows submission = new DisplayRows(rows, current.source, mode, revision);
-            submission.display.expanded = current.expanded;
-            adapter.getClass().getMethod("c", List.class).invoke(adapter, submission);
+            List<?> expanded = current.expanded;
+            List<?> submission;
+            if (expanded == null) {
+                submission = projectModern(current.source, mode);
+            } else {
+                List<?> rows = HomeThreadOrder.refold(expanded, mode);
+                DisplayRows folded = new DisplayRows(rows, current.source, mode, revision);
+                folded.display.expanded = expanded;
+                submission = folded;
+            }
+            // Submit at the same boundary as native HOME so the differ sees the
+            // new revision and does not replace it with an older projection.
+            Object differ = NativeFields.find(adapter.getClass().getSuperclass(), "b").get(adapter);
+            java.lang.reflect.Method submit = differ.getClass().getDeclaredMethod("d", List.class, Runnable.class);
+            submit.setAccessible(true);
+            submit.invoke(differ, submission, null);
             return true;
         }
         if (view instanceof ViewGroup) {
