@@ -4,8 +4,8 @@
     <Preference android:key="haiagaru.settings.version" android:order="1" android:title="Haiagaru" />
     <Preference android:key="haiagaru.settings.updates" android:order="2" android:title="Haiagaru更新履歴"
         android:summary="バージョンごとの変更点と追加機能を確認します" />
+    <Preference android:key="haiagaru.settings.appearance" android:order="3" android:title="設定画面の表示方式" />
     <PreferenceCategory android:key="haiagaru.settings.quick" android:order="10000" android:title="その他">
-        <Preference android:key="haiagaru.settings.appearance" android:title="設定画面の表示方式" />
         <Preference android:key="haiagaru.settings.preset" android:title="プリセットを選び直す"
             android:summary="おすすめ構成または広告削除だけの構成を選びます" />
         <Preference android:key="haiagaru.settings.share" android:title="設定を共有"

@@ -74,10 +74,11 @@ internal data class BoundSetting(
 /** Shared option search rules for both settings interfaces. */
 internal fun BoundSetting.searchRank(query: String): Int? {
     if (control !is CompoundButton && control !is Button && control !is EditText &&
-        control !is Spinner && !control.hasOnClickListeners()) return null
+        control !is Spinner && control !is SeekBar && !control.hasOnClickListeners()) return null
     return when {
         SettingsSections.matches(label, query) -> 0
         SettingsSections.matches(searchableLabel, query) -> 1
+        description.isNotBlank() && SettingsSections.matches("$label $description", query) -> 2
         else -> null
     }
 }

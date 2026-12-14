@@ -237,19 +237,15 @@ internal class SettingsScreenController(
         LaunchedEffect(searchQuery, selected, invalidation) {
             if (searchQuery.isBlank()) { matches = emptyList(); searching = false; return@LaunchedEffect }
             if (searchQuery != indexedQuery || selected != indexedScope) { searching = true; delay(200) }
-            val exact = mutableListOf<Pair<SettingsGroup, BoundSetting>>()
-            val related = mutableListOf<Pair<SettingsGroup, BoundSetting>>()
+            val results = List(3) { mutableListOf<Pair<SettingsGroup, BoundSetting>>() }
             val searchGroups = currentCategory?.let { listOf(it) } ?: groups
             for (group in searchGroups) {
                 flattenedSettingsRows(body(group.source)).forEach {
-                    when (it.searchRank(searchQuery)) {
-                        0 -> exact.add(group to it)
-                        1 -> related.add(group to it)
-                    }
+                    it.searchRank(searchQuery)?.let { rank -> results[rank].add(group to it) }
                 }
                 withFrameNanos { }
             }
-            matches = exact + related; indexedQuery = searchQuery; indexedScope = selected; searching = false
+            matches = results.flatten(); indexedQuery = searchQuery; indexedScope = selected; searching = false
         }
         Scaffold(topBar = {
             if (selected < 0) TopAppBar(expandedHeight = 64.dp, title = {

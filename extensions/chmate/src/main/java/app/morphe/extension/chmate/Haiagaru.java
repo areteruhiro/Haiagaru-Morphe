@@ -4058,6 +4058,15 @@ public final class Haiagaru {
                 "フィルタ切り替え時に表示位置を維持する（対象外のレスは近くのレスへ移動）",
                 preferences.getBoolean("keepQuickFilterPosition", false));
 
+        Button hiddenUnreadThreads = new Button(activity);
+        hiddenUnreadThreads.setText(text("未読一覧で非表示にしたスレ", "Threads hidden from Unread"));
+        hiddenUnreadThreads.setOnClickListener(view -> UnreadThreadVisibility.manage(activity));
+        lists.addView(hiddenUnreadThreads);
+        TextView hiddenUnreadHelp = new TextView(activity);
+        hiddenUnreadHelp.setText(text("スレタイトルの長押しから、そのスレをHOMEの未読一覧で非表示にできます。ここから再表示できます。",
+                "Hide a thread from Home’s Unread list through its title menu. Restore it here."));
+        lists.addView(hiddenUnreadHelp);
+
         final boolean initialHideNgThreadGroup = hideNgThreadGroup();
         Switch hideDroppedThreadsSwitch=addSwitch(lists,activity,
                 "未読・履歴・スレのタブでDAT落ちスレを非表示（ログは削除しない）",

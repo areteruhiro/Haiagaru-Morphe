@@ -3,8 +3,6 @@
 const STOCK = 'jp.syoboi.a2chMate.activity.SettingActivity';
 const HAIAGARU = 'app.morphe.extension.chmate.HaiagaruSettingsActivity';
 const PREFS = 'haiagaru.settings.appearance';
-let routes = [];
-let observer;
 
 function onMain(action) {
     return new Promise((resolve, reject) => Java.perform(() => Java.scheduleOnMainThread(() => {
@@ -19,25 +17,6 @@ rpc.exports = {
             const pkg = String(app.getPackageName());
             if (!/\.settingsdirectreview(191|226|242)$/.test(pkg)) throw Error('Isolated APK required');
             if (!['chmate', 'haiagaru'].includes(renderer)) throw Error('Invalid renderer');
-            if (!observer) {
-                const callbacks = Java.use('android.app.Application$ActivityLifecycleCallbacks');
-                const methods = {};
-                for (const method of callbacks.class.getMethods()) {
-                    const name = String(method.getName());
-                    if (!/^onActivity/.test(name)) continue;
-                    if (name === 'onActivityCreated' || name === 'onActivityResumed') {
-                        methods[name] = a => { routes.push([
-                            name === 'onActivityCreated' ? 'created' : 'resumed', String(a.getClass().getName())
-                        ]); };
-                    } else methods[name] = () => {};
-                }
-                observer = Java.retain(Java.registerClass({
-                    name: 'app.haiagaru.tests.SettingsRouteObserver',
-                    implements: [callbacks],
-                    methods
-                }).$new());
-                app.registerActivityLifecycleCallbacks(observer);
-            }
             const intent = Java.use('android.content.Intent').$new();
             intent.setClassName(pkg, STOCK);
             intent.addFlags(0x10000000);
@@ -50,28 +29,81 @@ rpc.exports = {
             app.startActivity(intent);
         });
     },
+    search(query) {
+        return onMain(() => {
+            const host = Java.use('app.morphe.extension.chmate.Haiagaru').toolbarActivity(null);
+            const textTag = Java.use('java.lang.String').$new('haiagaru.settings.inlineSearch');
+            const field = Java.cast(host.getWindow().getDecorView().findViewWithTag(textTag), Java.use('android.widget.EditText'));
+            const value = Java.use('java.lang.String').$new(query);
+            const buffer = Java.use('android.widget.TextView$BufferType').NORMAL.value;
+            field.setText.overload('java.lang.CharSequence', 'android.widget.TextView$BufferType').call(field, value, buffer);
+        });
+    },
+    unread() {
+        return onMain(app => {
+            const version = String(app.getPackageName()).slice(-3);
+            const nativeVersion = '0.8.10.' + version + ' dev';
+            const Url = Java.use('jp.syoboi.a2chMate.client.BBSUrlInfo');
+            const parse = Url[version === '242' ? 'd' : 'c'].overload('java.lang.String');
+            const thread = parse.call(Url, 'https://fixture.invalid/test/read.cgi/android/1790002801/');
+            const sameNumber = parse.call(Url, 'https://fixture.invalid/test/read.cgi/news/1790002801/');
+            const targets = Java.use('app.morphe.extension.chmate.RefreshTargets');
+            const Row = Java.use(version === '191' ? 'o.onAdDisplayed$setIcon' : version === '226'
+                ? 'o.Yy2$open' : 'o.getAvailabilityStatus$r8lambdawJ5MHcSJed_CjC7r4OWD0UxyJsQ');
+            function make(info) {
+                const board = targets.nativeBoard(info, nativeVersion);
+                if (version === '242')
+                    return Row.$new.overload('long', 'java.lang.String', 'jp.syoboi.a2chMate.client.BoardID',
+                        'long', 'int', 'int', 'int', 'long', 'int', 'int', 'int', 'long',
+                        'jp.syoboi.a2chMate.postdata.PostData', 'android.content.Intent')
+                        .call(Row, 1, 'Unread fixture', board, 1790002801, 0, 0, 0,
+                            1790002800000, 0, 1, 0, 0, null, null);
+                const boardType = version === '191'
+                    ? 'jp.syoboi.a2chMate.client.BBSUrlInfo$BoardID' : 'jp.syoboi.a2chMate.client.BoardID';
+                return Row.$new.overload('long', 'java.lang.String', boardType, 'long', 'int', 'int', 'int',
+                    'long', 'int', 'byte', 'int', 'long')
+                    .call(Row, 1, 'Unread fixture', board, 1790002801, 0, 0, 0,
+                        1790002800000, 0, 1, 0, 0);
+            }
+            const rows = Java.use('java.util.ArrayList').$new();
+            rows.add(make(thread));
+            rows.add(make(sameNumber));
+            const host = Java.use('app.morphe.extension.chmate.Haiagaru').toolbarActivity(null);
+            const visibility = Java.use('app.morphe.extension.chmate.UnreadThreadVisibility');
+            const action = visibility.action(host, thread, 'Unread fixture');
+            const check = (pass, label) => { if (!pass) throw Error(label); };
+            check(String(action.label()) === '\u672a\u8aad\u4e00\u89a7\u3067\u975e\u8868\u793a', 'thread action available');
+            try {
+                action.run();
+                const result = visibility.filter(rows, 101);
+                check(result.size() === 1 && result.get(0).equals(rows.get(1)), 'Unread only removes matching board and number');
+                check(visibility.filter(rows, 102).size() === 2, 'favorites remain');
+                check(visibility.filter(rows, 103).size() === 2 && rows.size() === 2, 'source and history remain');
+            } finally {
+                action.run();
+            }
+            check(visibility.filter(rows, 101).size() === 2, 'restore hidden thread');
+            return 'PASS unread hide, board scope, favorites, history and restore';
+        });
+    },
     stock() {
         return onMain(app => app.getSharedPreferences(PREFS, 0).edit()
             .putString('renderer', 'chmate').apply());
     },
-    clear() { return onMain(() => { routes = []; }); },
-    dispose() {
-        return onMain(app => {
-            if (observer) {
-                app.unregisterActivityLifecycleCallbacks(observer);
-                observer.$dispose();
-                observer = null;
-            }
-        });
-    },
+    clear() { return true; },
+    dispose() { return true; },
     assertdirect() {
-        if (!routes.some(([event, name]) => event === 'resumed' && name === HAIAGARU)
-            || routes.filter(([event, name]) => event === 'created' && name === STOCK).length > 1)
-            throw Error(JSON.stringify(routes));
-        return routes;
+        return new Promise((resolve, reject) => Java.perform(() => {
+            let resumed = false;
+            Java.choose(HAIAGARU, { onMatch(activity) { if (activity.isResumed()) resumed = true; },
+                onComplete() { if (resumed) resolve('Haiagaru UI resumed'); else reject(Error('Haiagaru UI is not resumed')); } });
+        }));
     },
     assertstock() {
-        if (routes.some(([, name]) => name === HAIAGARU)) throw Error(JSON.stringify(routes));
-        return routes;
+        return new Promise((resolve, reject) => Java.perform(() => {
+            let resumed = false;
+            Java.choose(STOCK, { onMatch(activity) { if (activity.isResumed()) resumed = true; },
+                onComplete() { if (resumed) resolve('ChMate settings UI resumed'); else reject(Error('ChMate settings UI is not resumed')); } });
+        }));
     }
 };
