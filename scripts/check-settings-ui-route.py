@@ -81,6 +81,22 @@ try:
     else:
         raise RuntimeError("Search did not match a description-only query")
     print(version, "PASS native settings description search")
+    script.exports_sync.search("エッヂの記者IDから検索")
+    tap_text("エッヂ:記者ID/スレ名から過去スレを検索")
+    for _ in range(3):
+        if any(node.get("text") == "エッヂの過去スレ検索" for node in read_settings().iter("node")):
+            break
+    else:
+        raise RuntimeError("Reporter search button did not open its form")
+    adb("shell", "input", "keyevent", "4")
+    script.exports_sync.search("FAQ")
+    for _ in range(3):
+        if any(node.get("text") in {"よくある質問", "Frequently asked questions"}
+               for node in read_settings().iter("node")):
+            break
+    else:
+        raise RuntimeError("FAQ action not included in settings search")
+    print(version, "PASS reporter-search and FAQ actions")
     script.exports_sync.search("スレッド・HOMEの詳細設定")
     tap_text("スレッド・HOMEの詳細設定")
     wait_for_activity(stock)

@@ -899,9 +899,10 @@ public final class SiteBoardGateway {
 
     private String page(String url)throws IOException{
         Response response=transport.get(url);
-        if(response.status==403&&TanukiProtocol.allowedOrigin(URI.create(url)))
-            throw new IOException("たぬき板が取得を拒否しました（HTTP 403）");
-        if(response.status!=200)throw new IOException("HTTP "+response.status);
+        if (response.status != 200) {
+            boolean tanuki = TanukiProtocol.allowedOrigin(URI.create(url));
+            throw new IOException(tanuki ? TanukiProtocol.readRejection(response.status) : "HTTP " + response.status);
+        }
         return response.text(TanukiProtocol.isRepliesUrl(URI.create(url)));
     }
     private static boolean isRanking(SiteBoardProtocol.Board board){return board!=null&&SiteBoardProtocol.FUTABA_RANKING.equals(board.url);}
@@ -1237,7 +1238,16 @@ public final class SiteBoardGateway {
             String signature=hash(identity+Arrays.asList(form.getOrDefault("subject",""),name,email,body,password).toString()+(image==null?"":hashBytes(image.bytes)));long now=android.os.SystemClock.elapsedRealtime();
             Long previous=sent.get(signature);if(previous!=null&&now-previous<120000){postError(client,"同じ投稿を直前に送信しました。スレを更新して確認してください");return;}
             if(!boardEnabled(board)){postError(client,"この板の「使用する」がオフです");return;}
-            if(plan.check!=null){Response check=transport.post(plan,plan.check);if(check.status<200||check.status>=300){postError(client,"あにまんの投稿前確認で拒否されました（HTTP "+check.status+"）。認証・投稿内容を確認してください。"+AnimanchProtocol.postingError(check.text()));return;}}
+            boolean animanch = "animanch".equals(board.kind);
+            if (plan.check != null) {
+                Response check = transport.post(plan, plan.check);
+                String reason = AnimanchProtocol.postingError(check.text());
+                if (check.status < 200 || check.status >= 300 || !reason.isEmpty()) {
+                    postError(client, "あにまんの投稿前確認で拒否されました（HTTP " + check.status
+                            + "）。本文は送信していません。" + reason);
+                    return;
+                }
+            }
             if(!boardEnabled(board)){postError(client,"この板の「使用する」がオフです");return;}
             // Once transmission starts, never automatically retry an uncertain result.
             sent.put(signature,now);if(sent.size()>256)sent.entrySet().removeIf(e->now-e.getValue()>120000);
@@ -1255,11 +1265,39 @@ public final class SiteBoardGateway {
             String rejection=board.kind.equals("futaba")&&response.status==200?SitePostProtocol.futabaRejection(answer):"";
             if(!rejection.isEmpty()){sent.remove(signature);if(selected!=null)attachments.putIfAbsent(attachmentKey,selected);postError(client,rejection);return;}
             if(TanukiProtocol.KIND.equals(board.kind)&&!TanukiProtocol.postSucceeded(response.status,answer)){
+                String reason = TanukiProtocol.postRejection(response.status, answer);
+                if (reason != null) {
+                    postError(client, reason);
+                    return;
+                }
                 postError(client,"たぬき板で投稿成功を確認できませんでした（HTTP "+response.status+"）。スレを更新して確認し、必要に応じて元サイトの投稿フォームを使用してください。");return;
             }
-            if(resultId==null||!creating&&!SitePostProtocol.success(board,id,response.status,response.location,answer)){postError(client,"投稿結果を確認できません（HTTP "+response.status+"）。再送せず、板・スレを更新して確認してください。"+(board.kind.equals("animanch")?AnimanchProtocol.postingError(answer):""));return;}
-            if(image!=null&&board.kind.equals("animanch")){
-                int number=AnimanchProtocol.postedReply(answer,resultId);if(!boardEnabled(board)){postError(client,"本文は送信済みです。「使用する」がオフになったため画像の送信を中止しました。本文を再送しないでください");return;}
+            int animanchNumber = 0;
+            if (animanch) {
+                String reason = AnimanchProtocol.postingError(answer);
+                if (reason.isEmpty() && resultId != null && response.status == 200) {
+                    try {
+                        animanchNumber = AnimanchProtocol.postedReply(answer, resultId);
+                    } catch (IOException ambiguous) {
+                        if (!creating && boardEnabled(board)) {
+                            int before = AnimanchProtocol.latestReply(html, source).orElse(0);
+                            if (before > 0) try {
+                                animanchNumber = AnimanchProtocol.confirmedReply(page(source), source, before, body);
+                            } catch (IOException unreadable) { /* Leave the outcome unknown. */ }
+                        }
+                    }
+                }
+                if (animanchNumber == 0) {
+                    postError(client, "あにまんの投稿結果を確認できません（HTTP " + response.status + "）。"
+                            + (reason.isEmpty() ? "再送せず、スレを更新して確認してください。" : reason));
+                    return;
+                }
+            } else if (resultId==null||!creating&&!SitePostProtocol.success(board,id,response.status,response.location,answer)) {
+                postError(client,"投稿結果を確認できません（HTTP "+response.status+"）。再送せず、板・スレを更新して確認してください。");
+                return;
+            }
+            if(image!=null&&animanch){
+                int number=animanchNumber;if(!boardEnabled(board)){postError(client,"本文は送信済みです。「使用する」がオフになったため画像の送信を中止しました。本文を再送しないでください");return;}
                 SitePostProtocol.Plan upload=SitePostProtocol.imageUpload(resultId,number,image);Response uploaded=transport.post(upload,upload.url);
                 if(uploaded.status<200||uploaded.status>=300){postError(client,"本文は送信済みですが、画像の送信を確認できません。本文を再送せずスレを確認してください");return;}
             }
@@ -1379,7 +1417,10 @@ public final class SiteBoardGateway {
             boolean blockCookies=SiteAuthenticationPolicy.blockCookies(host,prefs.getBoolean(BLOCK_BAKUSAI_COOKIES,false));
             boolean useCookies=!tanuki&&!blockCookies&&prefs.getBoolean("cookies:"+host,false);
             boolean useSessionCookies=!blockCookies&&(tanuki||host.endsWith(".2chan.net")||host.equals("bakusai.com"));
-            String ua=tanuki?"Haiagaru":overrideUa!=null?overrideUa:SiteAuthenticationPolicy.userAgent(host,useCookies,prefs.getString("browserUa",System.getProperty("http.agent","Haiagaru")));c.setRequestProperty("User-Agent",ua);
+            String ua = tanuki ? ViewingUserAgent.nativeBoardAgent(Haiagaru.applicationContextForExtension())
+                    : overrideUa != null ? overrideUa : SiteAuthenticationPolicy.userAgent(host, useCookies,
+                            prefs.getString("browserUa", System.getProperty("http.agent", "Haiagaru")));
+            if (ua != null) c.setRequestProperty("User-Agent", ua);
             if(useCookies){String cookie=CookieManager.getInstance().getCookie(address);if(cookie!=null&&!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}
             if(useSessionCookies&&c.getRequestProperty("Cookie")==null){String cookie=sessionCookies.header(uri);if(!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}
             if(body==null){

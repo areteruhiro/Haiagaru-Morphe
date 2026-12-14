@@ -94,6 +94,11 @@ public final class TanukiProtocolTest {
                 && "ajax".equals(mobile.fields.get("mode")), "mobile form uses UTF-8 AJAX");
         check(TanukiProtocol.postSucceeded(200, "success") && !TanukiProtocol.postSucceeded(200, "error:success"),
                 "only accept an explicit AJAX success marker");
+        check(TanukiProtocol.postRejection(200, "<b>エラー：</b>携帯端末情報を取得できませんでした。") != null
+                && TanukiProtocol.postRejection(200, "<b>確認してください</b>") == null,
+                "a terminal identity rejection remains a failed post and has a specific explanation");
+        check(TanukiProtocol.readRejection(403).contains("HTTP 403") && TanukiProtocol.readRejection(503).contains("HTTP 503"),
+                "distinguish upstream rejection and unavailability");
         check(SitePostProtocol.reply(nohara, noharaId,
                 "<meta http-equiv='Content-Type' content='text/html; charset=Shift_JIS'>" + splitForm,
                 "", "", "返信", "").charset.equals("windows-31j"), "use the site's declared form encoding");

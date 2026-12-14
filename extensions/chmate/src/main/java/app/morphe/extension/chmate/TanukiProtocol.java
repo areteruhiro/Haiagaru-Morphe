@@ -258,6 +258,24 @@ final class TanukiProtocol {
         return status == 200 && body != null && POST_SUCCESS.matcher(body.trim()).matches();
     }
 
+    static String postRejection(int status, String body) {
+        if (status != 200 || body == null || body.length() > 65536) return null;
+        String reason = Jsoup.parse(body).body().text();
+        if (reason.contains("携帯端末情報を取得できませんでした"))
+            return "たぬき板が投稿を拒否しました。投稿欄の「" + ExternalPostingDialog.TANUKI_LABEL
+                    + "」から公式フォームを開けます。";
+        return null;
+    }
+
+    static String readRejection(int status) {
+        switch (status) {
+            case 403: return "たぬき板が現在の接続からの取得を拒否しました（HTTP 403）。";
+            case 429: return "たぬき板へのアクセスが制限されています（HTTP 429）。時間をおいて再読み込みしてください。";
+            case 503: return "たぬき板は現在応答できません（HTTP 503）。時間をおいて再読み込みしてください。";
+            default: return "たぬき板から正常な応答を取得できませんでした（HTTP " + status + "）。";
+        }
+    }
+
     static boolean allowedOrigin(URI uri) {
         return "https".equalsIgnoreCase(uri.getScheme()) && boardForHost(uri.getHost()) != null
                 && uri.getUserInfo() == null && uri.getPort() == -1;
