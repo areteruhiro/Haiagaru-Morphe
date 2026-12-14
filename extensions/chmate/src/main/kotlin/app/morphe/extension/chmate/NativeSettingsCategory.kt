@@ -9,7 +9,9 @@ import android.graphics.drawable.ColorDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
@@ -32,6 +34,7 @@ internal class NativeSettingsCategory(
     private val source: String,
     private val highlight: String,
     private val english: Boolean,
+    private val rootPage: Boolean = false,
 ) {
     private val loader = host.classLoader
     private val preference = loader.loadClass("androidx.preference.Preference")
@@ -90,6 +93,8 @@ internal class NativeSettingsCategory(
 
     private val mounted = mutableListOf<Row>()
     private val rows = mutableMapOf<View, Row>()
+    private var rootActions = emptyList<Any>()
+    private var rootActionsVisible = true
     private var nextOrder = 10
     private var surface: View? = null
     private var blink: View? = null
@@ -107,22 +112,19 @@ internal class NativeSettingsCategory(
     private class Row(val view: View, val label: String, val native: Any, val toggle: Boolean,
         val key: String?, val state: StockSettings242.Toggle?) {
         var rendered: List<Any?>? = null
+        var order: Int = -1
     }
 
     fun bind(pageTitle: String) {
-        val existing = (listOf("version", "updates", "quick", "more") + SettingsArea.entries.map { it.name })
-            .map { checkNotNull(find.invoke(screen, "haiagaru.settings.$it")) }
-        fun prepare(items: List<BoundSetting>): Boolean {
-            var found = false
-            for (item in items) {
-                row(item)
-                val descendant = item.children?.let(::prepare) == true
-                found = found || item.label == highlight || descendant
+        if (!rootPage) {
+            listOf("version", "updates", "quick").forEach { key ->
+                find.invoke(screen, "haiagaru.settings.$key")?.let { remove.invoke(screen, it) }
             }
-            return found
+        } else {
+            rootActions = listOf("version", "updates", "quick").mapNotNull { key ->
+                find.invoke(screen, "haiagaru.settings.$key")
+            }
         }
-        prepare(modelRows())
-        existing.forEach { remove.invoke(screen, it) }
         title.invoke(screen, pageTitle)
         host.title = pageTitle
         refresh()
@@ -260,6 +262,62 @@ internal class NativeSettingsCategory(
         visit(root)
     }
 
+    private var pressedOption: Row? = null
+    private var pressedX = 0f
+    private var pressedY = 0f
+
+    fun touch(event: MotionEvent): Boolean {
+        val stock = stock242 ?: return false
+        val root = surface ?: return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pressedOption = null
+                val at = IntArray(2).also(root::getLocationOnScreen)
+                val x = event.rawX - at[0]
+                val y = event.rawY - at[1]
+                if (x < 0 || x >= root.width || y < 0 || y >= root.height) return false
+                val search = inlineSearch
+                if (search != null) {
+                    val searchAt = IntArray(2).also(search::getLocationOnScreen)
+                    if (event.rawY >= searchAt[1] && event.rawY < searchAt[1] + search.height) return false
+                }
+                val key = stock.optionAt(y) ?: return false
+                pressedOption = mounted.firstOrNull { it.key == key && it.view !is SettingsSection }
+                pressedX = event.rawX
+                pressedY = event.rawY
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val slop = ViewConfiguration.get(host).scaledTouchSlop
+                if (kotlin.math.abs(event.rawX - pressedX) > slop || kotlin.math.abs(event.rawY - pressedY) > slop)
+                    pressedOption = null
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> pressedOption = null
+            MotionEvent.ACTION_UP -> {
+                val target = pressedOption
+                pressedOption = null
+                if (target != null && target in mounted &&
+                    event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()) {
+                    root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    showOption(target, root)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun showOption(target: Row, root: View) {
+        pendingHighlight = target.view
+        inlineSearch?.let { search ->
+            if (search.text.isNotEmpty()) search.setText("")
+            val input = host.getSystemService(Activity.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            input?.hideSoftInputFromWindow(search.windowToken, 0)
+            search.clearFocus()
+        } ?: run { query = "" }
+        root.post { if (surface === root) refresh() }
+    }
+
     /** Long-press a filtered option to clear the query, locate it in the full
      * category, and flash the exact ChMate preference row blue. */
     private fun bindOptionLongPress(itemView: View, root: View) {
@@ -275,15 +333,7 @@ internal class NativeSettingsCategory(
             val target = mounted.getOrNull(currentPosition)?.takeIf { it.label == currentTitle }
                 ?: mounted.firstOrNull { it.label == currentTitle && it.view !is SettingsSection }
                 ?: return@setOnLongClickListener false
-            pendingHighlight = target.view
-            inlineSearch?.let { search ->
-                if (search.text.isNotEmpty()) search.setText("")
-                val input = host.getSystemService(Activity.INPUT_METHOD_SERVICE)
-                    as? android.view.inputmethod.InputMethodManager
-                input?.hideSoftInputFromWindow(search.windowToken, 0)
-                search.clearFocus()
-            } ?: run { query = ""; refresh() }
-            root.post { if (surface === root) refresh() }
+            showOption(target, root)
             true
         }
     }
@@ -310,13 +360,15 @@ internal class NativeSettingsCategory(
     }
 
     private fun bindSearchField(view: View) {
-        val field = NativeSettingsSearchBar.mount(host, view, if (english)
-            "Search settings in this category" else "この画面の設定を検索") ?: return
+        val hint = if (rootPage) {
+            if (english) "Search settings" else "設定を検索"
+        } else if (english) "Search settings in this category" else "この画面の設定を検索"
+        val field = NativeSettingsSearchBar.mount(host, view, hint) ?: return
         if (inlineSearch === field) return
         inlineSearch?.removeTextChangedListener(searchWatcher)
         inlineSearch = field
-        field.hint = if (english) "Search settings in this category" else "この画面の設定を検索"
-        field.contentDescription = if (english) "Search settings in this category" else "この画面の設定を検索"
+        field.hint = hint
+        field.contentDescription = hint
         field.setText(query)
         field.addTextChangedListener(searchWatcher)
     }
@@ -358,14 +410,28 @@ internal class NativeSettingsCategory(
     private fun refresh() {
         val customized = SettingsProfiles.customizedKeys(host)
         var changed = false
-        fun collect(items: List<BoundSetting>, inheritedMatch: Boolean = false): List<Row> {
-            val result = mutableListOf<Row>()
-            for (item in items) {
+        val items = modelRows()
+        fun flatten(items: List<BoundSetting>): List<BoundSetting> =
+            items.flatMap { listOf(it) + flatten(it.children.orEmpty()) }
+        val all = flatten(items)
+        val displayed = if (query.isBlank()) all else
+            all.mapNotNull { item -> item.searchRank(query)?.let { it to item } }
+                .sortedBy { it.first }.map { it.second }
+        val showActions = query.isBlank()
+        if (rootActionsVisible != showActions) {
+            rootActionsVisible = showActions
+            rootActions.forEach { if (showActions) add.invoke(screen, it) else remove.invoke(screen, it) }
+            changed = true
+        }
+        val visible = displayed.mapIndexed { index, item ->
                 val row = row(item)
                 val view = row.view
-                val ownMatch = query.isBlank() || inheritedMatch || SettingsSections.matches(
-                    item.searchableLabel + " " + item.description, query)
-                val section = view as? SettingsSection
+                val desiredOrder = index + 10
+                if (row.order != desiredOrder) {
+                    order.invoke(row.native, desiredOrder)
+                    row.order = desiredOrder
+                    changed = true
+                }
                 val value = when (view) {
                     is Spinner -> view.selectedItem?.toString().orEmpty()
                     is EditText -> if ((view.inputType and android.text.InputType.TYPE_MASK_VARIATION) in passwordTypes) "" else view.text.toString()
@@ -373,20 +439,16 @@ internal class NativeSettingsCategory(
                     is SettingsSection -> if (!view.available.asBoolean) view.unavailableMessage else ""
                     else -> ""
                 }
-                val toggleState = if (row.toggle) {
-                    val on = (view as CompoundButton).isChecked
-                    if (english) if (on) "Current: On" else "Current: Off"
-                    else if (on) "現在: オン" else "現在: オフ"
-                } else ""
+                val button = if (row.toggle) view as CompoundButton else null
+                val isChecked = button?.isChecked
                 val settingKey = view.getTag(SettingLinkEntry.KEY_TAG) as? String
                 val custom = settingKey != null && settingKey in customized
                 val status = if (custom) {
-                    val label = if (english) "🟠 Custom value" else "🟠 個別設定"
-                    if (toggleState.isEmpty()) label else "$toggleState　$label"
-                } else toggleState
+                    if (english) "🟠 Custom value" else "🟠 個別設定"
+                } else ""
                 val description = listOf(status, value, item.description)
                     .filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
-                val rendered = listOf(item.label, description, item.enabled, toggleState)
+                val rendered = listOf(item.label, description, item.enabled, isChecked)
                 if (rendered != row.rendered) {
                     row.rendered = rendered
                     changed = true
@@ -394,20 +456,12 @@ internal class NativeSettingsCategory(
                     summary.invoke(row.native, description)
                     enabled.invoke(row.native, item.enabled)
                 }
-                if (row.toggle) {
-                    val button = view as CompoundButton
-                    checked.invoke(row.native, button.isChecked)
+                if (isChecked != null) {
+                    checked.invoke(row.native, isChecked)
                     row.state?.sync()
                 }
-                val children = collect(item.children.orEmpty(), ownMatch)
-                if (query.isBlank() || ownMatch || children.isNotEmpty()) {
-                    result.add(row)
-                    result.addAll(children)
-                }
-            }
-            return result
+                row
         }
-        val visible = collect(modelRows())
         val wanted = visible.toSet()
         mounted.filterNot { it in wanted }.forEach { remove.invoke(screen, it.native) }
         val present = mounted.toSet()

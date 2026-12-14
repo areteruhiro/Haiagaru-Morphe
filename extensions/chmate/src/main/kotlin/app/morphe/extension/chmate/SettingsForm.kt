@@ -71,6 +71,17 @@ internal data class BoundSetting(
         label + " " + (control.getTag(SettingsSection.KEYWORDS_TAG) as? String).orEmpty()
 }
 
+/** Shared option search rules for both settings interfaces. */
+internal fun BoundSetting.searchRank(query: String): Int? {
+    if (control !is CompoundButton && control !is Button && control !is EditText &&
+        control !is Spinner && !control.hasOnClickListeners()) return null
+    return when {
+        SettingsSections.matches(label, query) -> 0
+        SettingsSections.matches(searchableLabel, query) -> 1
+        else -> null
+    }
+}
+
 /** Paragraphs belong below the field, never inside its floating label. */
 internal fun labeledSetting(control: View, text: String): BoundSetting {
     val detailed = text.contains('\n') || text.length > 100
