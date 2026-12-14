@@ -242,14 +242,10 @@ internal class SettingsScreenController(
             val searchGroups = currentCategory?.let { listOf(it) } ?: groups
             for (group in searchGroups) {
                 flattenedSettingsRows(body(group.source)).forEach {
-                    val control = it.control
-                    val actionable = control is android.widget.CompoundButton ||
-                        control is android.widget.Button || control is android.widget.EditText ||
-                        control is android.widget.Spinner || control.hasOnClickListeners()
-                    if (!actionable) return@forEach
-                    if (SettingsSections.matches(it.label, searchQuery)) exact.add(group to it)
-                    else if (SettingsSections.matches(it.searchableLabel, searchQuery))
-                        related.add(group to it)
+                    when (it.searchRank(searchQuery)) {
+                        0 -> exact.add(group to it)
+                        1 -> related.add(group to it)
+                    }
                 }
                 withFrameNanos { }
             }
@@ -439,8 +435,12 @@ internal fun settingsGroups() = listOf(
     SettingsGroup("ID・ワッチョイ検索", "ID and Wacchoi search", "必死チェッカー、ワッチョイ検索", "ID checker and Wacchoi search", SettingsArea.TOOLS, "CHECKER"),
     SettingsGroup("履歴・コピーした文章", "History and copied text", "閲覧・書き込み・検索の履歴", "Browsing, posting and search history", SettingsArea.TOOLS, "HISTORY"),
     SettingsGroup("バックアップ・機種変更", "Backup and transfer", "バックアップ、復元、MEGA同期", "Backups, restore and MEGA sync", SettingsArea.TOOLS, "BACKUP"),
-    SettingsGroup("アプリの基本設定", "App basics", "言語、広告、設定リンク、追加画面のタブ", "Language, ads, setting links and tool tabs", SettingsArea.APP, "GENERAL"),
-    SettingsGroup("通信・外部板", "Network and external boards", "外部板の認証、接続、取得間隔", "Board sign-in, connections and refresh intervals", SettingsArea.APP, "ADVANCED"),
+    SettingsGroup("基本設定", "App basics", "広告、設定リンク、保存容量", "Ads, setting links and storage", SettingsArea.APP, "GENERAL"),
+    SettingsGroup("言語", "Language", "設定画面の表示言語", "Settings display language", SettingsArea.APP, "LANGUAGE"),
+    SettingsGroup("タブレット", "Tablet", "画面の切り替え、タブとグループ化", "Layout switching, tabs and groups", SettingsArea.APP, "TABLET"),
+    SettingsGroup("通知", "Notifications", "新着通知、スレの監視、通知音", "New replies, watched threads and sounds", SettingsArea.APP, "NOTIFICATIONS"),
+    SettingsGroup("外部板", "External boards", "外部板一覧、サイト別の利用・認証設定", "Board list, site options and sign-in", SettingsArea.APP, "EXTERNAL"),
+    SettingsGroup("通信", "Network", "接続、Cookie、取得間隔", "Connections, cookies and refresh intervals", SettingsArea.APP, "ADVANCED"),
     SettingsGroup("テーマ", "Themes", "昼・夜テーマとAMOLEDブラック", "Day, night and AMOLED black themes", SettingsArea.APP, "THEME"),
     SettingsGroup("エキスパート設定", "Expert settings", "実験的な機能と詳しい動作設定", "Experimental features and advanced behavior", SettingsArea.APP, "EXPERT"),
 )

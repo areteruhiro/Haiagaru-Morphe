@@ -1783,6 +1783,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchNgEditGesture(packageMetadata.versionName)
         patchViewingUserAgent(packageMetadata.versionName)
         patchReadingChallenge(packageMetadata.versionName)
+        patchReadingAccessError(packageMetadata.versionName)
         patchToolbarIcons(packageMetadata.versionName)
         patchHiddenNgMenu(packageMetadata.versionName)
         patchNativeUploadHistory(packageMetadata.versionName)
@@ -6132,6 +6133,11 @@ val haiagaruPatch = resourcePatch(
                     setAttributeNS(ANDROID_XML_NAMESPACE,"android:name",permission)
                 })
             }
+            application.appendChild(document.createElement("service").apply {
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.SikiSyncJob")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:permission","android.permission.BIND_JOB_SERVICE")
+            })
             application.appendChild(document.createElement("service").apply {
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.ThreadWatchService")
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")
