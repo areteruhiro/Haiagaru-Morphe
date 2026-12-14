@@ -1784,6 +1784,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchViewingUserAgent(packageMetadata.versionName)
         patchReadingChallenge(packageMetadata.versionName)
         patchReadingAccessError(packageMetadata.versionName)
+        patchEdgeBoardMenu(packageMetadata.versionName)
         patchToolbarIcons(packageMetadata.versionName)
         patchHiddenNgMenu(packageMetadata.versionName)
         patchNativeUploadHistory(packageMetadata.versionName)

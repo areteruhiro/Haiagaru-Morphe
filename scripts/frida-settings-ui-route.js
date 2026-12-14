@@ -55,6 +55,15 @@ rpc.exports = {
             .putString('renderer', 'chmate').apply());
     },
     clear() { return onMain(() => { routes = []; }); },
+    dispose() {
+        return onMain(app => {
+            if (observer) {
+                app.unregisterActivityLifecycleCallbacks(observer);
+                observer.$dispose();
+                observer = null;
+            }
+        });
+    },
     assertdirect() {
         if (!routes.some(([event, name]) => event === 'resumed' && name === HAIAGARU)
             || routes.filter(([event, name]) => event === 'created' && name === STOCK).length > 1)
