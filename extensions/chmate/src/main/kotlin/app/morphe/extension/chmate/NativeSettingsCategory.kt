@@ -62,14 +62,17 @@ internal class NativeSettingsCategory(
     private val stock242 = if (version == 242) StockSettings242(host, fragment, screen) else null
     private val flatIndex = android.os.Build.VERSION.SDK_INT <= 27
     private val categories = if (rootPage) settingsGroups() else emptyList()
-    private val categoryHeadings = categories.associateWith { category ->
-        SettingsSection.add(LinearLayout(host), category.title(english), category.enSummary.takeIf { english } ?: category.summary, false)
-    }
-    private val categoryBodies by lazy(LazyThreadSafetyMode.NONE) {
+    private val categoryHeadings by lazy(LazyThreadSafetyMode.NONE) {
         categories.associateWith { category ->
-            Haiagaru.settingsCategory(host, category.source).also(::prepareSettingsBindings)
+            SettingsSection.add(LinearLayout(host), category.title(english),
+                if (english) category.enSummary else category.summary, false)
         }
     }
+    private val categoryBodies = mutableMapOf<SettingsGroup, LinearLayout>()
+    private fun categoryBody(category: SettingsGroup) =
+        categoryBodies.getOrPut(category) {
+            Haiagaru.settingsCategory(host, category.source).also(::prepareSettingsBindings)
+        }
     private val categoryDetails = categories.associateWith { category ->
         Button(host).apply {
             text = if (english) "${category.title(true)} details" else "${category.title(false)}の詳細設定"
@@ -91,7 +94,9 @@ internal class NativeSettingsCategory(
             val next = s?.toString().orEmpty().take(160)
             if (query == next) return
             query = next
-            scheduleRefresh(if (next.isEmpty()) 0L else 140L)
+            surface?.removeCallbacks(loadSearchCategory)
+            searchOrder = emptyList()
+            scheduleRefresh(if (next.isBlank()) 0L else 110L)
         }
         override fun afterTextChanged(s: Editable?) = Unit
     }
@@ -100,8 +105,8 @@ internal class NativeSettingsCategory(
         setOnClickListener {
             val body = model
             val hierarchy = if (body != null) SettingsCopy.hierarchy(NativeSettingsPage.title(source, english), body)
-            else categoryBodies.entries.joinToString("\n") { (category, body) ->
-                SettingsCopy.hierarchy(category.title(english), body)
+            else categories.joinToString("\n") { category ->
+                SettingsCopy.hierarchy(category.title(english), categoryBody(category))
             }
             SettingsCopy.copy(host, "Haiagaru設定\n$hierarchy")
         }
@@ -127,6 +132,20 @@ internal class NativeSettingsCategory(
     }
     private var customizedKeys: Set<String>? = null
     private var settingsChanged = false
+    private var searchOrder = emptyList<SettingsGroup>()
+    private val searchRows = mutableMapOf<SettingsGroup, List<BoundSetting>>()
+    private val loadSearchCategory = Runnable {
+        if (surface == null || host.isFinishing || query.isBlank()) return@Runnable
+        val started = android.os.SystemClock.uptimeMillis()
+        for (category in searchOrder) {
+            if (category in categoryBodies) continue
+            categoryBody(category)
+            if (android.os.SystemClock.uptimeMillis() - started >= 8) break
+        }
+        // Category creation can register additional setting defaults.
+        customizedKeys = null
+        refresh(reuseSearchRows = true)
+    }
     private val update = Runnable { refresh() }
     private fun scheduleRefresh(delay: Long = 32L) {
         surface?.let {
@@ -184,7 +203,7 @@ internal class NativeSettingsCategory(
         applyLegacyActionBarInset(view)
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         Haiagaru.onSettingsResume(host)
-        if (!rootPage) view.postOnAnimation {
+        if (!rootPage || query.isNotBlank()) view.postOnAnimation {
             // Allow ChMate to present the destination before inflating its settings.
             view.post {
                 if (surface !== view || host.isFinishing) return@post
@@ -218,6 +237,8 @@ internal class NativeSettingsCategory(
         titleLayoutListener?.let { listener -> NativeSettingsNavigation.recycler(view)?.removeOnLayoutChangeListener(listener) }
         titleLayoutListener = null
         view.removeCallbacks(update)
+        view.removeCallbacks(loadSearchCategory)
+        searchRows.clear()
         preferences.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) }
         NativeSettingsSearchBar.remove(host)
         if (insetView === view) {
@@ -469,8 +490,19 @@ internal class NativeSettingsCategory(
             }
         }
 
-    private fun refresh() {
+    private fun refresh() = refresh(reuseSearchRows = false)
+
+    private fun refresh(reuseSearchRows: Boolean) {
+        if (!reuseSearchRows) searchRows.clear()
         val indexOnly = rootPage && !flatIndex && query.isBlank()
+        val terms = query.takeIf { it.isNotBlank() }?.let { SettingsSearchTerms.Query(it) }
+        if (rootPage && !flatIndex && terms != null && categoryBodies.size < categories.size) {
+            if (searchOrder.isEmpty()) searchOrder = categories.prioritizedForSearch(terms, english, searchTexts)
+            surface?.let {
+                it.removeCallbacks(loadSearchCategory)
+                it.postOnAnimation(loadSearchCategory)
+            }
+        }
         var changed = false
         fun flatten(items: List<BoundSetting>): List<BoundSetting> =
             items.flatMap { listOf(it) + flatten(it.children.orEmpty()) }
@@ -487,8 +519,13 @@ internal class NativeSettingsCategory(
             }
             else -> {
                 val destinations = mutableMapOf<View, String>()
-                val items = categoryBodies.flatMap { (category, body) ->
-                    val options = flatten(settingsRows(body))
+                val items = categories.flatMap { category ->
+                    val body = if (flatIndex) categoryBody(category) else categoryBodies[category]
+                    val options = when {
+                        body == null -> emptyList()
+                        flatIndex -> flatten(settingsRows(body))
+                        else -> searchRows.getOrPut(category) { flatten(settingsRows(body)) }
+                    }
                     val button = categoryDetails.getValue(category)
                     val details = BoundSetting(button, button.text.toString())
                     if (query.isBlank()) {
@@ -506,8 +543,7 @@ internal class NativeSettingsCategory(
         }
         val customized = if (indexOnly) emptySet() else
             customizedKeys ?: SettingsProfiles.customizedKeys(host).also { customizedKeys = it }
-        val displayed = if (query.isBlank()) visibleItems else {
-            val terms = SettingsSearchTerms.Query(query)
+        val displayed = if (terms == null) visibleItems else {
             visibleItems.asSequence().filter { it.available() }.mapNotNull { item ->
                 item.searchRank(terms, searchTexts)?.let { it to item }
             }.sortedBy { it.first }.map { it.second }.toList()

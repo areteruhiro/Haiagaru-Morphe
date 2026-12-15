@@ -39,6 +39,7 @@ public final class SettingsSearchTerms {
     };
     private static final Map<String,String> ALIASES = new HashMap<>();
     private static final Pattern WORDS;
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern HIT=Pattern.compile(""), MISS=Pattern.compile("(?!)");
     static {
         for (String[] group : GROUPS) for (String alias : group) ALIASES.put(fold(alias), group[0]);
@@ -59,7 +60,7 @@ public final class SettingsSearchTerms {
             char c = text.charAt(i);
             result.append(c >= '\u30a1' && c <= '\u30f6' ? (char)(c - 0x60) : c);
         }
-        return result.toString().trim().replaceAll("\\s+", " ");
+        return WHITESPACE.matcher(result.toString().trim()).replaceAll(" ");
     }
     static String normalize(String value) {
         return normalizeFolded(fold(value));

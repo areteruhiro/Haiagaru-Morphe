@@ -58,7 +58,7 @@ object NativeSettingsPage {
     }
 
     private fun selected(host: Activity): SettingsGroup? {
-        val source = host.intent.getStringExtra(CATEGORY)
+        val source = host.intent.getStringExtra(CATEGORY) ?: return null
         return if (source == DETAILS) detailsGroup else settingsGroups().firstOrNull { it.source == source }
     }
 
