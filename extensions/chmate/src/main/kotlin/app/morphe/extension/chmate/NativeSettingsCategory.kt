@@ -65,8 +65,10 @@ internal class NativeSettingsCategory(
     private val categoryHeadings = categories.associateWith { category ->
         SettingsSection.add(LinearLayout(host), category.title(english), category.enSummary.takeIf { english } ?: category.summary, false)
     }
-    private val categoryBodies = categories.associateWith { category ->
-        Haiagaru.settingsCategory(host, category.source).also(::prepareSettingsBindings)
+    private val categoryBodies by lazy(LazyThreadSafetyMode.NONE) {
+        categories.associateWith { category ->
+            Haiagaru.settingsCategory(host, category.source).also(::prepareSettingsBindings)
+        }
     }
     private val categoryDetails = categories.associateWith { category ->
         Button(host).apply {
@@ -435,32 +437,40 @@ internal class NativeSettingsCategory(
         }
 
     private fun refresh() {
-        val customized = SettingsProfiles.customizedKeys(host)
+        val indexOnly = rootPage && !flatIndex && query.isBlank()
         var changed = false
         fun flatten(items: List<BoundSetting>): List<BoundSetting> =
             items.flatMap { listOf(it) + flatten(it.children.orEmpty()) }
         val copy = BoundSetting(copyPath, copyPath.text.toString())
-        val visibleItems = if (model != null) flatten(settingsRows(model)) + copy else {
-            val destinations = mutableMapOf<View, String>()
-            val items = categoryBodies.flatMap { (category, body) ->
-                val options = settingsRows(body)
-                val detailsButton = categoryDetails.getValue(category)
-                val details = BoundSetting(detailsButton, detailsButton.text.toString())
-                if (query.isBlank()) {
-                    val heading = BoundSetting(categoryHeadings.getValue(category), category.title(english),
+        val visibleItems = when {
+            model != null -> flatten(settingsRows(model)) + copy
+            indexOnly -> {
+                detailDestinations = emptyMap()
+                categories.map { category ->
+                    BoundSetting(categoryDetails.getValue(category), category.title(english),
                         description = if (english) category.enSummary else category.summary)
-                    if (flatIndex) listOf(heading) + flatten(options) + details
-                    else listOf(details.copy(label = category.title(english),
-                        description = if (english) category.enSummary else category.summary))
-                } else {
-                    val searchable = flatten(options)
-                    for (row in searchable) destinations[row.control] = category.source
-                    searchable + details
-                }
+                } + copy
             }
-            detailDestinations = destinations
-            items + copy + if (query.isBlank()) emptyList() else homeSearchActions
+            else -> {
+                val destinations = mutableMapOf<View, String>()
+                val items = categoryBodies.flatMap { (category, body) ->
+                    val options = flatten(settingsRows(body))
+                    val button = categoryDetails.getValue(category)
+                    val details = BoundSetting(button, button.text.toString())
+                    if (query.isBlank()) {
+                        val heading = BoundSetting(categoryHeadings.getValue(category), category.title(english),
+                            description = if (english) category.enSummary else category.summary)
+                        listOf(heading) + options + details
+                    } else {
+                        for (row in options) destinations[row.control] = category.source
+                        options + details
+                    }
+                }
+                detailDestinations = destinations
+                items + copy + if (query.isBlank()) emptyList() else homeSearchActions
+            }
         }
+        val customized = if (indexOnly) emptySet() else SettingsProfiles.customizedKeys(host)
         val displayed = if (query.isBlank()) visibleItems else
             visibleItems.filter { it.available() }.mapNotNull { item -> item.searchRank(query)?.let { it to item } }
                 .sortedBy { it.first }.map { it.second }
