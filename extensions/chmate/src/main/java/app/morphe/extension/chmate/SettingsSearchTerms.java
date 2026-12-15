@@ -62,7 +62,11 @@ public final class SettingsSearchTerms {
         return result.toString().trim().replaceAll("\\s+", " ");
     }
     static String normalize(String value) {
-        Matcher matcher = WORDS.matcher(fold(value));
+        return normalizeFolded(fold(value));
+    }
+
+    private static String normalizeFolded(String folded) {
+        Matcher matcher = WORDS.matcher(folded);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) matcher.appendReplacement(result, Matcher.quoteReplacement(ALIASES.get(matcher.group())));
         matcher.appendTail(result);
@@ -90,6 +94,40 @@ public final class SettingsSearchTerms {
         for (String word : fold(query).split("[\\s・、]+"))
             if (!word.isEmpty() && literal.contains(word)) return true;
         return false;
+    }
+
+    static final class Query {
+        private static final Pattern SEPARATORS = Pattern.compile("[\\s・、]+");
+        private final String[] literal, aliases;
+
+        Query(String value) {
+            String query = fold(value);
+            literal = SEPARATORS.split(query);
+            aliases = SEPARATORS.split(normalizeFolded(query));
+        }
+
+        int match(String value, Map<String, SearchText> cache) {
+            SearchText text = cache.computeIfAbsent(value, SearchText::new);
+            int originals = hits(text.literal, literal);
+            if (originals == literal.length && originals != 0) return 2;
+            int normalized = hits(text.aliases, aliases);
+            if (normalized == aliases.length && normalized != 0) return 2;
+            return (originals | normalized) != 0 ? 1 : 0;
+        }
+
+        private static int hits(String text, String[] words) {
+            int count = 0;
+            for (String word : words) if (!word.isEmpty() && text.contains(word)) count++;
+            return count;
+        }
+    }
+
+    static final class SearchText {
+        final String literal, aliases;
+        SearchText(String text) {
+            literal = fold(text);
+            aliases = normalizeFolded(literal);
+        }
     }
 
     /** Only expand literal native preference queries; each word can match independently. */

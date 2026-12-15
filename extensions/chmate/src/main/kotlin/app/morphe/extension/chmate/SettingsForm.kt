@@ -85,6 +85,21 @@ internal fun BoundSetting.searchRank(query: String): Int? {
     }
 }
 
+internal fun BoundSetting.searchRank(
+    query: SettingsSearchTerms.Query,
+    cache: MutableMap<String, SettingsSearchTerms.SearchText>,
+): Int? {
+    if (control !is CompoundButton && control !is Button && control !is EditText &&
+        control !is Spinner && control !is SeekBar && !control.hasOnClickListeners()) return null
+    val title = query.match(label, cache)
+    if (title == 2) return 0
+    val keywords = query.match(searchableLabel, cache)
+    if (keywords == 2) return 1
+    if (description.isNotBlank() && query.match("$label $description", cache) == 2) return 2
+    if (keywords == 1) return 3
+    return if (description.isNotBlank() && query.match(description, cache) != 0) 4 else null
+}
+
 /** Root actions live outside the category forms but use the same search and click behavior. */
 internal fun settingsHomeSearchActions(
     host: android.app.Activity,

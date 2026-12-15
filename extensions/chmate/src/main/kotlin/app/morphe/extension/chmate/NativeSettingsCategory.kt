@@ -88,8 +88,10 @@ internal class NativeSettingsCategory(
     private val searchWatcher = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-            query = s?.toString().orEmpty().take(160)
-            surface?.let { it.removeCallbacks(update); it.post(update) }
+            val next = s?.toString().orEmpty().take(160)
+            if (query == next) return
+            query = next
+            scheduleRefresh(if (next.isEmpty()) 0L else 140L)
         }
         override fun afterTextChanged(s: Editable?) = Unit
     }
@@ -119,11 +121,24 @@ internal class NativeSettingsCategory(
     private var pendingHighlight: View? = null
     private var titleLayoutListener: View.OnLayoutChangeListener? = null
     private val preferences = settingsScreenPreferences(host)
+    private val searchTexts = object : LinkedHashMap<String, SettingsSearchTerms.SearchText>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SettingsSearchTerms.SearchText>?): Boolean =
+            size > 2048
+    }
+    private var customizedKeys: Set<String>? = null
     private var settingsChanged = false
     private val update = Runnable { refresh() }
+    private fun scheduleRefresh(delay: Long = 32L) {
+        surface?.let {
+            it.removeCallbacks(update)
+            it.postDelayed(update, delay)
+        }
+    }
+
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         settingsChanged = true
-        surface?.let { it.removeCallbacks(update); it.post(update) }
+        customizedKeys = null
+        scheduleRefresh()
     }
     private val themedContext = context
     private var insetView: View? = null
@@ -131,7 +146,11 @@ internal class NativeSettingsCategory(
 
     private class Row(val view: View, val label: String, val native: Any, val toggle: Boolean,
         val key: String?, val state: StockSettings242.Toggle?) {
-        var rendered: List<Any?>? = null
+        var initialized = false
+        var renderedTitle: String? = null
+        var renderedDescription: String? = null
+        var renderedEnabled = true
+        var renderedChecked: Boolean? = null
         var order: Int = -1
     }
 
@@ -415,7 +434,7 @@ internal class NativeSettingsCategory(
         val key = stock242?.key(native, nextOrder)
         val state = if (control is CompoundButton && isToggle && key != null)
             checkNotNull(stock242).toggle(key, control) {
-                surface?.let { it.removeCallbacks(update); it.post(update) }
+                scheduleRefresh()
             } else null
         val category = categoryDetails.entries.firstOrNull { it.value === control }?.key
         if (category != null) {
@@ -427,7 +446,7 @@ internal class NativeSettingsCategory(
             val button = control as CompoundButton
             if (button.isEnabled && button.isChecked != desired) button.performClick()
             // Let the native row commit its state first, then update dependent rows.
-            surface?.post(update)
+            scheduleRefresh()
             button.isChecked == desired
         }) else if (!isToggle && control !is SettingsSection) click.invoke(native, callback(clickType) {
             if (item.available() && control.isEnabled) {
@@ -485,10 +504,14 @@ internal class NativeSettingsCategory(
                 items + copy + if (query.isBlank()) emptyList() else homeSearchActions
             }
         }
-        val customized = if (indexOnly) emptySet() else SettingsProfiles.customizedKeys(host)
-        val displayed = if (query.isBlank()) visibleItems else
-            visibleItems.filter { it.available() }.mapNotNull { item -> item.searchRank(query)?.let { it to item } }
-                .sortedBy { it.first }.map { it.second }
+        val customized = if (indexOnly) emptySet() else
+            customizedKeys ?: SettingsProfiles.customizedKeys(host).also { customizedKeys = it }
+        val displayed = if (query.isBlank()) visibleItems else {
+            val terms = SettingsSearchTerms.Query(query)
+            visibleItems.asSequence().filter { it.available() }.mapNotNull { item ->
+                item.searchRank(terms, searchTexts)?.let { it to item }
+            }.sortedBy { it.first }.map { it.second }.toList()
+        }
         val showActions = query.isBlank()
         if (rootActionsVisible != showActions) {
             rootActionsVisible = showActions
@@ -520,18 +543,28 @@ internal class NativeSettingsCategory(
                 } else ""
                 val description = listOf(status, value, item.description)
                     .filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
-                val rendered = listOf(item.label, description, item.enabled, isChecked)
-                if (rendered != row.rendered) {
-                    row.rendered = rendered
-                    changed = true
+                if (!row.initialized || row.renderedTitle != item.label) {
                     title.invoke(row.native, item.label)
-                    summary.invoke(row.native, description)
-                    enabled.invoke(row.native, item.enabled)
-                    if (isChecked != null) {
-                        checked.invoke(row.native, isChecked)
-                        row.state?.sync()
-                    }
+                    row.renderedTitle = item.label
+                    changed = true
                 }
+                if (!row.initialized || row.renderedDescription != description) {
+                    summary.invoke(row.native, description)
+                    row.renderedDescription = description
+                    changed = true
+                }
+                if (!row.initialized || row.renderedEnabled != item.enabled) {
+                    enabled.invoke(row.native, item.enabled)
+                    row.renderedEnabled = item.enabled
+                    changed = true
+                }
+                if (isChecked != null && (!row.initialized || row.renderedChecked != isChecked)) {
+                    checked.invoke(row.native, isChecked)
+                    row.state?.sync()
+                    row.renderedChecked = isChecked
+                    changed = true
+                }
+                row.initialized = true
                 row
         }
         val wanted = visible.toSet()
@@ -566,7 +599,7 @@ internal class NativeSettingsCategory(
                     control.setSelection(choice)
                     control.onItemSelectedListener?.onItemSelected(control, null, choice, control.getItemIdAtPosition(choice))
                     dialog.dismiss()
-                    refresh()
+                    scheduleRefresh()
                 }.setNegativeButton(android.R.string.cancel, null).show()
             is EditText, is SeekBar, is ImageView -> HaiagaruDialog.Builder(host).setTitle(item.label)
                 .setView(SettingsTabUi.composeView(host) {
@@ -574,9 +607,9 @@ internal class NativeSettingsCategory(
                         val form = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(item) }
                         BoundSettingRow(form.value) { form.value = item.refreshed() }
                     }
-                }).setPositiveButton(android.R.string.ok, null).setOnDismissListener { refresh() }.show()
+                }).setPositiveButton(android.R.string.ok, null).setOnDismissListener { scheduleRefresh() }.show()
             is TextView -> {
-                if (control.performClick()) { refresh(); return }
+                if (control.performClick()) { scheduleRefresh(); return }
                 val text = control.text as? android.text.Spanned
                 val urls = text?.getSpans(0, text.length, android.text.style.URLSpan::class.java).orEmpty()
                 if (urls.size == 1) host.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[0].url)))
@@ -587,7 +620,7 @@ internal class NativeSettingsCategory(
             }
             else -> control.performClick()
         }
-        refresh()
+        scheduleRefresh()
     }
 
     fun scrollEdge(view: View, bottom: Boolean) {
