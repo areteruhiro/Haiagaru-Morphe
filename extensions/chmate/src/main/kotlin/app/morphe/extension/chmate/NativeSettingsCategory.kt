@@ -152,23 +152,26 @@ internal class NativeSettingsCategory(
 
     fun attach(view: View) {
         surface = view
-        installOptionLongPress(view)
-        optionGlobalLayoutListener?.let { previous ->
-            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnGlobalLayoutListener(previous)
+        if (stock242 == null) {
+            installOptionLongPress(view)
+            enableFullPreferenceTitles(view)
+            if (optionAttachList == null) {
+                optionGlobalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+                    if (surface === view) bindVisibleOptionLongPress(view)
+                }.also(view.viewTreeObserver::addOnGlobalLayoutListener)
+            }
         }
-        optionGlobalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
-            if (surface === view) bindVisibleOptionLongPress(view)
-        }.also(view.viewTreeObserver::addOnGlobalLayoutListener)
-        view.post { if (surface === view) bindVisibleOptionLongPress(view) }
-        enableFullPreferenceTitles(view)
         bindSearchField(view)
         applyLegacyActionBarInset(view)
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         Haiagaru.onSettingsResume(host)
-        if (!rootPage) view.post {
-            if (surface !== view) return@post
-            refresh()
-            if (highlight.isNotEmpty()) reveal(view)
+        if (!rootPage) view.postOnAnimation {
+            // Allow ChMate to present the destination before inflating its settings.
+            view.post {
+                if (surface !== view || host.isFinishing) return@post
+                refresh()
+                if (highlight.isNotEmpty()) reveal(view)
+            }
         }
     }
 
@@ -205,7 +208,7 @@ internal class NativeSettingsCategory(
         }
         if (settingsChanged) {
             settingsChanged = false
-            Haiagaru.settingsClosed()
+            NativeSettingsPage.scheduleHomeRefresh()
         }
     }
 
@@ -223,7 +226,6 @@ internal class NativeSettingsCategory(
             if (node is ViewGroup) for (index in 0 until node.childCount) updateTitles(node.getChildAt(index))
         }
         val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            bindSearchField(view)
             for (index in 0 until list.childCount) {
                 val child = list.getChildAt(index)
                 updateTitles(child)
@@ -525,10 +527,10 @@ internal class NativeSettingsCategory(
                     title.invoke(row.native, item.label)
                     summary.invoke(row.native, description)
                     enabled.invoke(row.native, item.enabled)
-                }
-                if (isChecked != null) {
-                    checked.invoke(row.native, isChecked)
-                    row.state?.sync()
+                    if (isChecked != null) {
+                        checked.invoke(row.native, isChecked)
+                        row.state?.sync()
+                    }
                 }
                 row
         }
@@ -543,7 +545,7 @@ internal class NativeSettingsCategory(
         // RecyclerView can replace children after an adapter update without
         // changing its own bounds, so its layout-change callback is not enough
         // to install long-press handlers on newly bound search-result rows.
-        surface?.let { root -> root.post {
+        if (stock242 == null) surface?.let { root -> root.post {
             if (surface !== root) return@post
             val list = NativeSettingsNavigation.recycler(root) ?: return@post
             for (index in 0 until list.childCount) bindOptionLongPress(list.getChildAt(index), root)
