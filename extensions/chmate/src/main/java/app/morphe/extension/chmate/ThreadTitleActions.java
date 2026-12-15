@@ -212,14 +212,8 @@ public final class ThreadTitleActions {
                 labels.add(drop.label());
                 actions.add(drop);
             }
-            UnreadThreadVisibility.Action visibility = UnreadThreadVisibility.action(a, menu.info,
-                    DisplayNames.nativeThreadTitle(fragment));
-            if (visibility != null) {
-                labels.add(visibility.label());
-                actions.add(visibility);
-            }
-            Runnable screens = UnreadThreadVisibility.screenAction(a, menu.info, menu.postingUrl);
-            if (screens != null) { labels.add("このスレを非表示にする画面"); actions.add(screens); }
+            Runnable screens = UnreadThreadVisibility.screenAction(a, menu.info, menu.postingUrl, DisplayNames.nativeThreadTitle(fragment));
+            if (screens != null) { labels.add("このスレを非表示にする"); actions.add(screens); }
             if(labels.isEmpty())return middle?twoNativeColumns(original):original;
             ClassLoader loader=fragment.getClass().getClassLoader();
             Class<?> row=loader.loadClass(middle?"o.getTtAdContainer$IconCompatParcelizer":"o.zzbbs$RemoteActionCompatParcelizer");
@@ -352,11 +346,8 @@ public final class ThreadTitleActions {
             entries.add(legacyItem(template,"記者IDをNGにする",()->reporterNg(a,menu)));
         ManualDroppedThreads.Action drop = manualDrop(a, menu);
         if (drop != null) entries.add(legacyItem(template, drop.label(), drop));
-        UnreadThreadVisibility.Action visibility = UnreadThreadVisibility.action(a, menu.info,
-                DisplayNames.nativeThreadTitle(fragment));
-        if (visibility != null) entries.add(legacyItem(template, visibility.label(), visibility));
-        Runnable screens = UnreadThreadVisibility.screenAction(a, menu.info, menu.postingUrl);
-        if (screens != null) entries.add(legacyItem(template, "このスレを非表示にする画面", screens));
+        Runnable screens = UnreadThreadVisibility.screenAction(a, menu.info, menu.postingUrl, DisplayNames.nativeThreadTitle(fragment));
+        if (screens != null) entries.add(legacyItem(template, "このスレを非表示にする", screens));
         int leftCount=visibleItems(left),rightCount=visibleItems(right);
         for(Button entry:entries){
             LinearLayout column=leftCount<=rightCount?left:right;

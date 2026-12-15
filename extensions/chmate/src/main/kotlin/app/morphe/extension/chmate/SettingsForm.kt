@@ -79,6 +79,8 @@ internal fun BoundSetting.searchRank(query: String): Int? {
         SettingsSections.matches(label, query) -> 0
         SettingsSections.matches(searchableLabel, query) -> 1
         description.isNotBlank() && SettingsSections.matches("$label $description", query) -> 2
+        SettingsSearchTerms.matchesAny(searchableLabel, query) -> 3
+        SettingsSearchTerms.matchesAny(description, query) -> 4
         else -> null
     }
 }

@@ -117,9 +117,24 @@ public final class BrowsingHistory {
         MAIN.post(update);
     }
     static void legacyHomeResumed(Object fragment) {
-        if (legacyHome(fragment) && hasArchivedThreads()) {
-            refreshLegacyDeletion(fragment, trackedLegacyMode(fragment));
-        }
+        if (!legacyHome(fragment)) return;
+        if (hasArchivedThreads()) refreshLegacyDeletion(fragment, trackedLegacyMode(fragment));
+        if (!fragment.getClass().getName().equals("o.r8lambdaTb_p0z6z2AqSZIga1YhmAVmiTPk")) return;
+        MAIN.post(() -> {
+            int mode = HomeThreadOrder.mode(fragment);
+            if (mode == 0) mode = trackedLegacyMode(fragment);
+            if (!HiddenDroppedThreads.historyMode(mode)) return;
+            try {
+                View root = (View) fragment.getClass().getMethod("getView").invoke(fragment);
+                if (root == null || !root.isShown() ||
+                        !Boolean.TRUE.equals(fragment.getClass().getMethod("isResumed").invoke(fragment))) return;
+                java.lang.reflect.Method rebuild = fragment.getClass().getDeclaredMethod("a", int.class, boolean.class);
+                rebuild.setAccessible(true);
+                rebuild.invoke(fragment, mode, true);
+            } catch (ReflectiveOperationException error) {
+                Log.w("Haiagaru", "191 browsing history could not be refreshed after returning", error);
+            }
+        });
     }
 
     private static boolean legacyHome(Object fragment) {
@@ -605,6 +620,14 @@ public final class BrowsingHistory {
     }
 
     /** Reapply HOME copies when settings or asynchronously confirmed status change. */
+    static void refreshThreadVisibility() {
+        synchronized (orderRevisions) {
+            for (int mode : new int[]{100, 101, 102, 103, 104, 108, 109})
+                orderRevisions.put(mode, orderRevisions.getOrDefault(mode, 0) + 1);
+        }
+        for (Activity home : GlobalSearchHome.activitiesForLabels()) refreshVisible(home);
+    }
+
     static void refreshVisible(Activity activity){
         List<Legacy> legacy;synchronized(legacyFragments){legacy=new ArrayList<>(legacyFragments);}
         for(Legacy entry:legacy){
@@ -654,8 +677,12 @@ public final class BrowsingHistory {
                 if (display != null) {
                     List<?> next = projectModern(display.source, display.mode);
                     List<?> submitted = display.output.get();
-                    if (submitted == null || !submitted.equals(next))
-                        adapter.getClass().getMethod("c", List.class).invoke(adapter, next);
+                    if (submitted == null || !submitted.equals(next)) {
+                        Object differ = NativeFields.find(adapter.getClass().getSuperclass(), "b").get(adapter);
+                        java.lang.reflect.Method submit = differ.getClass().getDeclaredMethod("d", List.class, Runnable.class);
+                        submit.setAccessible(true);
+                        submit.invoke(differ, next, null);
+                    }
                 } else if (!adapter.getClass().getName().equals("o.ModuleInstallStatusCodes")) {
                     adapter.getClass().getMethod("notifyDataSetChanged").invoke(adapter);
                 }

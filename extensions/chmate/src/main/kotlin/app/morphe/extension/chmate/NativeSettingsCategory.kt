@@ -76,7 +76,9 @@ internal class NativeSettingsCategory(
             setOnClickListener { host.startActivity(NativeSettingsPage.categoryIntent(host, category.source, "")) }
         }
     }
-    private val model = if (rootPage) null else Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
+    private val model by lazy(LazyThreadSafetyMode.NONE) {
+        if (rootPage) null else Haiagaru.settingsCategory(host, source).also(::prepareSettingsBindings)
+    }
     private var detailDestinations = emptyMap<View, String>()
     private var query = host.intent.getStringExtra(NativeSettingsPage.CATEGORY_QUERY).orEmpty().take(160)
     private var inlineSearch: EditText? = null
@@ -94,7 +96,8 @@ internal class NativeSettingsCategory(
     private val copyPath = Button(host).apply {
         text = if (english) "Copy settings hierarchy" else "階層をコピー"
         setOnClickListener {
-            val hierarchy = if (model != null) SettingsCopy.hierarchy(NativeSettingsPage.title(source, english), model)
+            val body = model
+            val hierarchy = if (body != null) SettingsCopy.hierarchy(NativeSettingsPage.title(source, english), body)
             else categoryBodies.entries.joinToString("\n") { (category, body) ->
                 SettingsCopy.hierarchy(category.title(english), body)
             }
@@ -116,8 +119,10 @@ internal class NativeSettingsCategory(
     private var pendingHighlight: View? = null
     private var titleLayoutListener: View.OnLayoutChangeListener? = null
     private val preferences = settingsScreenPreferences(host)
+    private var settingsChanged = false
     private val update = Runnable { refresh() }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        settingsChanged = true
         surface?.let { it.removeCallbacks(update); it.post(update) }
     }
     private val themedContext = context
@@ -142,7 +147,7 @@ internal class NativeSettingsCategory(
         }
         title.invoke(screen, pageTitle)
         host.title = pageTitle
-        refresh()
+        if (rootPage) refresh()
     }
 
     fun attach(view: View) {
@@ -160,7 +165,11 @@ internal class NativeSettingsCategory(
         applyLegacyActionBarInset(view)
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         Haiagaru.onSettingsResume(host)
-        if (highlight.isNotEmpty()) view.post { reveal(view) }
+        if (!rootPage) view.post {
+            if (surface !== view) return@post
+            refresh()
+            if (highlight.isNotEmpty()) reveal(view)
+        }
     }
 
     fun detach(view: View) {
@@ -194,7 +203,10 @@ internal class NativeSettingsCategory(
             originalPadding = null
             insetView = null
         }
-        Haiagaru.settingsClosed()
+        if (settingsChanged) {
+            settingsChanged = false
+            Haiagaru.settingsClosed()
+        }
     }
 
     /** Let long option names wrap instead of being clipped to one line. */
@@ -442,8 +454,9 @@ internal class NativeSettingsCategory(
         fun flatten(items: List<BoundSetting>): List<BoundSetting> =
             items.flatMap { listOf(it) + flatten(it.children.orEmpty()) }
         val copy = BoundSetting(copyPath, copyPath.text.toString())
+        val body = model
         val visibleItems = when {
-            model != null -> flatten(settingsRows(model)) + copy
+            body != null -> flatten(settingsRows(body)) + copy
             indexOnly -> {
                 detailDestinations = emptyMap()
                 categories.map { category ->

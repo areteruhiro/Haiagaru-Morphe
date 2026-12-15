@@ -83,13 +83,22 @@ public final class SettingsSearchTerms {
         for (String word : terms.split("[\\s・、]+")) if (!text.contains(word)) return false;
         return true;
     }
-    /** Only expand literal native preference queries; multiple words must all be present. */
+    static boolean matchesAny(String labels, String query) {
+        String literal = fold(labels), normalized = normalize(labels);
+        for (String word : normalize(query).split("[\\s・、]+"))
+            if (!word.isEmpty() && normalized.contains(word)) return true;
+        for (String word : fold(query).split("[\\s・、]+"))
+            if (!word.isEmpty() && literal.contains(word)) return true;
+        return false;
+    }
+
+    /** Only expand literal native preference queries; each word can match independently. */
     public static Matcher reset(Matcher original, CharSequence text) {
         String source = original.pattern().pattern();
         if (!source.startsWith("\\Q") || !source.endsWith("\\E")) return original.reset(text);
         String query = source.substring(2, source.length() - 2).replace("\\E\\\\E\\Q", "\\E");
         if (!Pattern.quote(query).equals(source)) return original.reset(text);
-        return (matches(text == null ? "" : text.toString(),query)?HIT:MISS).matcher("");
+        return (matchesAny(text == null ? "" : text.toString(), query) ? HIT : MISS).matcher("");
     }
     private SettingsSearchTerms() {}
 }

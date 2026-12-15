@@ -29,6 +29,10 @@ public final class SettingsSearchTermsTest {
         check(!SettingsSearchTerms.matches("あぼーんを表示", "透明あぼーん"),
                 "transparent abone remains a distinct search term");
         check(!SettingsSearchTerms.matches("Cookieを削除", "・・"), "punctuation only does not match");
+        check(SettingsSearchTerms.matchesAny("Cookieを削除","クッキー 動画"),"partial multiword alias hit");
+        check(SettingsSearchTerms.matchesAny("画面の設定","タブ 画面"),"literal token hits out of order");
+        check(!SettingsSearchTerms.matchesAny("画像を表示","クッキー 通知"),"no matching term stays excluded");
+        check(!SettingsSearchTerms.matchesAny("画面の設定","・・"),"empty tokens stay excluded");
         Pattern query=Pattern.compile(Pattern.quote("クッキー"),2);Matcher reused=query.matcher("");
         check(SettingsSearchTerms.reset(reused,"Cookieを削除").find(),"first row");
         check(!SettingsSearchTerms.reset(reused,"動画を保存").find(),"no row-state leak");
