@@ -6,8 +6,8 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.75.2](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.75.2)
+[Haiagaru 1.76.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.76.0)
 
-### 修正
+### 追加機能
 
-HOMEの★・ラベル・板名見出しの開閉で、現在表示中の一覧を更新します。板名の取得時にスレページを識別し、空白やHTML表記が異なるスレ名も板名候補から除外します。
+ChMate UIの設定をHaiagaru UIと同じカテゴリに整理しました。Android 8.1以下は従来の一覧を使用します。設定画面の表示と個別設定の差分表示を修正しました。板検索結果に掲示板名と階層を表示し、スレの非表示を未読・閲覧履歴・スレ一覧・書き込み履歴ごとに指定できます。
