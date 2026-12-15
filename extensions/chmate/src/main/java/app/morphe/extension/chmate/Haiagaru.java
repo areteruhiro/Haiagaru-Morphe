@@ -3554,10 +3554,6 @@ public final class Haiagaru {
     }
 
     static void showSettingsDialog(Activity activity) {
-        if (!SettingsAppearance.chosen(activity)) {
-            SettingsAppearance.choose(activity, () -> showSettingsDialog(activity));
-            return;
-        }
         if (SettingsAppearance.usesHaiagaru(activity)) {
             if (!NativeToolTabs.open(activity, "settings"))
                 SettingsAppearance.openHaiagaru(activity);

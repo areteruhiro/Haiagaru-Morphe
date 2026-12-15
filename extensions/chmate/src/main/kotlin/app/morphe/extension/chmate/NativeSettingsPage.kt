@@ -29,6 +29,14 @@ object NativeSettingsPage {
     private val nativeHosts = WeakHashMap<Activity, Unit>()
     private val searchCleanup = WeakHashMap<Activity, Application.ActivityLifecycleCallbacks>()
 
+    private val homeRefreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val homeRefresh = Runnable { Haiagaru.settingsClosed() }
+
+    internal fun scheduleHomeRefresh() {
+        homeRefreshHandler.removeCallbacks(homeRefresh)
+        homeRefreshHandler.postDelayed(homeRefresh, 300)
+    }
+
     private fun trackSearchBar(host: Activity) {
         if (searchCleanup.containsKey(host)) return
         val callback = object : Application.ActivityLifecycleCallbacks {
@@ -345,7 +353,7 @@ object NativeSettingsPage {
                 Haiagaru.onSettingsResume(host)
             }
             override fun onViewDetachedFromWindow(view: View) {
-                Haiagaru.settingsClosed()
+                scheduleHomeRefresh()
             }
         })
         view.addView(editor, ViewGroup.LayoutParams(-1, -1))
