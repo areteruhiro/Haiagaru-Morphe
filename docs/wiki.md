@@ -6,10 +6,8 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.76.3](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.76.3)
+[Haiagaru 1.76.4](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.76.4)
 
 ### 改善
 
-- ChMate UIとHaiagaru UIの全体検索で、カテゴリを順次読み込み、見つかった設定から表示します。ChMate UIでは読み込み中に同じカテゴリの設定行を繰り返し組み立てる処理を省きます。
-- Haiagaru UIでは設定トップを開くときの個別設定の照合を省き、カテゴリへ移動したときは画面を描画してから設定項目を生成します。
-- Haiagaru UIを閉じる際のスレ・板一覧の再描画を画面遷移の後にまとめ、戻る操作の処理から分離します。
+設定画面の初回構成で不要な再描画を省き、設定を変更していない場合はHOMEとスレ・板一覧の終了更新を実行しない。設定変更時の更新は維持する。
