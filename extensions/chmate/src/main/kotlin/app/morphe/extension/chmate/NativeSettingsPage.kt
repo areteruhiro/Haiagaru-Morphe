@@ -353,7 +353,7 @@ object NativeSettingsPage {
                 Haiagaru.onSettingsResume(host)
             }
             override fun onViewDetachedFromWindow(view: View) {
-                scheduleHomeRefresh()
+                if (controller.hasPreferenceChanges()) scheduleHomeRefresh()
             }
         })
         view.addView(editor, ViewGroup.LayoutParams(-1, -1))

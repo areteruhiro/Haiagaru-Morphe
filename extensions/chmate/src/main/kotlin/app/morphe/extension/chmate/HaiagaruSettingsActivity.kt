@@ -39,7 +39,11 @@ import kotlinx.coroutines.launch
 class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
     private val screen by lazy { SettingsScreenController(this, intent, false) }
     private val preferences by lazy { settingsScreenPreferences(this) }
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> screen.refresh() }
+    private var settingsChanged = false
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        settingsChanged = true
+        screen.refresh()
+    }
     private var gestures: HaiagaruSettingsGestures? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,12 +95,11 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = flags
         }
-        screen.refresh()
     }
     override fun onDestroy() {
         gestures?.close()
         preferences.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) }
-        if (!isChangingConfigurations) NativeSettingsPage.scheduleHomeRefresh()
+        if (!isChangingConfigurations && settingsChanged) NativeSettingsPage.scheduleHomeRefresh()
         super.onDestroy()
     }
 
@@ -122,6 +125,8 @@ internal class SettingsScreenController(
     private val embedded: Boolean,
 ) {
     private var revision by mutableIntStateOf(0)
+    @Volatile private var preferencesChanged = false
+    fun hasPreferenceChanges(): Boolean = preferencesChanged
     var top: () -> Unit = {}
         private set
     var bottom: () -> Unit = {}
@@ -140,7 +145,10 @@ internal class SettingsScreenController(
         if (embedded) {
             DisposableEffect(activity) {
                 val prefs = settingsScreenPreferences(activity)
-                val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
+                val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                    preferencesChanged = true
+                    refresh()
+                }
                 prefs.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
                 onDispose { prefs.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
             }
@@ -202,11 +210,12 @@ internal class SettingsScreenController(
         val visibleMatches = if (indexedScope == selected && indexedQuery == searchQuery) matches.filter { (_, option) ->
             option.control.visibility == android.view.View.VISIBLE && option.available()
         }.map { (group, option) -> group to option.refreshed() } else emptyList()
-        val homeSearchActions = remember(activity, english, embedded) {
-            settingsHomeSearchActions(activity, english) {
-                if (embedded) SettingsImportActivity.chooseFile(activity) else SettingsProfiles.open(activity)
+        val homeSearchActions = if (searchQuery.isBlank()) emptyList() else
+            remember(activity, english, embedded) {
+                settingsHomeSearchActions(activity, english) {
+                    if (embedded) SettingsImportActivity.chooseFile(activity) else SettingsProfiles.open(activity)
+                }
             }
-        }
         val homeMatches = if (selected < 0 && searchQuery.isNotBlank()) homeSearchActions
             .mapNotNull { action -> action.searchRank(searchQuery)?.let { it to action } }
             .sortedBy { it.first }.map { it.second } else emptyList()
@@ -252,10 +261,12 @@ internal class SettingsScreenController(
             bottom = { scope.launch { list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }; Unit }
         }
         LaunchedEffect(selected) {
-            if (selected >= 0 && focusLabel.isBlank()) {
-                categoryList.scrollToItem(0); categorySearchList.scrollToItem(0)
+            if (selected >= 0) {
+                if (focusLabel.isBlank()) {
+                    categoryList.scrollToItem(0); categorySearchList.scrollToItem(0)
+                }
+                revision++
             }
-            revision++
         }
         LaunchedEffect(searchQuery, selected, invalidation) {
             if (searchQuery.isBlank()) { matches = emptyList(); searching = false; return@LaunchedEffect }
