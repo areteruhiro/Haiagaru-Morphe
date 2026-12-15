@@ -224,7 +224,7 @@ public final class BrowsingHistory {
     private static List<?> projectModern(List<?> input,int mode) {
         int revision=orderRevision(mode);
         List<?> result=transformValues(input,mode);
-        if(input==null||Math.abs(mode)==104)return result;
+        if(input==null)return result;
         // A display-owned copy lets ON/OFF refresh without editing the native model.
         DisplayRows copy=new DisplayRows(result,input,mode,revision);
         synchronized(displays){

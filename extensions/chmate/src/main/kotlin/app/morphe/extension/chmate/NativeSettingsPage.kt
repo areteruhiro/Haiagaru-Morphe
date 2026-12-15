@@ -276,12 +276,12 @@ object NativeSettingsPage {
         // Hide that page until the separate settings screen takes over.
         val redirect = root && SettingsAppearance.usesHaiagaru(host)
         if (redirect) view.visibility = View.INVISIBLE
-        view.post {
-            if (!view.isAttachedToWindow || host.isFinishing) return@post
+        val show = Runnable {
+            if (!view.isAttachedToWindow || host.isFinishing) return@Runnable
             val detail = details.remove(fragment)
             if (root && SettingsAppearance.usesHaiagaru(host)) {
                 showHaiagaruFromIndex(host)
-                return@post
+                return@Runnable
             }
             if (redirect) view.visibility = View.VISIBLE
             if (detail != null) {
@@ -301,6 +301,15 @@ object NativeSettingsPage {
                 if (host.window.decorView.findViewWithTag<View>(PREFIX + "editor") == null) mountEditor(host, view)
             } else bindNavigation(host, view, { host.onBackPressed() })
         }
+        if (view.isAttachedToWindow) view.post(show)
+        else view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(attached: View) {
+                attached.removeOnAttachStateChangeListener(this)
+                attached.post(show)
+            }
+
+            override fun onViewDetachedFromWindow(detached: View) = Unit
+        })
     }
 
     private fun offerIntroductions(host: Activity) {

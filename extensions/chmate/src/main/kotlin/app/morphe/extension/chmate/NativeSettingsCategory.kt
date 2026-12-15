@@ -60,6 +60,7 @@ internal class NativeSettingsCategory(
     private val remove = group.getMethod(if (version == 242) "a" else "c", preference)
     private val find = group.getMethod(when (version) { 191 -> "a"; 226 -> "b"; else -> "e" }, CharSequence::class.java)
     private val stock242 = if (version == 242) StockSettings242(host, fragment, screen) else null
+    private val flatIndex = android.os.Build.VERSION.SDK_INT <= 27
     private val categories = if (rootPage) settingsGroups() else emptyList()
     private val categoryHeadings = categories.associateWith { category ->
         SettingsSection.add(LinearLayout(host), category.title(english), category.enSummary.takeIf { english } ?: category.summary, false)
@@ -398,8 +399,13 @@ internal class NativeSettingsCategory(
         val key = stock242?.key(native, nextOrder)
         val state = if (control is CompoundButton && isToggle && key != null)
             checkNotNull(stock242).toggle(key, control) {
-                surface?.let { it.removeCallbacks(update); refresh() }
+                surface?.let { it.removeCallbacks(update); it.post(update) }
             } else null
+        val category = categoryDetails.entries.firstOrNull { it.value === control }?.key
+        if (category != null) {
+            val setter = preference.getMethod(when (version) { 191 -> "HQ_"; 226 -> "a"; else -> "d" }, Intent::class.java)
+            setter.invoke(native, NativeSettingsPage.categoryIntent(host, category.source, ""))
+        }
         if (isToggle && state == null) change.invoke(native, callback(changeType) { args ->
             val desired = args[1] as Boolean
             val button = control as CompoundButton
@@ -408,7 +414,11 @@ internal class NativeSettingsCategory(
             surface?.post(update)
             button.isChecked == desired
         }) else if (!isToggle && control !is SettingsSection) click.invoke(native, callback(clickType) {
-            if (item.available() && control.isEnabled) activate(item)
+            if (item.available() && control.isEnabled) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (!host.isFinishing && !host.isDestroyed) activate(item)
+                }
+            }
             true
         })
         Row(control, item.label, native, isToggle, key, state)
@@ -439,7 +449,9 @@ internal class NativeSettingsCategory(
                 if (query.isBlank()) {
                     val heading = BoundSetting(categoryHeadings.getValue(category), category.title(english),
                         description = if (english) category.enSummary else category.summary)
-                    listOf(heading) + flatten(options) + details
+                    if (flatIndex) listOf(heading) + flatten(options) + details
+                    else listOf(details.copy(label = category.title(english),
+                        description = if (english) category.enSummary else category.summary))
                 } else {
                     val searchable = flatten(options)
                     for (row in searchable) destinations[row.control] = category.source
