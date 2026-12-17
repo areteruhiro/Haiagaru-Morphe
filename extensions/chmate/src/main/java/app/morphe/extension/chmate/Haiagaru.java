@@ -5382,6 +5382,11 @@ public final class Haiagaru {
             catch(ClassNotFoundException ignored){}
             catch(ReflectiveOperationException error){Log.w(LOG_TAG,"Unable to add migration controls",error);}
         });
+        Switch syncHistory = addSwitch(layout, activity,
+                text("Sync2chで★0の閲覧履歴と既読位置も同期する",
+                     "Sync unstarred history and read positions with Sync2ch"),
+                preferences.getBoolean(Sync2chHistory.KEY, false));
+        live.toggle(syncHistory, Sync2chHistory.KEY);
         RestoredThreadCache.addSettings(layout, activity);
 
 

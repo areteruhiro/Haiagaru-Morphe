@@ -25,3 +25,5 @@
 -keep class app.morphe.extension.chmate.vpn.nativecore.** { *; }
 -keep class ai.onnxruntime.** { *; }
 -keep class app.morphe.extension.chmate.DonguriLifecycleRefresh { public static boolean defer(java.lang.Object); }
+
+-keep class app.morphe.extension.chmate.Sync2chHistory { public static void write(java.io.Writer); public static void receive(java.io.File); }

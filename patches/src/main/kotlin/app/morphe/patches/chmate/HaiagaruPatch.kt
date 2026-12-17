@@ -1723,6 +1723,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchRadarScrollbarTouch(packageMetadata.versionName)
         patchUnreadToolbarCount(packageMetadata.versionName)
         patchSync2chUnread(packageMetadata.versionName)
+        patchSync2chHistory(packageMetadata.versionName)
         patchHiddenNgUnread(packageMetadata.versionName)
         patchHiddenNgNewArrivalCount(packageMetadata.versionName)
         patchHomeBoardMultiSelect(packageMetadata.versionName, profile.homeFragmentClass)
