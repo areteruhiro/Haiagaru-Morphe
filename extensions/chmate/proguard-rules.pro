@@ -24,3 +24,4 @@
 -keep class go.** { *; }
 -keep class app.morphe.extension.chmate.vpn.nativecore.** { *; }
 -keep class ai.onnxruntime.** { *; }
+-keep class app.morphe.extension.chmate.DonguriLifecycleRefresh { public static boolean defer(java.lang.Object); }

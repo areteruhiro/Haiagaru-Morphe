@@ -3596,9 +3596,6 @@ public final class Haiagaru {
         layout.setOrientation(LinearLayout.VERTICAL);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -3656,9 +3653,6 @@ public final class Haiagaru {
         DirectBoardShortcut.addSettings(shortcuts, activity);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -3801,9 +3795,7 @@ public final class Haiagaru {
         automaticFold.setOnCheckedChangeListener((button, checked) -> {
             preferences.edit().putBoolean("automaticFoldMode", checked).apply(); FoldLayout.settingsChanged();
         });
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName; }
-        catch (Exception ignored) { }
+        String chMateVersion = RuntimeVersion.get(activity);
         Switch tabletResumeReloadSetting = null;
         if ("0.8.10.191 dev".equals(chMateVersion)
                 || "0.8.10.226 dev".equals(chMateVersion)
@@ -3949,9 +3941,7 @@ public final class Haiagaru {
         keywordMenu.setOnCheckedChangeListener((button,on)->{SettingsProfiles.prefs(activity).edit().putBoolean(HomeThreadOrder.KEYWORD_MENU,on).apply();activity.invalidateOptionsMenu();});
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
+        String chMateVersion = RuntimeVersion.get(activity);
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -4209,9 +4199,6 @@ public final class Haiagaru {
         SharedPreferences preferences = preferences(activity);
         ExpertSettings.addBackgroundPosting(layout, activity, preferences);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -4403,9 +4390,7 @@ public final class Haiagaru {
         diagnostics.addView(crashReporting);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
+        String chMateVersion = RuntimeVersion.get(activity);
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -4554,9 +4539,6 @@ public final class Haiagaru {
         ResponseMenuSettings.addWacchoiSearchSetting(layout, activity);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -4692,9 +4674,7 @@ public final class Haiagaru {
         localImages.setOnClickListener(view->activity.startActivity(new Intent(activity,LocalImageArchiveActivity.class)));layout.addView(localImages);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
+        String chMateVersion = RuntimeVersion.get(activity);
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -4742,7 +4722,7 @@ public final class Haiagaru {
         PatrolImages.addSettingsButton(layout, activity);
         Switch imageRotationButton = null;
         try {
-            String version = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+            String version = chMateVersion;
             if ("0.8.10.191 dev".equals(version) || "0.8.10.226 dev".equals(version)) {
                 imageRotationButton = addSwitch(layout, activity,
                         text("画像ビューアの回転操作", "Image viewer rotation"),
@@ -4950,9 +4930,6 @@ public final class Haiagaru {
                 clearSiteCards.setEnabled(true);Toast.makeText(activity,"サイトカードのキャッシュを削除しました",Toast.LENGTH_SHORT).show();}});
         });sites.addView(clearSiteCards);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -5251,9 +5228,6 @@ public final class Haiagaru {
         layout.setOrientation(LinearLayout.VERTICAL);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -5288,6 +5262,7 @@ public final class Haiagaru {
         final EditText archiveRouteTemplates = archiveRouteTemplatesValue;
         Button archiveOriginalSite = new Button(activity);
         archiveOriginalSite.setText(text("エッヂ過去ログ：専用ビューア1／2を選ぶ", "Edge archive: choose viewer 1 or 2"));
+        archiveOriginalSite.setTag((java.util.function.Supplier<String>) () -> ArchiveSearchLayout.currentViewer(activity));
         archiveOriginalSite.setOnClickListener(v->ArchiveSearchLayout.choose(activity));
         layout.addView(archiveOriginalSite);
         addOptionalSettingsSection(
@@ -5304,9 +5279,7 @@ public final class Haiagaru {
         layout.setOrientation(LinearLayout.VERTICAL);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
+        String chMateVersion = RuntimeVersion.get(activity);
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
@@ -5392,9 +5365,6 @@ public final class Haiagaru {
         layout.setOrientation(LinearLayout.VERTICAL);
         SharedPreferences preferences = preferences(activity);
         SharedPreferences chMatePreferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        String chMateVersion = "";
-        try { chMateVersion = activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName; }
-        catch (Exception ignored) { }
         LiveSettings live = new LiveSettings(preferences, () -> {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();

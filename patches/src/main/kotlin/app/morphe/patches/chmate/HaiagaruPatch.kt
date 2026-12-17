@@ -1751,6 +1751,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchPopularReplies(packageMetadata.versionName)
         if (packageMetadata.versionName == "0.8.10.191 dev") {
             patchNativeRestore191()
+            patchDonguriLifecycle191()
             patchConsumedPopupMenu191()
             patchSearchThreadForwardToTablet191()
         }
