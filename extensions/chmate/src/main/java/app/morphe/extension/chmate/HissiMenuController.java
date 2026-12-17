@@ -738,10 +738,10 @@ public final class HissiMenuController extends ToolScreenController {
         toolbar.addView(paletteButton, buttonParams());
 
         boolean archive = getIntent().getBooleanExtra("haiagaru.eddi.web", false);
-        Button displaySettings = toolbarButton(archive ? "表示" : "調整");
+        Button displaySettings = toolbarButton("調整");
         viewerAdjustButton = displaySettings;
         displaySettings.setVisibility(archive || Haiagaru.hissiViewerShowAdjust() ? View.VISIBLE : View.GONE);
-        displaySettings.setContentDescription(archive ? "過去ログ検索の表示設定" : "Hissi／Kyodemoの表示設定");
+        displaySettings.setContentDescription(archive ? "過去ログ検索の表示調整" : "Hissi／Kyodemoの表示設定");
         displaySettings.setOnClickListener(view -> showViewerDisplaySettings(webView, toolbar));
         toolbar.addView(displaySettings, buttonParams());
         return toolbar;
@@ -781,7 +781,7 @@ public final class HissiMenuController extends ToolScreenController {
         handles.setChecked(SettingsProfiles.prefs(this).getBoolean(CheckerBarOptions.HANDLES, true));
         content.addView(handles);
 
-        new HaiagaruDialog.Builder(this).setTitle(archive ? "過去ログ検索の表示設定" : "Hissi／Kyodemoの表示調整")
+        new HaiagaruDialog.Builder(this).setTitle(archive ? "過去ログ検索の表示調整" : "Hissi／Kyodemoの表示調整")
                 .setView(content)
                 .setNeutralButton("標準に戻す", (dialog, which) -> {
                     webView.getSettings().setTextZoom(100);

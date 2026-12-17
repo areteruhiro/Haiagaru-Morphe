@@ -289,7 +289,7 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClic
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
         .background(if (blue) Color(0x55448AFF) else if (custom) Color(0x22F59E0B) else Color.Transparent)) {
-        if (custom) Text("🟠 個別設定", Modifier.padding(start = 12.dp, top = 8.dp),
+        if (custom) Text("個別設定", Modifier.padding(start = 12.dp, top = 8.dp),
             style = MaterialTheme.typography.labelSmall)
         BoundSettingContent(item, changed, onLongClick)
     }

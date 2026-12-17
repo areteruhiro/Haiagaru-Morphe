@@ -74,7 +74,7 @@ rpc.exports.archivetoolbar = () => onMain(app => {
     const toolbar = controller.createViewerToolbar(Web.$new(host));
     for (let i = 0; i < toolbar.getChildCount(); i++) {
         const view = toolbar.getChildAt(i);
-        if (String(view.getContentDescription()) === '過去ログ検索の表示設定') {
+        if (String(view.getContentDescription()) === '過去ログ検索の表示調整') {
             if (view.getVisibility() !== 0 || !view.performClick()) throw new Error('Display button not actionable');
             return true;
         }
@@ -100,7 +100,7 @@ try:
     find("専用ビューア2（元サイト表示）")
     find("専用ビューア1（従来の検索画面・標準）", click=True)
     assert not script.exports_sync.viewer()
-    print(f"PASS {version}: category, direct search navigation, viewer 2 display menu")
+    print(f"PASS {version}: category, direct search navigation, viewer 2 adjustment menu")
 finally:
     session.detach()
     adb("shell", "am", "force-stop", package)

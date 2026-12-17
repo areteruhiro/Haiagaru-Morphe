@@ -637,7 +637,7 @@ internal class NativeSettingsCategory(
                 val settingKey = view.getTag(SettingLinkEntry.KEY_TAG) as? String
                 val custom = settingKey != null && settingKey in customized
                 val status = if (custom) {
-                    if (english) "🟠 Custom value" else "🟠 個別設定"
+                    if (english) "Custom value" else "個別設定"
                 } else ""
                 val categoryName = if (terms != null && rootPage)
                     detailDestinations[view]?.let { categoryNames[it] } else null
