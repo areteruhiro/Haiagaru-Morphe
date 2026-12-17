@@ -6,6 +6,6 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.77.1](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.77.1)
+[Haiagaru 1.77.2](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.77.2)
 
 
