@@ -22,6 +22,12 @@ final class GlobalTitleSearchBoards {
             Map<String,String> current=new HashMap<>();for(GlobalTitleSearch.Board board:boards)current.put(GlobalTitleSearch.identity(activity,board.url),board.url);
             for(String url:saved)selected.add(current.getOrDefault(GlobalTitleSearch.identity(activity,url),url));
         }
+        pick(activity, "全板検索に含める外部板", boards, selected,
+                chosen -> prefs.edit().putString(GlobalTitleSearch.BOARDS, new org.json.JSONArray(chosen).toString()).apply(),
+                () -> prefs.edit().putString(GlobalTitleSearch.BOARDS, "").apply());
+    }
+    static void pick(Activity activity, String title, ArrayList<GlobalTitleSearch.Board> boards,
+                     Set<String> selected, java.util.function.Consumer<Set<String>> save, Runnable reset) {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
         EditText search=new EditText(activity);search.setSingleLine(true);search.setHint("板名・URLで検索");root.addView(search);
         TextView count=new TextView(activity);root.addView(count);
@@ -78,10 +84,10 @@ final class GlobalTitleSearchBoards {
         });
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int n,int after){}public void onTextChanged(CharSequence s,int start,int before,int n){render.run();}public void afterTextChanged(Editable e){}});
         render.run();
-        new HaiagaruDialog.Builder(activity).setTitle("全板検索に含める外部板").setView(root)
-                .setPositiveButton("保存",(dialog,which)->prefs.edit().putString(GlobalTitleSearch.BOARDS,new org.json.JSONArray(selected).toString()).apply())
+        new HaiagaruDialog.Builder(activity).setTitle(title).setView(root)
+                .setPositiveButton("保存",(dialog,which)->save.accept(selected))
                 .setNegativeButton("キャンセル",(dialog,which)->{})
-                .setNeutralButton("すべての登録板を対象",(dialog,which)->prefs.edit().putString(GlobalTitleSearch.BOARDS,"").apply()).show();
+                .setNeutralButton("すべての登録板を対象",(dialog,which)->reset.run()).show();
     }
     private GlobalTitleSearchBoards(){}
 }

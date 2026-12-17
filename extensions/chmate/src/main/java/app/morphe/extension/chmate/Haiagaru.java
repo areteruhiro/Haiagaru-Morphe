@@ -5387,6 +5387,10 @@ public final class Haiagaru {
                      "Sync unstarred history and read positions with Sync2ch"),
                 preferences.getBoolean(Sync2chHistory.KEY, false));
         live.toggle(syncHistory, Sync2chHistory.KEY);
+        Button syncBoards = new Button(activity);
+        syncBoards.setText("Sync2chで同期する板を設定");
+        syncBoards.setOnClickListener(view -> Sync2chBoards.show(activity));
+        layout.addView(syncBoards, rowParams(activity));
         RestoredThreadCache.addSettings(layout, activity);
 
 

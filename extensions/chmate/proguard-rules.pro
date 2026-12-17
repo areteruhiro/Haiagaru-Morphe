@@ -27,3 +27,5 @@
 -keep class app.morphe.extension.chmate.DonguriLifecycleRefresh { public static boolean defer(java.lang.Object); }
 
 -keep class app.morphe.extension.chmate.Sync2chHistory { public static void write(java.io.Writer); public static void receive(java.io.File); }
+-keep class app.morphe.extension.chmate.Sync2chBoards { public static boolean allowsIncoming(java.lang.String); public static void filterFavorites(java.util.ArrayList); }
+-keep class app.morphe.extension.chmate.LegacyPostHistoryRetention { public static void trimSent(java.util.ArrayList, int); }

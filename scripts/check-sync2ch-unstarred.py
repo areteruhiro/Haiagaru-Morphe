@@ -6,7 +6,8 @@ from pathlib import Path
 
 import frida
 
-serial, version = sys.argv[1:]
+serial, version = sys.argv[1:3]
+check_boards = "--boards" in sys.argv[3:]
 package = "jp.co.airfront.android.a2chMate.haiagaru.synczeroreview" + version
 def adb(*args):
     return subprocess.check_output(["adb", "-s", serial, *args], timeout=25)
@@ -24,7 +25,7 @@ for attempt in range(8):
         time.sleep(1)
 bridge = Path("build/frida-verification/frida-settings-ui-route.bundle.js").read_text(encoding="utf8").split("\n", 3)[3]
 script = session.create_script(bridge + r"""
-rpc.exports.checkhistory = () => new Promise((resolve, reject) => Java.perform(() => {
+rpc.exports.checkhistory = (checkBoards) => new Promise((resolve, reject) => Java.perform(() => {
     try {
         const app = Java.use('android.app.ActivityThread').currentApplication();
         if (!String(app.getPackageName()).includes('.synczeroreview')) throw Error('Isolated APK required');
@@ -32,6 +33,8 @@ rpc.exports.checkhistory = () => new Promise((resolve, reject) => Java.perform((
         const Snapshot = Java.use('app.morphe.extension.chmate.SikiSyncSnapshot');
         const Profiles = Java.use('app.morphe.extension.chmate.SettingsProfiles');
         const Prefs = Profiles.prefs(app);
+        const boardKey = 'sync2chSelectedBoards';
+        const oldBoards = Prefs.getStringSet(boardKey, null);
         const key = 'sync2chIncludeUnstarredHistory';
         const had = Prefs.contains(key);
         const restore = Prefs.getBoolean(key, false);
@@ -64,12 +67,46 @@ rpc.exports.checkhistory = () => new Promise((resolve, reject) => Java.perform((
                     url + '" title="Haiagaru fixture" read="12" /></thread_group></sync2ch_response>';
                 out.write.overload('[B').call(out, Build.$new(xml).getBytes('UTF-8'));
             } finally { out.close(); }
-            Prefs.edit().remove(key).commit();
+            Prefs.edit().remove(key).remove(boardKey).commit();
             const disabled = request.$new();
             History.write(disabled);
             History.receive(file);
             if (String(disabled.toString()) || !empty()) throw Error('Default OFF changed sync');
             Prefs.edit().putBoolean(key, true).commit();
+            if (checkBoards) {
+                const Boards = Java.use('app.morphe.extension.chmate.Sync2chBoards');
+                const selected = Java.use('java.util.HashSet').$new();
+                const str = (value) => Build.$new(value);
+                selected.add(str('https://egg.5ch.io/test/read.cgi/unrelated/'));
+                Prefs.edit().putStringSet(boardKey, selected).commit();
+                History.receive(file);
+                if (!empty() || Boards.allowsIncoming(url)) throw Error('Unselected board entered Sync2ch');
+                const allowed = Java.use('java.util.HashSet').$new();
+                allowed.add(str(url.substring(0, url.lastIndexOf('/', url.length - 2) + 1)));
+                allowed.add(str('native:' + board));
+                Prefs.edit().putStringSet(boardKey, allowed).commit();
+                if (!Boards.allowsIncoming(url) || Boards.allowsIncoming('https://egg.5ch.io/test/read.cgi/unrelated/' + id + '/'))
+                    throw Error('Board whitelist not enforced');
+                const version = String(app.getPackageName()).slice(-3);
+                const rowClass = Java.use({
+                    '191': 'o.isReady', '226': 'o.MessageInflater', '242': 'o.TopLayoutDislike22'
+                }[version]);
+                const field = rowClass.class.getDeclaredField(version === '226' ? 'c' : 'd');
+                field.setAccessible(true);
+                const Unsafe = Java.use('sun.misc.Unsafe');
+                const singleton = Unsafe.class.getDeclaredField('theUnsafe');
+                singleton.setAccessible(true);
+                const unsafe = Java.cast(singleton.get(null), Unsafe);
+                const favorite = unsafe.allocateInstance(rowClass.class);
+                const unrelated = unsafe.allocateInstance(rowClass.class);
+                field.set(favorite, str(board));
+                field.set(unrelated, str('unrelated'));
+                const list = Java.use('java.util.ArrayList').$new();
+                list.add(favorite);
+                list.add(unrelated);
+                Boards.filterFavorites(list);
+                if (list.size() !== 1 || !favorite.equals(list.get(0))) throw Error('Native favorites selection was not respected');
+            }
             inserted = true;
             History.receive(file);
             const row = query();
@@ -104,6 +141,8 @@ rpc.exports.checkhistory = () => new Promise((resolve, reject) => Java.perform((
             if (boardInserted) db.delete("boards", "name=?", Java.array("java.lang.String", [board]));
             file.delete();
             db.close();
+            if (oldBoards === null) Prefs.edit().remove(boardKey).commit();
+            else Prefs.edit().putStringSet(boardKey, oldBoards).commit();
             if (had) Prefs.edit().putBoolean(key, restore).commit();
             else Prefs.edit().remove(key).commit();
         }
@@ -113,6 +152,6 @@ rpc.exports.checkhistory = () => new Promise((resolve, reject) => Java.perform((
 try:
     script.on("message", lambda message, data: print(message, flush=True))
     script.load()
-    print(version, script.exports_sync.checkhistory())
+    print(version, script.exports_sync.checkhistory(check_boards))
 finally:
     session.detach()

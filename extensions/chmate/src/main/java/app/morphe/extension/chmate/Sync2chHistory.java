@@ -21,12 +21,14 @@ public final class Sync2chHistory {
     public static void write(Writer output) {
         Context context = Haiagaru.applicationContextForExtension();
         if (context == null || !FeatureSwitches.enabled(KEY, false)) return;
+        java.util.Set<String> selected = Sync2chBoards.selection(context);
         StringWriter buffer = new StringWriter();
         try {
             XmlSerializer xml = Xml.newSerializer();
             xml.setOutput(buffer);
             xml.startTag(null, "thread_group").attribute(null, "category", GROUP);
             for (SikiSyncSnapshot.Entry row : SikiSyncSnapshot.snapshotRows(context, true, LIMIT)) {
+                if (!Sync2chBoards.allows(selected, row.url)) continue;
                 String read = Integer.toString(Math.max(0, row.readCount));
                 xml.startTag(null, "thread").attribute(null, "url", row.url)
                         .attribute(null, "title", row.title).attribute(null, "count", read)
@@ -48,6 +50,7 @@ public final class Sync2chHistory {
     public static void receive(File response) {
         Context context = Haiagaru.applicationContextForExtension();
         if (context == null || !FeatureSwitches.enabled(KEY, false) || response.length() > 8 * 1024 * 1024) return;
+        java.util.Set<String> selected = Sync2chBoards.selection(context);
         List<SikiSyncSnapshot.Entry> rows = new ArrayList<>();
         try (FileInputStream stream = new FileInputStream(response)) {
             XmlPullParser xml = Xml.newPullParser();
@@ -67,7 +70,7 @@ public final class Sync2chHistory {
                 String action = xml.getAttributeValue(null, "s");
                 if (action != null && !"a".equals(action) && !"u".equals(action)) continue;
                 String url = SikiSyncSnapshot.canonicalUrl(xml.getAttributeValue(null, "url"));
-                if (!SikiSyncSnapshot.publicUrl(url)) continue;
+                if (url == null || !Sync2chBoards.allows(selected, url)) continue;
                 String title = xml.getAttributeValue(null, "title");
                 String position = xml.getAttributeValue(null, "read");
                 int read = -1;
