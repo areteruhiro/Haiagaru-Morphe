@@ -11,6 +11,7 @@ session = device.attach(pid)
 bridge=(pathlib.Path(frida_tools.__file__).parent/"bridges/java.js").read_text(encoding="utf8")
 script=session.create_script(bridge+"\nconst Java=bridge;\n"+r"""
 rpc.exports.checkstars=()=>new Promise((resolve,reject)=>Java.perform(()=>{
+    try {
     const app=Java.use('android.app.ActivityThread').currentApplication();
     const pkg=String(app.getPackageName());
     if(!/\.synczeroreview(226|242)$/.test(pkg))return reject(Error('Isolated test package required'));
@@ -27,10 +28,9 @@ rpc.exports.checkstars=()=>new Promise((resolve,reject)=>Java.perform(()=>{
         }
         throw Error(name);
     };
-    const B = Java.use('jp.syoboi.a2chMate.client.BBSUrlInfo');
-    const info = B[mid?'c':'d'].overload('java.lang.String').call(B,'https://egg.5ch.io/test/read.cgi/android/1799801201/');
-    const board = Java.use('app.morphe.extension.chmate.RefreshTargetHistory')
-        .nativeBoard(info,mid?'0.8.10.226 dev':'0.8.10.242 dev');
+    const board = mid
+        ? Java.use('jp.syoboi.a2chMate.client.BoardID').b('android')
+        : Java.use('jp.syoboi.a2chMate.client.BoardID$RemoteActionCompatParcelizer').c('android');
     field(mid?'b':'e').set(row,board);
     field(mid?'g':'b').setLong(row,1799801201);
     const star=field(mid?'c':'h');
@@ -68,9 +68,11 @@ rpc.exports.checkstars=()=>new Promise((resolve,reject)=>Java.perform(()=>{
     finally{
         const edit=p.edit();keys.forEach((key,i)=>previous[i]===null?edit.remove(key):edit.putString(key,previous[i]));edit.commit();
     }
+    } catch (error) { reject(error); }
 }));
 """)
 try:
+    script.on('message', lambda msg, data: print(msg, flush=True))
     script.load()
     device.resume(pid)
     time.sleep(3)
