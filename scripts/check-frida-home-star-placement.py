@@ -21,7 +21,7 @@ rpc.exports.checkstars=()=>new Promise((resolve,reject)=>Java.perform(()=>{
     const Heading=Java.use(mid?'o.Yy2$write':'o.getAvailabilityStatus$RemoteActionCompatParcelizer');
     const Unsafe=Java.use('sun.misc.Unsafe');
     const f=Unsafe.class.getDeclaredField('theUnsafe');f.setAccessible(true);
-    const row=Java.cast(f.get(null),Unsafe).allocateInstance(Row.class);
+
     const field = name => {
         for(let c=Row.class;c!==null;c=c.getSuperclass()){
             try {const f=c.getDeclaredField(name);f.setAccessible(true);return f;}catch(e){}
@@ -31,6 +31,7 @@ rpc.exports.checkstars=()=>new Promise((resolve,reject)=>Java.perform(()=>{
     const board = mid
         ? Java.use('jp.syoboi.a2chMate.client.BoardID').b('android')
         : Java.use('jp.syoboi.a2chMate.client.BoardID$RemoteActionCompatParcelizer').c('android');
+    const row=mid ? Java.cast(f.get(null),Unsafe).allocateInstance(Row.class) : Row.$new(0, 'Star placement fixture', board, 1799801201, 17, 17, 11, Date.now(), 0, 0, 0, 0, null, null);
     field(mid?'b':'e').set(row,board);
     field(mid?'g':'b').setLong(row,1799801201);
     const star=field(mid?'c':'h');
