@@ -32,10 +32,10 @@ final class MinimalSetup {
             .setPositiveButton("決定",(d,w)->{
                 if(!on.isChecked()){SettingsProfiles.prefs(a).edit().putBoolean(PROMPT,true).apply();return;}
                 try{
+                    SettingsProfiles.catalog(a);
                     if(adsOnly){
                         LightweightSetup.apply(a);
                     }else{
-                        SettingsProfiles.catalog(a);
                         if(!SettingsProfiles.apply(a,SettingsProfiles.minimalValues(false)))throw new IllegalStateException("設定の保存に失敗しました");
                         for(String name:new String[]{PosterHighlight.PREFS,ProgrammableNgController.PREFS,
                                 "haiagaru.hidden-id-ng",StringReplacement.PREFS,RegisteredImageNg.PREFS}){
@@ -48,6 +48,7 @@ final class MinimalSetup {
                             throw new IllegalStateException("同期・アップロード設定を保存できません");
                         updateToolbars(a);
                     }
+                    SettingsProfiles.setBaselineProfile(a,adsOnly?"adsOnly":"recommended");
                     if(!SettingsProfiles.prefs(a).edit().putBoolean(ACTIVE,!adsOnly).putBoolean(PROMPT,true).commit())throw new IllegalStateException("初期設定を保存できません");
                     for(WacchoiBackgroundJob job:WacchoiSearchService.jobs().values())if(job.running)job.cancel();
                     Haiagaru.refreshBoardListAfterReadSortChange();

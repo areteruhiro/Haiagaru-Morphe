@@ -161,7 +161,13 @@ internal class NativeSettingsCategory(
         customizedKeys = null
         refresh(reuseSearchMatches = true)
     }
-    private val update = Runnable { refresh() }
+    private val update = Runnable {
+        // Some numeric/button settings persist outside the primary Haiagaru
+        // preferences file. Recompute preset-difference markers after every
+        // scheduled refresh so those controls update their * immediately.
+        customizedKeys = null
+        refresh()
+    }
     private fun scheduleRefresh(delay: Long = 32L) {
         surface?.let {
             it.removeCallbacks(update)
@@ -543,7 +549,9 @@ internal class NativeSettingsCategory(
                 for (category in categories) {
                     categoryBodies[category]?.let { form ->
                         val matches = searchMatches.getOrPut(category) {
-                            flatten(settingsRows(form)).mapNotNull { item ->
+                            // Index collapsed subsections too. Search should find a setting
+                            // even when its parent section has not been expanded yet.
+                            flatten(settingsRows(form, includeHidden = true)).mapNotNull { item ->
                                 item.searchRank(terms, searchTexts)?.let { RankedSetting(item, it) }
                             }
                         }
@@ -562,7 +570,7 @@ internal class NativeSettingsCategory(
             }
             else -> {
                 val visibleItems = when {
-                    body != null -> flatten(settingsRows(body)) + copy
+                    body != null -> flatten(settingsRows(body, includeHidden = terms != null)) + copy
                     indexOnly -> {
                         detailDestinations = emptyMap()
                         categories.map { category ->
@@ -573,7 +581,7 @@ internal class NativeSettingsCategory(
                     else -> {
                         val destinations = mutableMapOf<View, String>()
                         val items = categories.flatMap { category ->
-                            val options = flatten(settingsRows(categoryBody(category)))
+                            val options = flatten(settingsRows(categoryBody(category), includeHidden = terms != null))
                             val details = detailRow(category)
                             if (query.isBlank()) {
                                 val heading = BoundSetting(categoryHeadings.getValue(category), category.title(english),
@@ -639,14 +647,15 @@ internal class NativeSettingsCategory(
                 val status = if (custom) {
                     if (english) "Custom value" else "個別設定"
                 } else ""
+                val renderedTitle = if (custom) "${item.label} *" else item.label
                 val categoryName = if (terms != null && rootPage)
                     detailDestinations[view]?.let { categoryNames[it] } else null
                 val context = listOfNotNull(categoryName, status.takeIf { it.isNotBlank() }).joinToString(" ・ ")
                 val description = listOf(context, value, item.description)
                     .filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
-                if (!row.initialized || row.renderedTitle != item.label) {
-                    title.invoke(row.native, item.label)
-                    row.renderedTitle = item.label
+                if (!row.initialized || row.renderedTitle != renderedTitle) {
+                    title.invoke(row.native, renderedTitle)
+                    row.renderedTitle = renderedTitle
                     changed = true
                 }
                 if (!row.initialized || row.renderedDescription != description) {

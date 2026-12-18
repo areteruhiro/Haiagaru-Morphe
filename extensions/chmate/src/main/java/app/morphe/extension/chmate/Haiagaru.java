@@ -4134,8 +4134,8 @@ public final class Haiagaru {
         live.number(autoReloadInterval,"autoReloadInterval",10,1800);
         live.choice(threadTitleSpacing,"threadTitleSpacingPercent",i->100+i*5);
         LinearLayout titleMenu=SettingsSection.add(layout,"スレタイトル長押しの追加項目","表示する項目を選択",true);
-        String[] titleKeys={ThreadTitleActions.SHOW_REFRESH,ThreadTitleActions.SHOW_WATCH,ThreadTitleActions.SHOW_AUTH,ThreadTitleActions.SHOW_REPORTER};
-        String[] titleLabels={"「更新対象に含む」を表示","「このスレの新着通知」を表示","「エッヂの閲覧認証」を表示","「記者IDをコピー」を表示"};
+        String[] titleKeys={ThreadTitleActions.SHOW_REFRESH,ThreadTitleActions.SHOW_WATCH,ThreadTitleActions.SHOW_REPORTER};
+        String[] titleLabels={"「更新対象に含む」を表示","「このスレの新着通知」を表示","「記者IDをコピー」を表示"};
         for(int i=0;i<titleKeys.length;i++)live.toggle(addSwitch(titleMenu,activity,titleLabels[i],preferences.getBoolean(titleKeys[i],true)),titleKeys[i]);
         TextView refreshTargetHelp = new TextView(activity);
         refreshTargetHelp.setText("「更新対象に含む」は、板・スレを手動更新するときにこのスレの本文も取得します。ChMateのお気に入り（★）や巡回設定は別に管理されます。HOMEのラベル移動や並び替えで★は変わりません。");

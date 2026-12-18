@@ -76,6 +76,8 @@ final class LightweightSetup {
         Map<String,Map<String,Object>> groups=changes(activity);
         SharedPreferences store=activity.getSharedPreferences(STORE,0);
         JSONObject before=new JSONObject(store.getString(SNAPSHOT,"{}"));
+        if(!before.has("__baselineProfile"))
+            before.put("__baselineProfile",SettingsProfiles.currentBaselineProfile(activity));
         for(Map.Entry<String,Map<String,Object>> group:groups.entrySet()){
             SharedPreferences prefs=activity.getSharedPreferences(group.getKey(),0);
             JSONObject values=before.optJSONObject(group.getKey());
@@ -93,6 +95,7 @@ final class LightweightSetup {
             for(Map.Entry<String,Object> value:group.getValue().entrySet())write(editor,value.getKey(),value.getValue());
             if(!editor.commit())throw new IllegalStateException("設定の保存に失敗しました。退避設定から戻せます。");
         }
+        SettingsProfiles.setBaselineProfile(activity,"adsOnly");
         for(WacchoiBackgroundJob job:WacchoiSearchService.jobs().values())if(job.running)job.cancel();
     }
     static void restore(Activity activity)throws Exception{
@@ -101,6 +104,7 @@ final class LightweightSetup {
         JSONObject before=new JSONObject(raw);
         for(java.util.Iterator<String> names=before.keys();names.hasNext();){
             String name=names.next();
+            if("__baselineProfile".equals(name))continue;
             // Old preset snapshots also contain backup.enabled. Restoring a UI
             // preset must not replace the user's current backup choice either.
             if(LocalAutoBackup.PREFS.equals(name))continue;
@@ -109,6 +113,7 @@ final class LightweightSetup {
             for(java.util.Iterator<String> keys=values.keys();keys.hasNext();){String key=keys.next();write(editor,key,values.get(key));}
             if(!editor.commit())throw new IllegalStateException("設定を復元できませんでした。退避設定は保持しています。");
         }
+        SettingsProfiles.setBaselineProfile(activity,before.optString("__baselineProfile","factory"));
         if(!store.edit().remove(SNAPSHOT).commit())throw new IllegalStateException("設定は復元しましたが退避情報を消せませんでした。");
     }
     private static void write(SharedPreferences.Editor editor,String key,Object value){

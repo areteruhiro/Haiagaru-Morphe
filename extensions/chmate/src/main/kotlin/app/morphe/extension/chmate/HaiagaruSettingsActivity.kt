@@ -289,7 +289,9 @@ internal class SettingsScreenController(
             var published = false
             var frameStart = android.os.SystemClock.uptimeMillis()
             for ((index, group) in searchGroups.withIndex()) {
-                flattenedSettingsRows(body(group.source)).forEach {
+                // Search the entire category tree, including settings under
+                // collapsed subsection headers.
+                flattenedSettingsRows(body(group.source), includeHidden = true).forEach {
                     it.searchRank(terms, searchTexts)?.let { rank -> results[rank].add(group to it) }
                 }
                 if (index == searchGroups.lastIndex) break
