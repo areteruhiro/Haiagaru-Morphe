@@ -22,7 +22,9 @@ https://morphe.software/add-source?github=areteruhiro/Haiagaru-Morphe&name=Haiag
 ③不具合やクラッシュの報告ではなく、機能要望として投稿してください。
 ④必ず実装されるわけではありません
 
+
 バグ報告（相談もあり）
+
 ①bugと記載してください
 重複したバグ報告を投稿しないでください
 ②期待される動作、現在の不具合の状態を記載してください(可能であれば画像や動画を添付してください)
@@ -39,6 +41,7 @@ https://jbbs.shitaraba.net/bbs/read.cgi/computer/45040/1794144576/
 
 外部板 専用 Part1(外部板を追加してほしいなど)
 https://jbbs.shitaraba.net/bbs/read.cgi/computer/45040/1793980818/
+
 バグ報告 専用 Part1
 https://jbbs.shitaraba.net/bbs/read.cgi/computer/45040/1795173849/
 
@@ -54,4 +57,3 @@ https://jbbs.shitaraba.net/bbs/read.cgi/computer/45040/1794743327/
 
 ChMate用Morpheパッチ「Haiagaru」 Part 1
 https://jbbs.shitaraba.net/bbs/read.cgi/computer/45040/1793701433/
-
