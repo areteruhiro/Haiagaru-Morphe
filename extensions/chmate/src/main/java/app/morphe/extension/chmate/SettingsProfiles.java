@@ -37,6 +37,8 @@ public final class SettingsProfiles {
         try { defaultValue("postedThreadDisplayCount",PostedThreadCountValue.defaultForVersion(
                 activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName)); }
         catch (Exception unavailable) { defaultValue("postedThreadDisplayCount",PostedThreadCountValue.DEFAULT); }
+        RULES.put("postEditorCustomTextSizeSp",v->v instanceof Float&&(Float)v>=0f&&(Float)v<=200f);
+        defaultValue("postEditorCustomTextSizeSp",0f);
         numberKey("videoThumbnailMaxMb",1,1024);defaultValue("videoThumbnailMaxMb",24);
         numberKey("videoThumbnailTimeoutSeconds",1,600);defaultValue("videoThumbnailTimeoutSeconds",20);
         numberKey("videoPreviewCount",1,64);defaultValue("videoPreviewCount",4);

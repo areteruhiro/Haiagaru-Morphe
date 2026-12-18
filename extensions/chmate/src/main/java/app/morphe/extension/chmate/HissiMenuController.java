@@ -100,8 +100,7 @@ public final class HissiMenuController extends ToolScreenController {
         initialWacchoiQuery = getIntent() == null ? null
                 : getIntent().getStringExtra("haiagaru.wacchoi.query");
         eddiArchiveMode = isEddiArchiveUri(incoming);
-        if (eddiArchiveMode && Haiagaru.dedicatedViewerEnabled()
-                && !ArchiveSearchLayout.originalSite(host)
+        if (eddiArchiveMode && !ArchiveSearchLayout.originalSite(host)
                 && !getIntent().getBooleanExtra("haiagaru.eddi.web", false)) {
             try {
                 archiveSearchUi = EddiArchiveSearchUi.embed(host, incoming, this::openNukoResult, state, this::finish);
@@ -758,7 +757,16 @@ public final class HissiMenuController extends ToolScreenController {
             Button viewerMode = new Button(this);
             viewerMode.setText(ArchiveSearchLayout.viewerChoiceLabel(this));
             viewerMode.setOnClickListener(view -> ArchiveSearchLayout.choose(this,
-                    () -> viewerMode.setText(ArchiveSearchLayout.viewerChoiceLabel(this))));
+                    () -> {
+                        viewerMode.setText(ArchiveSearchLayout.viewerChoiceLabel(this));
+                        // The active tool tab/activity selected its viewer when its
+                        // content tree was created. Recreate the host after saving
+                        // the current URL so choosing viewer 1 does not leave the
+                        // user stranded in the already-open viewer 2 WebView.
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                            if (!isDestroyed() && !host.isFinishing()) host.recreate();
+                        });
+                    }));
             content.addView(viewerMode);
         }
 

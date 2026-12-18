@@ -123,7 +123,10 @@ final class LiveSettings {
         });
     }
     void string(EditText v,String key){if(v!=null){v.setTag(SettingLinkEntry.KEY_TAG,key);SettingsProfiles.observeRowSetting(key,prefs.getString(key,v.getText().toString().trim()),v.getText().toString().trim());}watch(v,()->{String value=v.getText().toString().trim();prefs.edit().putString(key,value).apply();SettingsProfiles.observeRowValue(key,value);refreshed.run();});}
-    void number(EditText v,String key,int min,int max){if(v!=null)v.setTag(SettingLinkEntry.KEY_TAG,key);watch(v,()->{
+    void number(EditText v,String key,int min,int max){if(v!=null){v.setTag(SettingLinkEntry.KEY_TAG,key);try{
+        int shown=Integer.parseInt(v.getText().toString().trim());
+        if(shown>=min&&shown<=max)SettingsProfiles.observeRowSetting(key,prefs.getInt(key,shown),shown);
+    }catch(NumberFormatException ignored){}}watch(v,()->{
         try{int value=Integer.parseInt(v.getText().toString().trim());if(value<min||value>max)throw new NumberFormatException();
             v.setError(null);prefs.edit().putInt(key,value).apply();SettingsProfiles.observeRowValue(key,value);refreshed.run();
         }catch(NumberFormatException e){v.setError(min+"〜"+max);}

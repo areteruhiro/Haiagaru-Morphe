@@ -138,7 +138,7 @@ internal fun settingsHomeSearchActions(
         },
         action("設定を読み込む", "Load settings", "設定リンク・.haiagaruファイルから復元", "Restore from a link or file", loadSettings),
         action("サポート板", "Support board", "Haiagaruのサポートスレッド", "Open the Haiagaru support thread") {
-            host.startActivity(SettingsSupport.intent(host))
+            SettingsSupport.showGuide(host)
         },
         action("よくある質問", "Frequently asked questions", "GitHubのFAQを開く", "Open the FAQ in the app") {
             host.startActivity(SettingsSupport.faqIntent(host))
@@ -309,16 +309,14 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClic
         }
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)
-        .background(if (blue) Color(0x55448AFF) else if (custom) Color(0x22F59E0B) else Color.Transparent)) {
-        if (custom) Text("個別設定", Modifier.padding(start = 12.dp, top = 8.dp),
-            style = MaterialTheme.typography.labelSmall)
+        .background(if (blue) Color(0x55448AFF) else Color.Transparent)) {
         BoundSettingContent(item, changed, displayLabel, onLongClick)
     }
 }
 
 internal val LocalSettingHighlight = staticCompositionLocalOf { "" }
 internal val LocalCustomizedSettings = staticCompositionLocalOf<Set<String>> { emptySet() }
-internal const val CUSTOM_MARKER = "🟠 "
+internal fun String.withoutChangedSettingMarker() = removeSuffix(" *")
 
 @Composable
 private fun BoundSettingContent(item: BoundSetting, changed: () -> Unit, displayLabel: String, onLongClick: (() -> Unit)? = null) {

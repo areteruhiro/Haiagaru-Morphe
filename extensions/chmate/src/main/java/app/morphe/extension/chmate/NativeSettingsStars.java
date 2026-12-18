@@ -40,7 +40,9 @@ public final class NativeSettingsStars {
             TextView title = ((View) rawItem).findViewById(android.R.id.title);
             if (title == null || title.getText() == null) return;
 
-            Method keyGetter = preference.getClass().getMethod(oldBuild ? "n" : "l");
+            // The obfuscated accessor differs by ChMate release: 191's key is
+            // l(), while 226's key is k() (l() is null and n() is an order).
+            Method keyGetter = preference.getClass().getMethod(oldBuild ? "l" : "k");
             Object rawKey = keyGetter.invoke(preference);
             if (!(rawKey instanceof String) || ((String) rawKey).isEmpty()) return;
             String key = (String) rawKey;

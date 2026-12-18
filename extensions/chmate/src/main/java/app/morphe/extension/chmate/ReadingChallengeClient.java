@@ -14,7 +14,10 @@ final class ReadingChallengeClient extends WebViewClient {
     private final boolean waitForVerification;
     private TextView status;
     private boolean failed;
+    private boolean completed;
     private long navigation;
+    private long verificationNavigation = -1;
+    private int verificationAttempts;
     ReadingChallengeClient(WebView web,WebViewClient original,boolean waitForVerification){
         nativeClient=original;
         this.waitForVerification=waitForVerification;
@@ -30,7 +33,8 @@ final class ReadingChallengeClient extends WebViewClient {
     }
     private void message(String text){if(status!=null)status.setText(text);}
     @Override public void onPageStarted(WebView web,String url,android.graphics.Bitmap icon){
-        navigation++;failed=false;message("サイト上で確認を完了してください。ここをタップすると再読み込みします。");
+        navigation++;failed=false;completed=false;verificationNavigation=-1;verificationAttempts=0;
+        message("サイト上で確認を完了してください。ここをタップすると再読み込みします。");
         nativeClient.onPageStarted(web,url,icon);
     }
     @Override public void onReceivedHttpError(WebView web,WebResourceRequest request,WebResourceResponse response){
@@ -62,18 +66,46 @@ final class ReadingChallengeClient extends WebViewClient {
         failed=true;handler.cancel();message("証明書を確認できないため接続を停止しました。");
     }
     @Override public void onPageFinished(WebView web,String url){
-        if(ReadingAuthRules.isPage(url)) ReadingAuth.challengeFinished(web,url);
-        if(!waitForVerification){nativeClient.onPageFinished(web,url);return;}
+        if(!waitForVerification){
+            if(ReadingAuthRules.isPage(url)) ReadingAuth.challengeFinished(web,url);
+            nativeClient.onPageFinished(web,url);
+            return;
+        }
         // 191/226 treat every finished WebView load as a completed challenge
         // and immediately close their dialog. A Cloudflare 403 page also fires
         // onPageFinished, so only forward the callback after the challenge page
         // has been replaced by a populated, non-challenge document with a
         // clearance cookie. 242 performs this check in its native dialog.
-        if(!ReadingAuthRules.isPage(url)||failed||!ReadingAuth.hasClearance(url))return;
+        if(!ReadingAuthRules.isPage(url)||failed||completed)return;
         long generation=navigation;
+        if(verificationNavigation==generation)return;
+        verificationNavigation=generation;
+        verificationAttempts=0;
+        verifyChallenge(web,url,generation);
+    }
+
+    private void verifyChallenge(WebView web,String url,long generation){
+        if(failed||completed||generation!=navigation||!url.equals(web.getUrl())||!web.isAttachedToWindow())return;
+        if(++verificationAttempts>180){
+            message("認証の完了を確認できませんでした。画面をタップして再読み込みしてください。");
+            return;
+        }
+        // Cloudflare can set cf_clearance from its challenge iframe without a
+        // second main-frame onPageFinished callback. Keep checking this single
+        // navigation so the 191/226 native dialog closes only after success.
+        if(!ReadingAuth.hasClearance(url)){
+            web.postDelayed(()->verifyChallenge(web,url,generation),500);
+            return;
+        }
         web.evaluateJavascript(CHECK_PAGE,value->{
             if(failed||generation!=navigation||!url.equals(web.getUrl())||!web.isAttachedToWindow())return;
-            if(verified(value))nativeClient.onPageFinished(web,url);
+            if(verified(value)){
+                completed=true;
+                ReadingAuth.challengeFinished(web,url);
+                nativeClient.onPageFinished(web,url);
+            }else{
+                web.postDelayed(()->verifyChallenge(web,url,generation),500);
+            }
         });
     }
 
