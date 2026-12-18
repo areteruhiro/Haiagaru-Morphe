@@ -1,3 +1,18 @@
+# Haiagaru v1.78.0-dev.2 (2026-12-18)
+
+### 修正
+
+GitHubのRelease名と更新履歴の見出しを「v1.x.x」形式にしました。Morpheの自動更新が参照するタグと配布JSONのバージョン表記は従来形式を維持し、既存の更新検出との互換性を保ちます。
+
+謝辞一覧はREADMEに集約し、リリースノートの共通欄は寄付案内だけにしました。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru 1.78.0-dev.1 (2026-12-18)
 
 ### 追加機能
