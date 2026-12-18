@@ -651,7 +651,7 @@ internal class NativeSettingsCategory(
                 }
                 val button = if (row.toggle) view as CompoundButton else null
                 val isChecked = button?.isChecked
-                val settingKey = view.getTag(SettingLinkEntry.KEY_TAG) as? String
+                val settingKey = SettingsProfiles.changedSettingKey(view)
                 val custom = settingKey != null && settingKey in customized
                 val renderedTitle = if (custom) "${item.label} *" else item.label
                 val categoryName = if (terms != null && rootPage)

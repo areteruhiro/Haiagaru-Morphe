@@ -12,6 +12,8 @@ import java.util.concurrent.*;
 /** A settings-only interchange format. Never serializes cookies, tokens, paths or history. */
 public final class SettingsProfiles {
     static final int OPEN=0x4849,MAX_BYTES=512*1024;
+    /** A change marker without creating a settings-link target for external preferences. */
+    static final int CHANGE_MARKER_TAG=0x7e0b0022;
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private interface Rule{boolean accepts(Object value);}
     private static final Map<String,Rule> RULES=new java.util.concurrent.ConcurrentHashMap<>();
@@ -153,6 +155,9 @@ public final class SettingsProfiles {
         defaultValue(HaiagaruSettingsGestures.SENSITIVITY,100);
         defaultValue(ExpertSettings.KEY,false);
         defaultValue("quickFilterExtras",false);
+        for(String key:new String[]{"popularReplyPopup","popularReplyDirect","responseExtraTools"}){
+            booleanKey(key);defaultValue(key,false);
+        }
         for(String key:EXTRA_BOOLEAN)booleanKey(key);
         for(String key:new String[]{ThreadSearchOptions.MENU_SEARCH,ThreadSearchOptions.MENU_SELECTION}){booleanKey(key);defaultValue(key,true);}
         for(String key:new String[]{ThreadSearchOptions.ID,ThreadSearchOptions.WACCHOI,ThreadSearchOptions.NAME}){booleanKey(key);defaultValue(key,false);}
@@ -256,6 +261,27 @@ public final class SettingsProfiles {
     // Defaults read while building settings rows, independent of the import/export rules.
     private static final Map<String, Object> ROW_DEFAULTS = new ConcurrentHashMap<>();
     private static final Map<String, Object> ROW_VALUES = new ConcurrentHashMap<>();
+    private static final Map<String, Object> RECOMMENDED_ROW_VALUES = new ConcurrentHashMap<>();
+    private static final Map<String, Object> ADS_ONLY_ROW_VALUES = new ConcurrentHashMap<>();
+
+    /** Bind a control saved outside Haiagaru's main preference file to preset-difference UI. */
+    static void markExternalSetting(android.view.View view, String key, Object value, Object initial,
+            Object recommended, Object adsOnly) {
+        if (view == null || key == null || !isBaselineValue(value) || !value.getClass().isInstance(initial)
+                || !initial.getClass().isInstance(recommended) || !initial.getClass().isInstance(adsOnly)) return;
+        view.setTag(CHANGE_MARKER_TAG, key);
+        ROW_DEFAULTS.putIfAbsent(key, initial);
+        ROW_VALUES.put(key, value);
+        RECOMMENDED_ROW_VALUES.put(key, recommended);
+        ADS_ONLY_ROW_VALUES.put(key, adsOnly);
+    }
+
+    static String changedSettingKey(android.view.View view) {
+        Object external = view == null ? null : view.getTag(CHANGE_MARKER_TAG);
+        if (external instanceof String) return (String) external;
+        Object linked = view == null ? null : view.getTag(SettingLinkEntry.KEY_TAG);
+        return linked instanceof String ? (String) linked : null;
+    }
 
     static boolean rowValue(SharedPreferences preferences, String key, boolean initial) {
         ROW_DEFAULTS.putIfAbsent(key, initial);
@@ -311,15 +337,18 @@ public final class SettingsProfiles {
     }
 
     private static synchronized void ensureBaselineSnapshots(Context context) {
-        int keyCount=DECLARED_DEFAULTS.size()+ROW_DEFAULTS.size();
+        int keyCount=DECLARED_DEFAULTS.size()+ROW_DEFAULTS.size()
+                +RECOMMENDED_ROW_VALUES.size()+ADS_ONLY_ROW_VALUES.size();
         if(baselineSnapshotKeyCount==keyCount)return;
         SharedPreferences snapshots = baselinePrefs(context);
         Map<String,Object> defaults = new LinkedHashMap<>(DECLARED_DEFAULTS);
         defaults.putAll(ROW_DEFAULTS);
         Map<String,Object> recommended = new LinkedHashMap<>(defaults);
         recommended.putAll(minimalValues(false));
+        recommended.putAll(RECOMMENDED_ROW_VALUES);
         Map<String,Object> adsOnly = new LinkedHashMap<>(defaults);
         adsOnly.putAll(adsOnlyValues());
+        adsOnly.putAll(ADS_ONLY_ROW_VALUES);
         saveMissingBaselineKeys(snapshots, BASELINE_FACTORY, defaults);
         saveMissingBaselineKeys(snapshots, BASELINE_RECOMMENDED, recommended);
         saveMissingBaselineKeys(snapshots, BASELINE_ADS_ONLY, adsOnly);
@@ -428,9 +457,15 @@ public final class SettingsProfiles {
         for(String name:new String[]{PosterHighlight.PREFS,ProgrammableNgController.PREFS,"haiagaru.hidden-id-ng",StringReplacement.PREFS})
             if(!activity.getSharedPreferences(name,0).edit().remove("enabled").commit())return false;
         SharedPreferences.Editor actions=activity.getSharedPreferences("haiagaru_response_actions",0).edit();
-        for(String key:new String[]{"wacchoiLongPressSearch","wacchoiLongPressSuffixSearch","wacchoiLongPressPrefixSearch","wacchoiLongPressSuffixNg","wacchoiLongPressPrefixNg"})actions.remove(key);
+        for(String key:new String[]{"wacchoiLongPressSearch","wacchoiLongPressSuffixSearch","wacchoiLongPressPrefixSearch","wacchoiLongPressSuffixNg","wacchoiLongPressPrefixNg",
+                "wacchoiLongPressCopyPrefix","wacchoiLongPressCopySuffix",WacchoiClipboard.STRIP_PARENTHESES})actions.remove(key);
         for(int id:ResponseMenuSettings.IDS){actions.remove("visibility."+id);actions.remove("responseVisibility."+id);}
         if(!actions.commit())return false;
+        SharedPreferences uiConfig=activity.getSharedPreferences("io.github.areteruhiro.chmate.haiagaru.ui-config",0);
+        if(!uiConfig.edit().remove(AppTrafficUsage.ENABLED).remove(RelatedThreads.KEY).commit())return false;
+        SharedPreferences thumbnails=activity.getSharedPreferences(ThreadListThumbnailSettings.PREFS,0);
+        if(!thumbnails.edit().remove(ThreadListThumbnailSettings.ENABLE).remove(ThreadListThumbnailSettings.FAST_DISPLAY)
+                .remove(ThreadListThumbnailSettings.SIZE).remove(ThreadListThumbnailSettings.COUNT).commit())return false;
         DEFAULTS.clear();catalog(activity);
         SiteCards.changed();XPostPreviewPosition.settingsChanged();FoldLayout.settingsChanged();
         return true;
@@ -587,8 +622,10 @@ public final class SettingsProfiles {
         out.put("settingsOptionLinksEnabled",true);
         out.put("urlVideoFetchMode",3);
         out.put(GifAutoFetchPolicy.KEY,3);
-        ExpertSettings.enableOptimizations(out);
-        out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
+        out.put(MobileMediaPolicy.IMAGE,1);
+        out.put(MobileMediaPolicy.LIST,1);
+        out.put(MobileMediaPolicy.WEB,1);
+        out.put(MobileMediaPolicy.X,1);
         return out;
     }
     static Map<String,Object> minimalValues(){return minimalValues(false);}
@@ -601,6 +638,12 @@ public final class SettingsProfiles {
                 "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED})out.put(key,true);
         ExpertSettings.enableOptimizations(out);
         out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
-        out.put("urlVideoFetchMode",0);return out;
+        out.put("urlVideoFetchMode",0);
+        out.put(GifAutoFetchPolicy.KEY,6);
+        out.put(MobileMediaPolicy.IMAGE,3);
+        out.put(MobileMediaPolicy.LIST,2);
+        out.put(MobileMediaPolicy.WEB,2);
+        out.put(MobileMediaPolicy.X,2);
+        return out;
     }
 }

@@ -177,7 +177,7 @@ internal fun settingsRows(
         while (index < parent.childCount) {
             val view = parent.getChildAt(index++)
             (view as? LiveSettings.Toggle)?.syncSavedValue()
-            val settingKey = view.getTag(SettingLinkEntry.KEY_TAG) as? String
+            val settingKey = SettingsProfiles.changedSettingKey(view)
             if (settingKey != null) when (view) {
                 is CompoundButton -> SettingsProfiles.observeRowValue(settingKey, view.isChecked)
                 is EditText -> SettingsProfiles.observeRowValue(settingKey, view.text?.toString()?.trim())
@@ -294,7 +294,7 @@ internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit) = BoundSet
 internal fun BoundSettingRow(item: BoundSetting, changed: () -> Unit, onLongClick: (() -> Unit)?) {
     val highlight = LocalSettingHighlight.current
     val customized = LocalCustomizedSettings.current
-    val settingKey = item.control.getTag(SettingLinkEntry.KEY_TAG) as? String
+    val settingKey = SettingsProfiles.changedSettingKey(item.control)
     val custom = settingKey != null && settingKey in customized
     val displayLabel = if (custom && item.control !is SettingsSection) "${item.label} *" else item.label
     val bringIntoView = remember { BringIntoViewRequester() }
