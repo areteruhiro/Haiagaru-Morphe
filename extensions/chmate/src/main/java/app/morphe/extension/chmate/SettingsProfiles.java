@@ -232,6 +232,7 @@ public final class SettingsProfiles {
         }
         booleanKey(Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING);
         defaultValue(Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING,true);
+        booleanKey("hideAd");defaultValue("hideAd",true);
         booleanKey("chtoio");defaultValue("chtoio",true);
         booleanKey(SiteCards.LONG_PRESS);defaultValue(SiteCards.LONG_PRESS,true);
         booleanKey(SiteCards.EXPLICIT_ONLY);defaultValue(SiteCards.EXPLICIT_ONLY,true);
