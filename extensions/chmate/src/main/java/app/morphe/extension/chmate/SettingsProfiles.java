@@ -90,6 +90,7 @@ public final class SettingsProfiles {
         booleanKey(BrowserUaTemplates.ENABLED);defaultValue(BrowserUaTemplates.ENABLED,false);
         booleanKey(ResponseMultiSelection.COPY_POPUP);defaultValue(ResponseMultiSelection.COPY_POPUP,false);
         booleanKey(DirectCopyGesture.KEY);defaultValue(DirectCopyGesture.KEY,false);
+        booleanKey(ChMateMultiGesture.ENABLE_KEY);defaultValue(ChMateMultiGesture.ENABLE_KEY,false);
         booleanKey(WacchoiClipboard.STRIP_PARENTHESES);defaultValue(WacchoiClipboard.STRIP_PARENTHESES,false);
         booleanKey("videoLandscapeImmersive");defaultValue("videoLandscapeImmersive",false);
         booleanKey(BoardCookies.KEY);defaultValue(BoardCookies.KEY,false);
@@ -636,7 +637,7 @@ public final class SettingsProfiles {
         for(String key:new String[]{"edgeReporterId","edgeReporterBoardList","dedicatedViewerEnabled","kyodemoEnhancedViewer","automaticDat",
                 "hideAd","chtoio","videoViewerEnabled","videoYoutubeEnabled","urlImageFetchEnabled","videoFrameThumbnailsEnabled","wacchoiSearchEnabled","showEdgeSearch",
                 UpdateConnectionHeaders.KEY,"fast191UpdateConnect","optimize191UpdateProgress",
-                "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED})out.put(key,true);
+                "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED,ChMateMultiGesture.ENABLE_KEY})out.put(key,true);
         ExpertSettings.enableOptimizations(out);
         out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
         out.put("urlVideoFetchMode",0);
