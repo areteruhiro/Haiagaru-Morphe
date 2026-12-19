@@ -1,3 +1,16 @@
+# Haiagaru v1.78.1-dev.1 (2026-12-19)
+
+### 修正
+
+- 広告削除プリセットと変更表示を修正
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.78.0 (2026-12-18)
 
 ### 修正
