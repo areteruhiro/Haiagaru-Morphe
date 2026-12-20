@@ -91,6 +91,11 @@ public final class SettingsProfiles {
         booleanKey(ResponseMultiSelection.COPY_POPUP);defaultValue(ResponseMultiSelection.COPY_POPUP,false);
         booleanKey(DirectCopyGesture.KEY);defaultValue(DirectCopyGesture.KEY,false);
         booleanKey(ChMateMultiGesture.ENABLE_KEY);defaultValue(ChMateMultiGesture.ENABLE_KEY,false);
+        booleanKey(GestureGuide.INPUT_KEY);defaultValue(GestureGuide.INPUT_KEY,false);
+        booleanKey(GestureGuide.CANDIDATES_KEY);defaultValue(GestureGuide.CANDIDATES_KEY,false);
+        numberKey(GestureGuide.MIN_DIRECTIONS_KEY, 1, GestureGuide.MAX_DIRECTIONS);
+        defaultValue(GestureGuide.MIN_DIRECTIONS_KEY, GestureGuide.DEFAULT_MIN_DIRECTIONS);
+        booleanKey(RepeatPostNotice.KEY);defaultValue(RepeatPostNotice.KEY,true);
         booleanKey(WacchoiClipboard.STRIP_PARENTHESES);defaultValue(WacchoiClipboard.STRIP_PARENTHESES,false);
         booleanKey("videoLandscapeImmersive");defaultValue("videoLandscapeImmersive",false);
         booleanKey(BoardCookies.KEY);defaultValue(BoardCookies.KEY,false);
@@ -622,6 +627,7 @@ public final class SettingsProfiles {
         out.put("hideAd",true);
         out.put("chtoio",true);
         out.put("settingsOptionLinksEnabled",true);
+        out.put(Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING,true);
         out.put("urlVideoFetchMode",3);
         out.put(GifAutoFetchPolicy.KEY,3);
         out.put(MobileMediaPolicy.IMAGE,1);
@@ -637,7 +643,8 @@ public final class SettingsProfiles {
         for(String key:new String[]{"edgeReporterId","edgeReporterBoardList","dedicatedViewerEnabled","kyodemoEnhancedViewer","automaticDat",
                 "hideAd","chtoio","videoViewerEnabled","videoYoutubeEnabled","urlImageFetchEnabled","videoFrameThumbnailsEnabled","wacchoiSearchEnabled","showEdgeSearch",
                 UpdateConnectionHeaders.KEY,"fast191UpdateConnect","optimize191UpdateProgress",
-                "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED,ChMateMultiGesture.ENABLE_KEY})out.put(key,true);
+                "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED,ChMateMultiGesture.ENABLE_KEY,
+                Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING})out.put(key,true);
         ExpertSettings.enableOptimizations(out);
         out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
         out.put("urlVideoFetchMode",0);

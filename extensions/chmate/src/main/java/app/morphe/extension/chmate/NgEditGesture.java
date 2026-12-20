@@ -52,6 +52,21 @@ public final class NgEditGesture {
                 && !ChMateMultiGesture.assignedElsewhere(preferences, key, gesture);
     }
 
+    static String actionLabel(String key) {
+        if ("haiagaruGestureTabletMode".equals(key)) return "タブレットモード ON／OFF";
+        if (DirectCopyGesture.GESTURE.equals(key)) return "長押しコピー ON／OFF";
+        if (ResponseNotes.GESTURE.equals(key)) return "メモ";
+        if (OpenTabsRefresh.GESTURE.equals(key)) return "開いているスレ・板を一括更新";
+        if (DeleteReadThreads.KEY.equals(key)) return "既読スレをすべて削除";
+        if (FILTER_KEY.equals(key)) return "フィルター";
+        if (KEY.equals(key)) return "NG編集";
+        return "";
+    }
+
+    static String actionLabel(View view, int gesture, String key) {
+        return assigned(view, gesture, key) ? actionLabel(key) : "";
+    }
+
     /** Supply only the missing preview row; never insert an action into the native registry. */
     public static Object preview(View view, int gesture, Object original) {
         if (original != null || gesture == 0) return original;

@@ -91,6 +91,8 @@ final class HaiagaruMegaSync {
         Button local = new Button(activity);
         local.setText("ローカルバックアップ");
         local.setOnClickListener(view -> BackupSettingsActivity.open(activity, false));
+        SettingsSection.searchForm(local, () -> settingsForm(activity, false),
+                label -> BackupSettingsActivity.open(activity, false, label));
         parent.addView(local);
         Button siki = new Button(activity);
         siki.setText("Siki PC版の閲覧履歴を開く（試験中）");
@@ -104,6 +106,9 @@ final class HaiagaruMegaSync {
         parent.addView(export);
         Button schedule = new Button(activity);
         schedule.setText("Siki PC版とのMEGA同期（試験中）");
+        SettingsSection.searchForm(schedule,()->SettingsSection.searchLabels(activity,
+                "定期同期する","同期間隔（分、15〜1440）","既存のMEGA設定・ログインを開く","同期済みスレを開く"),
+                label->SikiSyncJob.settings(activity));
         schedule.setOnClickListener(view -> SikiSyncJob.settings(activity));
         parent.addView(schedule);
         Button mega = new Button(activity);
@@ -112,6 +117,8 @@ final class HaiagaruMegaSync {
             if (enabled(activity)) BackupSettingsActivity.open(activity, true);
             else message(activity, "MEGA同期は追加パッチの導入とAndroid 7.0以降が必要です");
         });
+        if (enabled(activity)) SettingsSection.searchForm(mega, () -> settingsForm(activity, true),
+                label -> BackupSettingsActivity.open(activity, true, label));
         parent.addView(mega);
     }
 
