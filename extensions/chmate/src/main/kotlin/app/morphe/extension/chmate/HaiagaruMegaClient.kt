@@ -33,6 +33,7 @@ internal object HaiagaruMegaClient {
     private const val PREFIX = "Haiagaru-sync-"
     private const val MAX_EXCHANGE_BYTES = 8L * 1024 * 1024
     private val SIKI_SYNC_NAME = Regex("haiagaru-siki-sync-[0-9]{13}(?:-[a-f0-9]{4})?[.]v2[.]json")
+    private val SIKI_DETAILS_NAME = Regex("haiagaru-siki-details-pc-([a-f0-9]{32})-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
     private val SIKI_ORIGIN_NAME = Regex("haiagaru-siki-origin-(pc|phone)-([a-f0-9]{32})-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
 
     class MegaFile(
@@ -179,13 +180,27 @@ internal object HaiagaruMegaClient {
     }
 
     @JvmStatic
+    fun listSikiDetails(context: Context): Array<MegaFile> = runBlocking {
+        requireSupportedAndroid()
+        withSession(context) { mega ->
+            val folder = sikiFolder(mega, create = false) ?: return@withSession emptyArray()
+            val latest = mega.getChildren(folder).filter { it.isFile && SIKI_DETAILS_NAME.matches(it.name) }
+                .groupBy { SIKI_DETAILS_NAME.matchEntire(it.name)!!.groupValues[1] }
+                .values.mapNotNull { files -> files.maxByOrNull { it.name } }
+            if (latest.size > 32 || latest.any { it.size !in 1..MAX_EXCHANGE_BYTES })
+                throw IOException("スレの追加情報の件数またはサイズが上限を超えています")
+            latest.map { describe(it) }.toTypedArray()
+        }
+    }
+
+    @JvmStatic
     fun downloadSikiSync(context: Context, file: MegaFile): File = runBlocking {
         requireSupportedAndroid()
-        val supported = SIKI_SYNC_NAME.matches(file.name) || SIKI_ORIGIN_NAME.matches(file.name) || isSikiHistoryName(file.name) || isChMateHistoryName(file.name)
+        val supported = SIKI_SYNC_NAME.matches(file.name) || SIKI_ORIGIN_NAME.matches(file.name) || SIKI_DETAILS_NAME.matches(file.name) || isSikiHistoryName(file.name) || isChMateHistoryName(file.name)
         if (!supported || file.size !in 1..MAX_EXCHANGE_BYTES) throw IOException("同期ファイルの形式が不正です")
         withSession(context) { mega ->
             val node = mega.getNodeByHash(file.hash) ?: throw IOException("MEGA上の同期ファイルが見つかりません")
-            val valid = SIKI_SYNC_NAME.matches(node.name) || SIKI_ORIGIN_NAME.matches(node.name) || isSikiHistoryName(node.name) || isChMateHistoryName(node.name)
+            val valid = SIKI_SYNC_NAME.matches(node.name) || SIKI_ORIGIN_NAME.matches(node.name) || SIKI_DETAILS_NAME.matches(node.name) || isSikiHistoryName(node.name) || isChMateHistoryName(node.name)
             if (!valid || node.name != file.name || node.size != file.size || node.size !in 1..MAX_EXCHANGE_BYTES)
                 throw IOException("MEGA上の同期ファイルが変更されました")
             val output = HaiagaruBackupArchive.temporary(context)

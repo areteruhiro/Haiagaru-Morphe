@@ -36,7 +36,42 @@ final class SikiSyncSnapshot {
         }
     }
 
+    static final class Details {
+        final Entry thread;
+        final int responseCount;
+        final long postedAtMs;
+
+        Details(Entry thread, int responseCount, long postedAtMs) {
+            this.thread = thread;
+            this.responseCount = responseCount;
+            this.postedAtMs = postedAtMs;
+        }
+    }
+
     private SikiSyncSnapshot() {}
+
+    static void collectDetails(Map<String, Details> target, byte[] bytes) throws Exception {
+        org.json.JSONObject document = new org.json.JSONObject(new String(bytes, StandardCharsets.UTF_8));
+        if (!"siki-haiagaru-thread-details".equals(document.getString("format")) || document.getInt("version") != 1)
+            throw invalid();
+        org.json.JSONArray rows = document.getJSONArray("threads");
+        if (rows.length() > MAX_ROWS) throw invalid();
+        for (int i = 0; i < rows.length(); i++) {
+            org.json.JSONObject row = rows.getJSONObject(i);
+            String url = canonicalUrl(row.getString("url"));
+            String key = identity(url);
+            if (key == null) continue;
+            int count = row.getInt("responseCount");
+            long posted = boundedTime(row.getLong("postedAtMs"));
+            if (count < 0) throw invalid();
+            Details old = target.get(key);
+            Entry thread = new Entry(url, clean(row.optString("title")), 0, 0, -1, 0);
+            target.put(key, new Details(old == null ? thread : merge(old.thread, thread),
+                    old == null ? count : Math.max(count, old.responseCount),
+                    old == null ? posted : Math.max(posted, old.postedAtMs)));
+            if (target.size() > MAX_ROWS) throw invalid();
+        }
+    }
 
     static List<Entry> read(InputStream input) throws IOException {
         byte[] data=readBounded(input);
@@ -175,6 +210,11 @@ final class SikiSyncSnapshot {
     }
 
     static int apply(Context context,Collection<Entry> incoming,boolean historyOnly)throws Exception {
+        return apply(context, incoming, historyOnly, Collections.emptyMap());
+    }
+
+    static int apply(Context context, Collection<Entry> incoming, boolean historyOnly,
+                     Map<String, Details> details) throws Exception {
         if(incoming.isEmpty())return 0;
         String version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
         File file=context.getDatabasePath("roidon.sqlite"); if(!file.isFile())throw new IOException("ChMateの履歴DBが見つかりません");
@@ -196,6 +236,11 @@ final class SikiSyncSnapshot {
             long latestNativeAccess=0;
             if(cols.contains("access"))try(Cursor c=db.rawQuery("SELECT MAX(access) FROM bookmarks",null)){if(c.moveToFirst())latestNativeAccess=c.getLong(0);}
             boolean accessInMillis=latestNativeAccess>=10000000000L;
+            String responseColumn = cols.contains("server_res_count") ? "server_res_count" : "res_count";
+            boolean hasResponseCount = cols.contains(responseColumn);
+            boolean hasPosted = cols.contains("posted");
+            String[] selected = {"access", "title", "flag", "read_count",
+                    hasResponseCount ? responseColumn : "0", hasPosted ? "posted" : "0"};
             int applied=0;db.beginTransaction();
             try {
                 for(Entry e:incoming) {
@@ -203,7 +248,8 @@ final class SikiSyncSnapshot {
                     Board match=byAddress.get(parts.boardKey);
                     if(match==null)continue;
                     String[] key={match.name,Long.toString(parts.threadKey)};
-                    try (Cursor current = db.query("bookmarks", new String[]{"access","title","flag","read_count"},
+                    Details detail = details.get(identity(e.url));
+                    try (Cursor current = db.query("bookmarks", selected,
                             "name=? AND created=?", key, null, null, null)) {
                         boolean exists = current.moveToFirst();
                         long localAccess = exists ? toMillis(current.getLong(0)) : 0;
@@ -218,13 +264,20 @@ final class SikiSyncSnapshot {
                         // ChMate stores the count but no independent timestamp for its mutation.
                         // A sync must never make already read responses unread.
                         if (e.readCount > localRead) values.put("read_count", e.readCount);
+                        if (detail != null) {
+                            if (hasResponseCount && detail.responseCount > (exists ? current.getInt(4) : 0))
+                                values.put(responseColumn, detail.responseCount);
+                            if (hasPosted && detail.postedAtMs > (exists ? toMillis(current.getLong(5)) : 0))
+                                values.put("posted", nativeTime(detail.postedAtMs, accessInMillis));
+                        }
                         if (exists) {
                             if (values.size() > 0) applied += db.update("bookmarks", values, "name=? AND created=?", key);
                             continue;
                         }
                         values.put("name", match.name);
                         values.put("created", parts.threadKey);
-                        put(values,cols,"res_count",0);put(values,cols,"server_res_count",0);
+                        if (!values.containsKey("res_count")) put(values,cols,"res_count",0);
+                        if (!values.containsKey("server_res_count")) put(values,cols,"server_res_count",0);
                         if(db.insertWithOnConflict("bookmarks",null,values,SQLiteDatabase.CONFLICT_IGNORE)!=-1)applied++;
                     }
                 }
@@ -270,7 +323,10 @@ final class SikiSyncSnapshot {
             URI uri = URI.create(url);
             java.util.regex.Matcher match = THREAD.matcher(uri.getRawPath());
             if (uri.getHost() == null || !match.matches()
-                    || "test".equals(match.group(1)) == match.group(2).contains("/")) return null;
+                    || "test".equals(match.group(1)) && match.group(2).contains("/")) return null;
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            boolean machi = host.equals("machi.to") || host.endsWith(".machi.to");
+            if ("bbs".equals(match.group(1)) && !match.group(2).contains("/") && !machi) return null;
             return new Parts(syncHost(uri.getHost()) + "/" + match.group(1) + "/" + match.group(2),
                     Long.parseLong(match.group(3)));
         } catch (RuntimeException invalid) {

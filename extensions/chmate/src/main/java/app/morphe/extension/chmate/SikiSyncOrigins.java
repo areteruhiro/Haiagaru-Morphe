@@ -75,7 +75,7 @@ final class SikiSyncOrigins {
     }
 
     static Local beforeImport(Context context, byte[] localBytes,
-                              Collection<SikiSyncSnapshot.Entry> incoming) throws Exception {
+                              Collection<SikiSyncSnapshot.Entry> incoming, long lastLegacySync) throws Exception {
         AtomicFile atomic = new AtomicFile(file(context, STATE));
         Map<String, SikiSyncSnapshot.Entry> baseline = new HashMap<>();
         Map<String, SikiSyncSnapshot.Entry> own = new HashMap<>();
@@ -95,9 +95,13 @@ final class SikiSyncOrigins {
         Map<String, SikiSyncSnapshot.Entry> local = readRows(localBytes);
         Map<String, SikiSyncSnapshot.Entry> known = new HashMap<>(baseline);
         accumulate(known, incoming);
-        if (initialized) {
+        // On upgrade, shared rows are already merged and can be of either origin.
+        // A native visit after the last legacy sync proves a subsequent local advance.
+        if (initialized || lastLegacySync > 0 || !incoming.isEmpty()) {
             for (Map.Entry<String, SikiSyncSnapshot.Entry> item : local.entrySet()) {
                 SikiSyncSnapshot.Entry row = item.getValue(), before = known.get(item.getKey());
+                if (!initialized && (lastLegacySync > 0 ? row.lastOpenedAtMs <= lastLegacySync : before != null))
+                    continue;
                 long opened = row.lastOpenedAtMs > (before == null ? 0 : before.lastOpenedAtMs) ? row.lastOpenedAtMs : 0;
                 int star = row.bookmarkStar > (before == null ? 0 : before.bookmarkStar) ? row.bookmarkStar : 0;
                 int read = row.readCount > (before == null ? -1 : before.readCount) ? row.readCount : -1;
