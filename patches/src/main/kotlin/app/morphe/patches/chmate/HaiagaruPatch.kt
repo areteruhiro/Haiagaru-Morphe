@@ -17,7 +17,6 @@ import app.morphe.patcher.resource.PublicXmlManager
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.patch.filePathOption
 import app.morphe.patcher.util.smali.ExternalLabel
-import app.morphe.util.findFreeRegister
 import app.morphe.util.findMutableMethodOf
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -174,26 +173,30 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
     val nativeTouch = owner.methods.singleOrNull {
         it.name == "dispatchTouchEvent" && it.parameterTypes == touchParameters && it.returnType == "Z"
     }
-    val touch = if (nativeTouch == null) {
-        val wrapper = MutableMethod(ImmutableMethod(owner.type, "dispatchTouchEvent",
-            listOf(com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(touchParameters.single(), emptySet(), null)),
-            "Z", 1, emptySet(), emptySet(), ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList())))
-        wrapper.addInstructions(0, """
-            invoke-super {p0, p1}, ${owner.superclass}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z
-            move-result v0
-            return v0
-        """.trimIndent())
-        owner.methods.add(wrapper)
-        wrapper
-    } else nativeTouch
-    val touchResult = touch.findFreeRegister(0)
-    val originalTouch = touch.implementation!!.instructions.first()
-    touch.addInstructionsWithLabels(0, """
+    val delegateTouch = if (nativeTouch == null) {
+        "invoke-super {p0, p1}, ${owner.superclass}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z"
+    } else {
+        val renamed = MutableMethod(ImmutableMethod(owner.type, "haiagaruNativeGestureDispatchTouch",
+            nativeTouch.parameters, nativeTouch.returnType, nativeTouch.accessFlags,
+            nativeTouch.annotations, nativeTouch.hiddenApiRestrictions, nativeTouch.implementation))
+        owner.methods.remove(nativeTouch)
+        owner.methods.add(renamed)
+        "invoke-virtual {p0, p1}, $renamed"
+    }
+    val touch = MutableMethod(ImmutableMethod(owner.type, "dispatchTouchEvent",
+        listOf(com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(touchParameters.single(), emptySet(), null)),
+        "Z", 1, emptySet(), emptySet(), ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList())))
+    touch.addInstructions(0, """
         invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->touch(Landroid/view/View;Landroid/view/MotionEvent;)Z
-        move-result v$touchResult
-        if-eqz v$touchResult, :native_gesture_touch
-        return v$touchResult
-    """.trimIndent(), ExternalLabel("native_gesture_touch", originalTouch))
+        move-result v0
+        if-eqz v0, :native_gesture_touch
+        return v0
+        :native_gesture_touch
+        $delegateTouch
+        move-result v0
+        return v0
+    """.trimIndent())
+    owner.methods.add(touch)
     val complete = owner.methods.single {
         it.parameterTypes == listOf("I", "Landroid/graphics/PointF;", "Landroid/graphics/PointF;")
             && it.returnType == "V"
@@ -218,6 +221,8 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
     check(scratch != lookup.registerD && scratch != thisRegister) { "$version gesture receiver changed" }
     check(complete.implementation!!.registerCount - 2 <= 15) { "$version gesture coordinate register changed" }
     complete.addInstructionsWithLabels(index, """
+        invoke-static {v${lookup.registerD}}, Lapp/morphe/extension/chmate/GestureGuide;->lookupCode(I)I
+        move-result v${lookup.registerD}
         move-object/from16 v$scratch, p0
         invoke-static {v$scratch, v${lookup.registerD}}, Lapp/morphe/extension/chmate/NgEditGesture;->onGesture(Landroid/view/View;I)Z
         move-result v$scratch
@@ -5779,6 +5784,7 @@ val haiagaruPatch = resourcePatch(
             it.createPublicId("string","haiagaru_settings_entry")
             it.createPublicId("xml", "haiagaru_settings_index")
         }
+        decode("res/xml/*.xml", "res/values-*/*.xml")
         val boardXmls = get("res/xml").listFiles().orEmpty().filter {
             it.extension == "xml" && it.readText().contains("updateBbsMenu")
         }

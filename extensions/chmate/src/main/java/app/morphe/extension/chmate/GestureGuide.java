@@ -9,6 +9,11 @@ import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.Gravity;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -31,6 +36,9 @@ public final class GestureGuide {
     private static final Map<View, State> STATES = new WeakHashMap<>();
     private static final int MAX_CHOICES = 4;
     private static final long HOLD_MS = 350;
+    private static final long PIN_MS = 5000;
+    private static final Map<View, PointF> STARTS = new WeakHashMap<>();
+    private static final ThreadLocal<Integer> SELECTED_CODE = new ThreadLocal<>();
     private static Method formatter;
     private static Method lookup;
     private static final Map<Class<?>, List<Field>> REGISTRY_KEYS = new java.util.HashMap<>();
@@ -65,11 +73,13 @@ public final class GestureGuide {
         List<Choice> choices = new ArrayList<>();
         int code;
         float tileWidth;
-        long renderedAt;
         long choicesSince;
         String directions = "";
         boolean selecting;
         boolean pinned;
+        boolean dispatchPending;
+        boolean drawnThisFrame;
+        PopupWindow popup;
         int pressed = -1;
         PointF start, end;
         int highlighted = -1;
@@ -87,22 +97,24 @@ public final class GestureGuide {
         State state = STATES.get(view);
         if (state != null && state.pinned && candidates) return;
         if (code == 0 || registry == null || view.getWidth() == 0) {
-            STATES.remove(view);
             return;
         }
         long now = SystemClock.uptimeMillis();
-        if (state == null || state.pinned || now - state.renderedAt > 650) {
+        if (state == null || state.pinned) {
             state = new State();
+            state.start = STARTS.get(view);
             STATES.put(view, state);
         }
-        state.renderedAt = now;
         if (state.code != code) {
             String directions = label(view, code);
             if (directions.isEmpty()) return;
             // Preserve the shown choices while the final upward motion is selecting one.
             if (!state.selecting) {
-                state.choices = candidates ? choices(view, registry, directions) : new ArrayList<>();
-                state.choicesSince = now;
+                List<Choice> next = candidates ? choices(view, registry, directions) : new ArrayList<>();
+                if (!next.isEmpty() || !readyToPin(state)) {
+                    if (!sameChoices(state.choices, next)) state.choicesSince = now;
+                    state.choices = next;
+                }
             }
             state.code = code;
             state.directions = directions;
@@ -119,7 +131,10 @@ public final class GestureGuide {
         int count = candidates ? state.choices.size() : 0;
         state.tileWidth = count == 0 ? 0 : width / count;
         state.area.set(left, top, left + width, count == 0 ? top : top + row);
-        if (count > 0) drawTiles(view, canvas, state);
+        if (count > 0) {
+            drawTiles(view, canvas, state);
+            state.drawnThisFrame = true;
+        }
         if (!input) return;
         float arrowY = Math.min(view.getHeight() - pad, state.area.bottom + row);
         state.paint.setTextSize(23 * fontDensity);
@@ -135,8 +150,22 @@ public final class GestureGuide {
 
     public static void drawPinned(View view, Canvas canvas) {
         State state = STATES.get(view);
-        if (state != null && state.pinned && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY))
+        if (state == null) return;
+        if (!state.drawnThisFrame && (state.pinned || readyToPin(state))
+                && (state.popup == null || !state.popup.isShowing())
+                && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
             drawTiles(view, canvas, state);
+        }
+        state.drawnThisFrame = false;
+    }
+
+    private static boolean sameChoices(List<Choice> before, List<Choice> after) {
+        if (before.size() != after.size()) return false;
+        for (int i = 0; i < before.size(); i++) {
+            Choice left = before.get(i), right = after.get(i);
+            if (left.code != right.code || !left.directions.equals(right.directions)) return false;
+        }
+        return true;
     }
 
     private static void drawTiles(View view, Canvas canvas, State state) {
@@ -174,14 +203,19 @@ public final class GestureGuide {
         State state = STATES.get(view);
         if (state == null) return code;
         if (!enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
-            STATES.remove(view);
+            clear(view);
             return code;
         }
+        if (state.dispatchPending) return -1;
         if (!state.pinned && state.selecting && state.highlighted >= 0 && state.highlighted < state.choices.size()) {
-            STATES.remove(view);
-            return state.choices.get(state.highlighted).code;
+            int selected = state.choices.get(state.highlighted).code;
+            state.start = start;
+            state.end = end;
+            clear(view);
+            view.post(() -> dispatch(view, state, selected));
+            return -1;
         }
-        if (!state.pinned && !readyToPin(state)) {
+        if (!state.pinned && !hasChoices(state)) {
             STATES.remove(view);
             return code;
         }
@@ -192,19 +226,73 @@ public final class GestureGuide {
     }
 
     private static boolean readyToPin(State state) {
-        return !state.choices.isEmpty() && !state.area.isEmpty()
-                && SystemClock.uptimeMillis() - state.choicesSince >= HOLD_MS;
+        return hasChoices(state) && SystemClock.uptimeMillis() - state.choicesSince >= HOLD_MS;
     }
 
+    private static boolean hasChoices(State state) {
+        return !state.choices.isEmpty() && !state.area.isEmpty();
+    }
     private static void pin(View view, State state) {
         if (state.pinned) return;
         state.pinned = true;
         state.highlighted = -1;
         view.invalidate();
+        view.post(() -> showPinned(view, state));
+    }
+
+    private static void showPinned(View view, State state) {
+        if (STATES.get(view) != state || !view.isAttachedToWindow()) return;
+        float density = view.getResources().getDisplayMetrics().density;
+        LinearLayout row = new LinearLayout(view.getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        PopupWindow popup = new PopupWindow(row, Math.round(state.area.width()),
+                Math.round(state.area.height()), false);
+        state.popup = popup;
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setTouchable(true);
+        popup.setOutsideTouchable(true);
+        popup.setElevation(2 * density);
+        for (Choice choice : state.choices) {
+            TextView tile = new TextView(view.getContext());
+            tile.setText(choice.name + "\n" + choice.directions);
+            tile.setTextColor(0xffffffff);
+            tile.setTextSize(12);
+            tile.setGravity(Gravity.CENTER);
+            tile.setMaxLines(2);
+            tile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(0xee252525);
+            background.setCornerRadius(8 * density);
+            background.setStroke(Math.max(1, Math.round(density)), 0xffffffff);
+            tile.setBackground(background);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+            params.rightMargin = Math.round(4 * density);
+            row.addView(tile, params);
+            tile.setOnClickListener(clicked -> {
+                clear(view);
+                view.post(() -> dispatch(view, state, choice.code));
+            });
+        }
+        popup.setOnDismissListener(() -> {
+            if (STATES.get(view) == state) {
+                STATES.remove(view);
+                view.invalidate();
+            }
+        });
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        try {
+            popup.showAtLocation(view, Gravity.TOP | Gravity.LEFT,
+                    location[0] + Math.round(state.area.left), location[1] + Math.round(state.area.top));
+            view.postDelayed(() -> { if (popup.isShowing()) popup.dismiss(); }, PIN_MS);
+        } catch (RuntimeException unavailable) {
+            clear(view);
+        }
     }
 
     private static void clear(View view) {
-        STATES.remove(view);
+        State state = STATES.remove(view);
+        if (state != null && state.popup != null) state.popup.dismiss();
         view.invalidate();
     }
 
@@ -214,10 +302,11 @@ public final class GestureGuide {
     }
 
     private static void dispatch(View view, State state, int code) {
-        if (!view.isAttachedToWindow() || !view.hasWindowFocus()) return;
+        if (!view.isAttachedToWindow()) return;
         PointF start = state.start == null ? new PointF(view.getWidth() / 2f, view.getHeight() / 2f) : state.start;
         PointF end = state.end == null ? start : state.end;
         try {
+            if (NgEditGesture.onGesture(view, code, start)) return;
             for (Class<?> type = view.getClass(); type != null; type = type.getSuperclass()) {
                 Method method;
                 try {
@@ -226,7 +315,12 @@ public final class GestureGuide {
                     continue;
                 }
                 method.setAccessible(true);
-                method.invoke(view, code, start, end);
+                SELECTED_CODE.set(code);
+                try {
+                    method.invoke(view, code, start, end);
+                } finally {
+                    SELECTED_CODE.remove();
+                }
                 return;
             }
         } catch (ReflectiveOperationException | RuntimeException error) {
@@ -234,10 +328,18 @@ public final class GestureGuide {
         }
     }
 
+    public static int lookupCode(int recognized) {
+        Integer selected = SELECTED_CODE.get();
+        return selected == null ? recognized : selected;
+    }
+
     public static boolean touch(View view, MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN
+                && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY))
+            STARTS.put(view, new PointF(event.getX(), event.getY()));
         State state = STATES.get(view);
         if (state == null) return false;
-        int action = event.getActionMasked();
         boolean candidates = enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY);
         if (state.pinned && candidates
                 && (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1)) {
@@ -245,6 +347,10 @@ public final class GestureGuide {
             state.pressed = -1;
             view.invalidate();
             return captured;
+        }
+        if (action == MotionEvent.ACTION_CANCEL && candidates && hasChoices(state)) {
+            pin(view, state);
+            return false;
         }
         if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1 || !candidates) {
             boolean captured = state.pinned && state.pressed >= 0;
@@ -289,9 +395,19 @@ public final class GestureGuide {
             state.highlighted = next;
             view.invalidate();
         }
-        if (action == MotionEvent.ACTION_UP && next < 0 && readyToPin(state)) {
+        if (action == MotionEvent.ACTION_UP && hasChoices(state)) {
             state.end = new PointF(x, y);
-            pin(view, state);
+            if (next >= 0) {
+                int selected = state.choices.get(next).code;
+                state.dispatchPending = true;
+                view.post(() -> {
+                    if (STATES.get(view) != state) return;
+                    clear(view);
+                    dispatch(view, state, selected);
+                });
+            } else {
+                pin(view, state);
+            }
         }
         return false;
     }
@@ -311,15 +427,15 @@ public final class GestureGuide {
             String name = actionName(registry, code);
             if (name.isEmpty() || !names.add(name)) continue;
             result.add(new Choice(code, name, directions));
-            if (result.size() == MAX_CHOICES) return result;
         }
         for (Map.Entry<String, ?> entry : new java.util.TreeMap<>(stored).entrySet()) {
             String key = entry.getKey();
-            if (!key.startsWith("gesture") || "gestureLength".equals(key)
+            if (!(key.startsWith("gesture") || key.startsWith("haiagaruGesture")) || "gestureLength".equals(key)
                     || !(entry.getValue() instanceof Integer)) continue;
             int primary = (Integer) entry.getValue();
             if (primary == 0) continue;
-            String name = actionName(registry, primary);
+            String name = key.startsWith("haiagaruGesture")
+                    ? NgEditGesture.actionLabel(view, primary, key) : actionName(registry, primary);
             if (name.isEmpty() || names.contains(name)) continue;
             int match = label(view, primary).startsWith(prefix) ? primary : 0;
             Object aliases = stored.get(ALIAS_PREFIX + key);
@@ -333,10 +449,11 @@ public final class GestureGuide {
             }
             if (match != 0) {
                 names.add(name);
-                result.add(new Choice(primary, name, label(view, match)));
-                if (result.size() == MAX_CHOICES) break;
+                result.add(new Choice(match, name, label(view, match)));
             }
         }
+        result.sort(java.util.Comparator.comparingInt(choice -> choice.directions.length()));
+        if (result.size() > MAX_CHOICES) return new ArrayList<>(result.subList(0, MAX_CHOICES));
         return result;
     }
 

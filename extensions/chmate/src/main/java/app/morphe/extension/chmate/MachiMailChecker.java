@@ -10,10 +10,12 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
@@ -21,6 +23,12 @@ import org.jsoup.nodes.Element;
 /** Uses Kyodemo only after the same post carries the same public ID in its index. */
 final class MachiMailChecker {
     private static final Pattern ID = Pattern.compile("(?:ID:\\s*)?([A-Za-z0-9+/_\\.-]{3,32})");
+    private static final Pattern HEADER = Pattern.compile(
+            "\\A[ \\t]*([0-9]{1,6})(?=[ \\t])[^\\r\\n]{0,240}?"
+                    + "(?:[0-9]{2,4}/)?[0-9]{1,2}/[0-9]{1,2}(?:\\([^\\r\\n)]{1,4}\\))?"
+                    + "[ \\t]+[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,3})?[ \\t]*"
+                    + "([\\[［]\\s*(?:ID[:：]\\s*)?([A-Za-z0-9+/_\\.-]{3,32})[ \\t]*[\\]］])");
+    private static final Pattern IPV4 = Pattern.compile("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}");
     private static final Executor SEARCH = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private MachiMailChecker() {}
@@ -35,17 +43,51 @@ final class MachiMailChecker {
         }
         Object raw = ResponseArchiveEntry.field(response, field);
         if (!(raw instanceof String)) return null;
-        java.util.regex.Matcher matcher = ID.matcher(((String) raw).trim());
-        if (!matcher.matches()) return null;
-        String value = matcher.group(1);
+        String mail = ((String) raw).trim();
+        if ((mail.startsWith("[") && mail.endsWith("]"))
+                || (mail.startsWith("［") && mail.endsWith("］"))) {
+            mail = mail.substring(1, mail.length() - 1).trim();
+        }
+        Matcher matcher = ID.matcher(mail);
+        return matcher.matches() ? publicId(matcher.group(1)) : null;
+    }
+
+    private static String publicId(String value) {
         return "sage".equalsIgnoreCase(value) || "age".equalsIgnoreCase(value)
-                || value.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}") ? null : value;
+                || IPV4.matcher(value).matches() ? null : value;
+    }
+
+    private static boolean isMachiThread(String thread) {
+        if (thread == null) return false;
+        String host = Uri.parse(thread).getHost();
+        return host != null && (host.equals("machi.to") || host.endsWith(".machi.to"));
+    }
+
+    // Native ChMate layouts can render the mail field separately from the decorated response text.
+    static MailLink hitHeader(TextView view, CharSequence text, int offset) {
+        if (offset < 0 || offset >= text.length()
+                || android.text.TextUtils.indexOf(text, '[', Math.max(0, offset - 41), offset + 1) < 0
+                && android.text.TextUtils.indexOf(text, '［', Math.max(0, offset - 41), offset + 1) < 0) return null;
+        Matcher header = HEADER.matcher(text);
+        if (!header.find() || offset < header.start(2) || offset >= header.end(2)) return null;
+        String id = publicId(header.group(3));
+        if (id == null) return null;
+        try {
+            FilterPosition.ThreadTarget target = FilterPosition.currentVisibleThread();
+            if (target == null || target.activity != activity(view.getContext())) return null;
+            String version = RuntimeVersion.get(target.activity);
+            if (version == null) return null;
+            int number = Integer.parseInt(header.group(1));
+            Object board = NativeThreadContext.board(target.fragment, version);
+            String thread = NativeThreadContext.url(board, version, number);
+            return isMachiThread(thread) ? new MailLink(thread, id, number, text) : null;
+        } catch (Exception unavailable) {
+            return null;
+        }
     }
 
     static Spanned decorate(Spanned source, String thread, Object response) throws Exception {
-        if (thread == null) return source;
-        String host = Uri.parse(thread).getHost();
-        if (host == null || !(host.equals("machi.to") || host.endsWith(".machi.to"))) return source;
+        if (!isMachiThread(thread)) return source;
         String id = id(response);
         if (id == null) return source;
         String text = source.toString();
@@ -81,12 +123,29 @@ final class MachiMailChecker {
         private final String thread;
         private final String id;
         private final int number;
+        private final CharSequence boundHeader;
 
         MailLink(String thread, String id, int number) {
+            this(thread, id, number, null);
+        }
+
+        MailLink(String thread, String id, int number, CharSequence boundHeader) {
             super(thread);
             this.thread = thread;
             this.id = id;
             this.number = number;
+            this.boundHeader = boundHeader;
+        }
+
+        boolean isCurrent(TextView view) {
+            CharSequence text = view.getText();
+            if (boundHeader != null) return text == boundHeader;
+            return text instanceof Spanned && ((Spanned) text).getSpanStart(this) >= 0;
+        }
+
+        boolean sameTarget(MailLink other) {
+            return boundHeader == other.boundHeader && number == other.number
+                    && id.equals(other.id) && thread.equals(other.thread);
         }
 
         @Override public void updateDrawState(TextPaint paint) {}
@@ -108,7 +167,6 @@ final class MachiMailChecker {
     }
 
     private static void openKyodemo(Activity activity, String thread, String id, int number) {
-        Toast.makeText(activity, "Kyodemoで投稿IDを確認しています", Toast.LENGTH_SHORT).show();
         SEARCH.execute(() -> {
             String address = null;
             try { address = verifiedSearchUrl(thread, id, number); }

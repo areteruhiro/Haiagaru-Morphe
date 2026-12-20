@@ -130,12 +130,12 @@ public final class XPostPreviewTouch {
             if(link==null)return false;
             Press next=new Press(link,event);PRESSES.put(view,next);
             if (link instanceof MachiMailChecker.MailLink) {
+                MachiMailChecker.MailLink mail = (MachiMailChecker.MailLink) link;
                 next.longPress = () -> {
                     if (PRESSES.get(view) == next && !next.moved && view.isAttachedToWindow()
-                            && view.getText() instanceof Spanned
-                            && ((Spanned) view.getText()).getSpanStart(link) >= 0) {
+                            && mail.isCurrent(view)) {
                         next.moved = true;
-                        ((MachiMailChecker.MailLink) link).showMenu(view);
+                        mail.showMenu(view);
                     }
                 };
                 view.postDelayed(next.longPress, ViewConfiguration.getLongPressTimeout());
@@ -167,19 +167,24 @@ public final class XPostPreviewTouch {
         return true;
     }
     private static boolean sameLink(PostLink first, PostLink second) {
+        if (first instanceof MachiMailChecker.MailLink && second instanceof MachiMailChecker.MailLink)
+            return ((MachiMailChecker.MailLink) first).sameTarget((MachiMailChecker.MailLink) second);
         return first == second || first instanceof GigaLink && second instanceof GigaLink
                 && first.getURL().equals(second.getURL());
     }
 
     private static PostLink hit(TextView view, MotionEvent event) {
         CharSequence text=view.getText(); Layout layout=view.getLayout();
-        if(!(text instanceof Spanned)||layout==null)return null;
+        if(layout==null)return null;
         float x=event.getX()-view.getTotalPaddingLeft()+view.getScrollX();
         float y=event.getY()-view.getTotalPaddingTop()+view.getScrollY();
         if(y<0||y>=layout.getHeight())return null;
         int line=layout.getLineForVertical((int)y);
         if(x<layout.getLineLeft(line)||x>layout.getLineRight(line))return null;
         int offset=layout.getOffsetForHorizontal(line,x);
+        PostLink mail = MachiMailChecker.hitHeader(view, text, offset);
+        if (mail != null) return mail;
+        if (!(text instanceof Spanned)) return null;
         Spanned spans=(Spanned)text;
         for (MachiMailChecker.MailLink link : spans.getSpans(offset, offset, MachiMailChecker.MailLink.class)) {
             if (offset >= spans.getSpanStart(link) && offset < spans.getSpanEnd(link)) return link;
