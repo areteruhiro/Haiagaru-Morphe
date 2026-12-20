@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-17T13:03:30",
-  "description": "# Haiagaru 1.77.2 (2026-12-17)\n\n### 修正\n\n- 226／242で並べ替えたスレの★変更をカテゴリに反映する\n\n## 謝辞\n\nご支援いただいている皆様、ありがとうございます。README掲載の支援者の皆様へ感謝申し上げます。\n\n- Kitadai 様\n- フォルダブル野郎 様\n- ポジ 様\n- yujirox 様\n- ﾜｯﾁｮｲ 8f01-uDul 様\n- toya0717 様\n- MUMEI 様\n- タケヨシキ 様\n- 無名 様\n- ｵｲｺﾗﾐﾈｵ 様\n- Red Frame X 様\n- ﾜｯﾁｮｲ 3f3c-gNc7 様\n- chikuwadon 様（外部チェッカーとの連携をご快諾いただき、ありがとうございます）\n- rikunode 様（226／242のDroid＋ツールバー対応）\n- tesu tesu（ﾜｯﾁｮｲ 12fb-0bb6 ID:.0MKHNvk00）様（エッヂのNG判定高速化の調査・情報提供）\n\n## 開発継続へのご支援のお願い\n\n開発の継続を応援していただける場合は、よろしければ[GitHubのStar](https://github.com/areteruhiro/Haiagaru-Morphe)だけでもお願いします。励みになります。さらにご支援いただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)\n\n皆様からのご報告・検証・ご支援が開発の励みになっています。\n\n[Siki PC版との同期プラグイン](https://github.com/areteruhiro/siki-haiagaru-sync)\n\n## 更新内容",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.77.2/patches-1.77.2.mpp",
+  "created_at": "2026-12-20T00:51:54",
+  "description": "# Haiagaru v1.79.0 (2026-12-20)\n\n### 修正\n\n- 広告削除プリセットと変更表示を修正\n\n\n### 追加機能\n\n### 追加機能\n\n- ChMate標準のジェスチャー設定で複数の操作を追加・削除できるようにしました。追加機能は初期オフ、おすすめプリセットではオンです。\n- 設定検索と変更マークを改善し、191／226の標準設定でも変更状態と数値編集を表示します。\n\n### 修正・改善\n\n- 広告削除プリセットの保存と変更表示を修正しました。\n- エッヂ過去ログのビューア選択と認証、設定画面の操作を改善しました。\n- 全板検索から開いたスレでのHOME再描画と重複更新を抑え、242のレスメニューのクラッシュを修正しました。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.79.0/patches-1.79.0.mpp",
   "signature_download_url": "",
-  "version": "1.77.2"
+  "version": "1.79.0"
 }
