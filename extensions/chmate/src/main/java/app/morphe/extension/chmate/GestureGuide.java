@@ -31,7 +31,6 @@ public final class GestureGuide {
     private static final Map<View, State> STATES = new WeakHashMap<>();
     private static final int MAX_CHOICES = 4;
     private static final long HOLD_MS = 350;
-    private static final long TAP_WINDOW_MS = 4_000;
     private static Method formatter;
     private static Method lookup;
 
@@ -201,9 +200,6 @@ public final class GestureGuide {
         state.pinned = true;
         state.highlighted = -1;
         view.invalidate();
-        view.postDelayed(() -> {
-            if (STATES.get(view) == state) clear(view);
-        }, TAP_WINDOW_MS);
     }
 
     private static void clear(View view) {
@@ -241,8 +237,15 @@ public final class GestureGuide {
         State state = STATES.get(view);
         if (state == null) return false;
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
-                || !enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
+        boolean candidates = enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY);
+        if (state.pinned && candidates
+                && (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1)) {
+            boolean captured = state.pressed >= 0;
+            state.pressed = -1;
+            view.invalidate();
+            return captured;
+        }
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1 || !candidates) {
             boolean captured = state.pinned && state.pressed >= 0;
             if (state.pinned || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_DOWN
                     || event.getPointerCount() != 1) clear(view);
@@ -263,8 +266,13 @@ public final class GestureGuide {
             if (state.pressed < 0) return false;
             if (action == MotionEvent.ACTION_UP) {
                 int picked = state.pressed;
-                clear(view);
-                if (tile == picked) dispatch(view, state, state.choices.get(picked).code);
+                if (tile == picked) {
+                    clear(view);
+                    dispatch(view, state, state.choices.get(picked).code);
+                } else {
+                    state.pressed = -1;
+                    view.invalidate();
+                }
             }
             return true;
         }
