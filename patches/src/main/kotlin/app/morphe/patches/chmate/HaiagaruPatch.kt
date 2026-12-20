@@ -552,6 +552,7 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         "formatterName" to formatter.name,
         "lookupName" to lookupReference.name,
         "completionName" to complete.name,
+        "registryFieldName" to registry.name,
     )
     guideBindings.forEach { (name, value) ->
         guide.methods.single { it.name == name }.replaceInstruction(0, "const-string v0, \"$value\"")

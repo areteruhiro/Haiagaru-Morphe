@@ -3698,6 +3698,25 @@ public final class Haiagaru {
                         GestureGuide.DEFAULT_MIN_DIRECTIONS)));
         gestureGuideMinDirections.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         live.number(gestureGuideMinDirections, GestureGuide.MIN_DIRECTIONS_KEY, 1, GestureGuide.MAX_DIRECTIONS);
+        EditText gestureGuideInputMinDirections = addTextField(gestures, activity,
+                text("入力方向を表示し始める方向数（1〜9）", "Directions before showing entered directions (1–9)"),
+                Integer.toString(SettingsProfiles.rowValue(preferences, GestureGuide.INPUT_MIN_DIRECTIONS_KEY,
+                        GestureGuide.DEFAULT_INPUT_MIN_DIRECTIONS)));
+        gestureGuideInputMinDirections.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        live.number(gestureGuideInputMinDirections, GestureGuide.INPUT_MIN_DIRECTIONS_KEY, 1,
+                GestureGuide.MAX_DIRECTIONS);
+        EditText gestureGuideHoldSeconds = addTextField(gestures, activity,
+                text("候補を残すまでの長押し時間（秒、1〜30）", "Hold time to keep gesture suggestions (seconds, 1–30)"),
+                Integer.toString(SettingsProfiles.rowValue(preferences, GestureGuide.HOLD_SECONDS_KEY,
+                        GestureGuide.DEFAULT_HOLD_SECONDS)));
+        gestureGuideHoldSeconds.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        live.number(gestureGuideHoldSeconds, GestureGuide.HOLD_SECONDS_KEY, 1, GestureGuide.MAX_HOLD_SECONDS);
+        TextView gesturePriorityHelp = new TextView(activity);
+        gesturePriorityHelp.setText(text(
+                "同じ方向列を複数の機能に登録したときは、長押し後の候補にある「短い操作の優先機能」で指定できます。1方向の候補を使う場合は、候補の表示を1方向からに設定してください。",
+                "When multiple actions share the same directions, hold and release, then choose Preferred action for quick gestures. To configure a one-direction gesture, show suggestions from one direction."));
+        gesturePriorityHelp.setTextSize(13);
+        gestures.addView(gesturePriorityHelp);
         Switch hideAd = addSwitch(
                 basics,
                 activity,
@@ -6141,7 +6160,7 @@ public final class Haiagaru {
         return Math.max(0, Math.min(fallback, MAX_NG_REGISTRATION_LIMIT));
     }
 
-    private static String text(String japanese, String english) {
+    static String text(String japanese, String english) {
         SharedPreferences prefs = preferencesOrNull();
         String language = prefs == null ? "ja" : prefs.getString("settingsLanguage", "ja");
         return SettingsLanguage.text(language, Locale.getDefault(), japanese, english);
