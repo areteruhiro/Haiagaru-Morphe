@@ -506,8 +506,14 @@ public final class Haiagaru {
     }
 
     private static void scheduleStartupAfterDraw(Activity activity, Application application) {
+        if (!startupJobsStarted.get()) {
+            afterNextDraw(activity, () -> STARTUP_MAIN.postDelayed(() -> runStartupJobs(application), 250));
+        }
+    }
+
+    static void afterNextDraw(Activity activity, Runnable task) {
         View decor = activity.getWindow().peekDecorView();
-        if (startupJobsStarted.get() || decor == null || !decor.getViewTreeObserver().isAlive()) return;
+        if (decor == null || !decor.getViewTreeObserver().isAlive()) return;
         decor.getViewTreeObserver().addOnDrawListener(new android.view.ViewTreeObserver.OnDrawListener() {
             private boolean drawn;
 
@@ -518,7 +524,7 @@ public final class Haiagaru {
                 // before starting work that can contend with rendering.
                 STARTUP_MAIN.post(() -> {
                     decor.getViewTreeObserver().removeOnDrawListener(this);
-                    STARTUP_MAIN.postDelayed(() -> runStartupJobs(application), 250);
+                    task.run();
                 });
             }
         });
