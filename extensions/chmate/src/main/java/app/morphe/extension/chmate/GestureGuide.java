@@ -9,10 +9,6 @@ import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.Gravity;
-import android.widget.LinearLayout;
-import android.widget.PopupWindow;
-import android.widget.TextView;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -25,7 +21,9 @@ import java.util.WeakHashMap;
 
 /** Displays the native sequence and offers only actions available in the current layout. */
 public final class GestureGuide {
-    static final String KEY = "showGestureGuide";
+    private static final String LEGACY_KEY = "showGestureGuide";
+    static final String INPUT_KEY = "showGestureGuideInput";
+    static final String CANDIDATES_KEY = "showGestureGuideCandidates";
     static final String MIN_DIRECTIONS_KEY = "gestureGuideMinDirections";
     static final int DEFAULT_MIN_DIRECTIONS = 2;
     static final int MAX_DIRECTIONS = 9;
@@ -38,6 +36,10 @@ public final class GestureGuide {
     private static Method lookup;
 
     private GestureGuide() {}
+
+    static boolean enabled(SharedPreferences prefs, String key) {
+        return prefs.getBoolean(key, prefs.getBoolean(LEGACY_KEY, false));
+    }
 
     // Bound to the native implementations by the version-specific gesture patch.
     private static String formatterType() { return ""; }
@@ -67,19 +69,29 @@ public final class GestureGuide {
         long choicesSince;
         String directions = "";
         boolean selecting;
+        boolean pinned;
+        int pressed = -1;
+        PointF start, end;
         int highlighted = -1;
         float previousY = Float.NaN;
     }
 
     public static void draw(View view, Canvas canvas, int code, Object registry) {
-        if (!SettingsProfiles.prefs(view.getContext()).getBoolean(KEY, false)) return;
-        if (code == 0 || registry == null || view.getWidth() == 0) {
+        SharedPreferences prefs = SettingsProfiles.prefs(view.getContext());
+        boolean input = enabled(prefs, INPUT_KEY);
+        boolean candidates = enabled(prefs, CANDIDATES_KEY);
+        if (!input && !candidates) {
             STATES.remove(view);
             return;
         }
         State state = STATES.get(view);
+        if (state != null && state.pinned && candidates) return;
+        if (code == 0 || registry == null || view.getWidth() == 0) {
+            STATES.remove(view);
+            return;
+        }
         long now = SystemClock.uptimeMillis();
-        if (state == null || now - state.renderedAt > 650) {
+        if (state == null || state.pinned || now - state.renderedAt > 650) {
             state = new State();
             STATES.put(view, state);
         }
@@ -89,7 +101,7 @@ public final class GestureGuide {
             if (directions.isEmpty()) return;
             // Preserve the shown choices while the final upward motion is selecting one.
             if (!state.selecting) {
-                state.choices = choices(view, registry, directions);
+                state.choices = candidates ? choices(view, registry, directions) : new ArrayList<>();
                 state.choicesSince = now;
             }
             state.code = code;
@@ -104,26 +116,11 @@ public final class GestureGuide {
         if (width <= pad * 2) return;
         float left = (view.getWidth() - width) / 2;
         float top = view.getHeight() * 0.53f;
-        int count = state.choices.size();
+        int count = candidates ? state.choices.size() : 0;
         state.tileWidth = count == 0 ? 0 : width / count;
         state.area.set(left, top, left + width, count == 0 ? top : top + row);
-        for (int i = 0; i < count; i++) {
-            Choice choice = state.choices.get(i);
-            float x = left + i * state.tileWidth;
-            float right = x + state.tileWidth - 4 * density;
-            state.paint.setColor(i == state.highlighted ? 0xf0254567 : 0xee252525);
-            canvas.drawRect(x, top, right, top + row, state.paint);
-            state.paint.setColor(0xffffffff);
-            state.paint.setStrokeWidth(density);
-            state.paint.setStyle(Paint.Style.STROKE);
-            canvas.drawRect(x, top, right, top + row, state.paint);
-            state.paint.setStyle(Paint.Style.FILL);
-            state.paint.setTextAlign(Paint.Align.CENTER);
-            state.paint.setTextSize(12 * fontDensity);
-            drawLine(canvas, state.paint, choice.name, (x + right) / 2, top + row * .33f, right - x - 6 * density);
-            state.paint.setTextSize(15 * fontDensity);
-            drawLine(canvas, state.paint, choice.directions, (x + right) / 2, top + row * .72f, right - x - 6 * density);
-        }
+        if (count > 0) drawTiles(view, canvas, state);
+        if (!input) return;
         float arrowY = Math.min(view.getHeight() - pad, state.area.bottom + row);
         state.paint.setTextSize(23 * fontDensity);
         state.paint.setTextAlign(Paint.Align.CENTER);
@@ -136,6 +133,37 @@ public final class GestureGuide {
         canvas.drawText(state.directions, center, arrowY - (row + state.paint.ascent() + state.paint.descent()) / 2, state.paint);
     }
 
+    public static void drawPinned(View view, Canvas canvas) {
+        State state = STATES.get(view);
+        if (state != null && state.pinned && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY))
+            drawTiles(view, canvas, state);
+    }
+
+    private static void drawTiles(View view, Canvas canvas, State state) {
+        float density = view.getResources().getDisplayMetrics().density;
+        float fontDensity = view.getResources().getDisplayMetrics().scaledDensity;
+        float left = state.area.left, top = state.area.top, row = state.area.height();
+        float radius = 8 * density;
+        int count = state.choices.size();
+        for (int i = 0; i < count; i++) {
+            Choice choice = state.choices.get(i);
+            float x = left + i * state.tileWidth;
+            float right = x + state.tileWidth - 4 * density;
+            state.paint.setColor(i == state.highlighted || i == state.pressed ? 0xf0254567 : 0xee252525);
+            canvas.drawRoundRect(x, top, right, top + row, radius, radius, state.paint);
+            state.paint.setColor(0xffffffff);
+            state.paint.setStrokeWidth(density);
+            state.paint.setStyle(Paint.Style.STROKE);
+            canvas.drawRoundRect(x, top, right, top + row, radius, radius, state.paint);
+            state.paint.setStyle(Paint.Style.FILL);
+            state.paint.setTextAlign(Paint.Align.CENTER);
+            state.paint.setTextSize(12 * fontDensity);
+            drawLine(canvas, state.paint, choice.name, (x + right) / 2, top + row * .33f, right - x - 6 * density);
+            state.paint.setTextSize(15 * fontDensity);
+            drawLine(canvas, state.paint, choice.directions, (x + right) / 2, top + row * .72f, right - x - 6 * density);
+        }
+    }
+
     private static void drawLine(Canvas canvas, Paint paint, String value, float x, float y, float width) {
         String line = android.text.TextUtils.ellipsize(value, new android.text.TextPaint(paint),
                 Math.max(0, width), android.text.TextUtils.TruncateAt.END).toString();
@@ -143,14 +171,23 @@ public final class GestureGuide {
     }
 
     public static int complete(View view, int code, PointF start, PointF end) {
-        State state = STATES.remove(view);
-        if (state == null || !SettingsProfiles.prefs(view.getContext()).getBoolean(KEY, false)) return code;
-        if (state.selecting && state.highlighted >= 0 && state.highlighted < state.choices.size())
+        State state = STATES.get(view);
+        if (state == null) return code;
+        if (!enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
+            STATES.remove(view);
+            return code;
+        }
+        if (!state.pinned && state.selecting && state.highlighted >= 0 && state.highlighted < state.choices.size()) {
+            STATES.remove(view);
             return state.choices.get(state.highlighted).code;
-        if (!readyToPin(state)) return code;
-        PointF origin = start == null ? new PointF() : new PointF(start.x, start.y);
-        PointF release = end == null ? origin : new PointF(end.x, end.y);
-        view.post(() -> showPinned(view, state, origin, release));
+        }
+        if (!state.pinned && !readyToPin(state)) {
+            STATES.remove(view);
+            return code;
+        }
+        if (start != null) state.start = new PointF(start.x, start.y);
+        if (end != null) state.end = new PointF(end.x, end.y);
+        pin(view, state);
         return -1;
     }
 
@@ -159,93 +196,95 @@ public final class GestureGuide {
                 && SystemClock.uptimeMillis() - state.choicesSince >= HOLD_MS;
     }
 
-    private static void showPinned(View view, State state, PointF start, PointF end) {
-        if (!view.isAttachedToWindow() || !view.isShown()
-                || !SettingsProfiles.prefs(view.getContext()).getBoolean(KEY, false)) return;
-        LinearLayout tiles = new LinearLayout(view.getContext());
-        tiles.setOrientation(LinearLayout.HORIZONTAL);
-        float density = view.getResources().getDisplayMetrics().density;
-        int gap = Math.round(4 * density);
-        PopupWindow popup = new PopupWindow(tiles, Math.round(state.area.width()), Math.round(state.area.height()), true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
-        popup.setOutsideTouchable(true);
-        for (Choice choice : state.choices) {
-            LinearLayout button = new LinearLayout(view.getContext());
-            button.setOrientation(LinearLayout.VERTICAL);
-            button.setContentDescription(choice.name + " " + choice.directions);
-            button.setGravity(Gravity.CENTER);
-            button.addView(tileLine(view, choice.name, 12), new LinearLayout.LayoutParams(-1, -2));
-            button.addView(tileLine(view, choice.directions, 15), new LinearLayout.LayoutParams(-1, -2));
-            android.graphics.drawable.GradientDrawable border = new android.graphics.drawable.GradientDrawable();
-            border.setColor(0xff252525);
-            border.setStroke(Math.max(1, Math.round(density)), 0xffeeeeee);
-            button.setBackground(border);
-            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(0, -1, 1f);
-            tile.rightMargin = gap;
-            tiles.addView(button, tile);
-            button.setOnClickListener(clicked -> {
-                popup.dismiss();
-                if (!view.isAttachedToWindow()) return;
+    private static void pin(View view, State state) {
+        if (state.pinned) return;
+        state.pinned = true;
+        state.highlighted = -1;
+        view.invalidate();
+        view.postDelayed(() -> {
+            if (STATES.get(view) == state) clear(view);
+        }, TAP_WINDOW_MS);
+    }
+
+    private static void clear(View view) {
+        STATES.remove(view);
+        view.invalidate();
+    }
+
+    private static int tileAt(State state, float x, float y) {
+        if (!state.area.contains(x, y) || state.tileWidth <= 0) return -1;
+        return Math.min(state.choices.size() - 1, (int) ((x - state.area.left) / state.tileWidth));
+    }
+
+    private static void dispatch(View view, State state, int code) {
+        if (!view.isAttachedToWindow() || !view.hasWindowFocus()) return;
+        PointF start = state.start == null ? new PointF(view.getWidth() / 2f, view.getHeight() / 2f) : state.start;
+        PointF end = state.end == null ? start : state.end;
+        try {
+            for (Class<?> type = view.getClass(); type != null; type = type.getSuperclass()) {
+                Method method;
                 try {
-                    Method method = view.getClass().getDeclaredMethod(completionName(), int.class, PointF.class, PointF.class);
-                    method.setAccessible(true);
-                    method.invoke(view, choice.code, start, end);
-                } catch (ReflectiveOperationException | RuntimeException error) {
-                    android.util.Log.w("Haiagaru", "Could not run selected gesture", error);
+                    method = type.getDeclaredMethod(completionName(), int.class, PointF.class, PointF.class);
+                } catch (NoSuchMethodException inherited) {
+                    continue;
                 }
-            });
+                method.setAccessible(true);
+                method.invoke(view, code, start, end);
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            android.util.Log.w("Haiagaru", "Could not run selected gesture", error);
         }
-        int[] window = new int[2];
-        view.getLocationInWindow(window);
-        popup.showAtLocation(view, Gravity.TOP | Gravity.LEFT,
-                window[0] + Math.round(state.area.left), window[1] + Math.round(state.area.top));
-        Runnable expire = popup::dismiss;
-        popup.setOnDismissListener(() -> view.removeCallbacks(expire));
-        view.postDelayed(expire, TAP_WINDOW_MS);
     }
 
-    private static TextView tileLine(View view, String text, float size) {
-        TextView label = new TextView(view.getContext());
-        label.setText(text);
-        label.setTextColor(0xffffffff);
-        label.setTextSize(size);
-        label.setGravity(Gravity.CENTER);
-        label.setSingleLine(true);
-        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return label;
-    }
-
-    public static void touch(View view, MotionEvent event) {
-        int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_CANCEL
-                || event.getPointerCount() != 1) {
-            STATES.remove(view);
-            return;
-        }
+    public static boolean touch(View view, MotionEvent event) {
         State state = STATES.get(view);
-        if (state == null || !SettingsProfiles.prefs(view.getContext()).getBoolean(KEY, false)) return;
-        float x = event.getX(), y = event.getY();
-        boolean inside = state.area.contains(x, y);
-        if (action == MotionEvent.ACTION_MOVE && inside && state.previousY >= state.area.bottom) {
-            state.selecting = true;
+        if (state == null) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
+                || !enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
+            boolean captured = state.pinned && state.pressed >= 0;
+            if (state.pinned || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_DOWN
+                    || event.getPointerCount() != 1) clear(view);
+            return captured;
         }
+        float x = event.getX(), y = event.getY();
+        int tile = tileAt(state, x, y);
+        if (state.pinned) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (tile < 0) {
+                    clear(view);
+                    return false;
+                }
+                state.pressed = tile;
+                view.invalidate();
+                return true;
+            }
+            if (state.pressed < 0) return false;
+            if (action == MotionEvent.ACTION_UP) {
+                int picked = state.pressed;
+                clear(view);
+                if (tile == picked) dispatch(view, state, state.choices.get(picked).code);
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            clear(view);
+            return false;
+        }
+        if (action == MotionEvent.ACTION_MOVE && tile >= 0 && state.previousY >= state.area.bottom)
+            state.selecting = true;
         state.previousY = y;
-        int next = state.selecting && inside && state.tileWidth > 0
-                ? (int) ((x - state.area.left) / state.tileWidth) : -1;
+        int next = state.selecting ? tile : -1;
         if (next != state.highlighted) {
             state.highlighted = next;
             view.invalidate();
         }
-        if (action == MotionEvent.ACTION_UP && readyToPin(state)) {
-            // Some incomplete gestures never reach the native completion callback.
-            view.post(() -> {
-                if (STATES.get(view) != state) return;
-                STATES.remove(view);
-                PointF release = new PointF(x, y);
-                showPinned(view, state, release, release);
-            });
+        if (action == MotionEvent.ACTION_UP && next < 0 && readyToPin(state)) {
+            state.end = new PointF(x, y);
+            pin(view, state);
         }
+        return false;
     }
 
     private static List<Choice> choices(View view, Object registry, String prefix) {

@@ -153,6 +153,12 @@ public final class XPostPreviewTouch {
         if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL) {
             if(press.longPress!=null)view.removeCallbacks(press.longPress);
             PRESSES.remove(view);
+            if (press.link instanceof MachiMailChecker.MailLink) {
+                if (action == MotionEvent.ACTION_UP && !press.moved && sameLink(press.link, hit(view, event))
+                        && event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout())
+                    ((MachiMailChecker.MailLink) press.link).showMenu(view);
+                return true;
+            }
             if(action==MotionEvent.ACTION_UP && !press.moved
                     && (press.link instanceof GigaLink || press.link instanceof SettingsOptionLinks.OptionLink || (press.link instanceof SiteCards.SiteLink ? Haiagaru.siteCardsEnabled() : Haiagaru.xPostPreviewEnabled()))
                     && event.getEventTime()-event.getDownTime()<ViewConfiguration.getLongPressTimeout()
@@ -175,6 +181,9 @@ public final class XPostPreviewTouch {
         if(x<layout.getLineLeft(line)||x>layout.getLineRight(line))return null;
         int offset=layout.getOffsetForHorizontal(line,x);
         Spanned spans=(Spanned)text;
+        for (MachiMailChecker.MailLink link : spans.getSpans(offset, offset, MachiMailChecker.MailLink.class)) {
+            if (offset >= spans.getSpanStart(link) && offset < spans.getSpanEnd(link)) return link;
+        }
         for (URLSpan link : spans.getSpans(offset,offset,URLSpan.class))
             if (offset>=spans.getSpanStart(link) && offset<spans.getSpanEnd(link)
                     && MediaUploadWebPolicy.gigaShare(link.getURL())) return new GigaLink(link.getURL());

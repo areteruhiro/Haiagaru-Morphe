@@ -174,9 +174,14 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         it.name in setOf("onInterceptTouchEvent", "onTouchEvent") &&
             it.parameterTypes == listOf("Landroid/view/MotionEvent;") && it.returnType == "Z"
     }.forEach { method ->
-        method.addInstructions(0, """
-            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->touch(Landroid/view/View;Landroid/view/MotionEvent;)V
-        """.trimIndent())
+        val scratch = method.findFreeRegister(0)
+        val original = method.implementation!!.instructions.first()
+        method.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->touch(Landroid/view/View;Landroid/view/MotionEvent;)Z
+            move-result v$scratch
+            if-eqz v$scratch, :native_gesture_touch
+            return v$scratch
+        """.trimIndent(), ExternalLabel("native_gesture_touch", original))
     }
     val complete = owner.methods.single {
         it.parameterTypes == listOf("I", "Landroid/graphics/PointF;", "Landroid/graphics/PointF;")
@@ -535,6 +540,11 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
     guideBindings.forEach { (name, value) ->
         guide.methods.single { it.name == name }.replaceInstruction(0, "const-string v0, \"$value\"")
     }
+    draw.implementation!!.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }
+        .toList().asReversed().forEach { (index, _) ->
+            draw.addInstructionsWithLabels(index,
+                "invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->drawPinned(Landroid/view/View;Landroid/graphics/Canvas;)V")
+        }
 
     val listBase = mutableClassDefBy(if (version == "0.8.10.191 dev")
         "Lo/r8lambdahIGIGCNpKpFqE0lgDli724UCuDM;" else "Ljp/syoboi/a2chMate/fragment/RoidonListFragment;")

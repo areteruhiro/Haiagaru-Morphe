@@ -91,7 +91,8 @@ public final class SettingsProfiles {
         booleanKey(ResponseMultiSelection.COPY_POPUP);defaultValue(ResponseMultiSelection.COPY_POPUP,false);
         booleanKey(DirectCopyGesture.KEY);defaultValue(DirectCopyGesture.KEY,false);
         booleanKey(ChMateMultiGesture.ENABLE_KEY);defaultValue(ChMateMultiGesture.ENABLE_KEY,false);
-        booleanKey(GestureGuide.KEY);defaultValue(GestureGuide.KEY,false);
+        booleanKey(GestureGuide.INPUT_KEY);defaultValue(GestureGuide.INPUT_KEY,false);
+        booleanKey(GestureGuide.CANDIDATES_KEY);defaultValue(GestureGuide.CANDIDATES_KEY,false);
         numberKey(GestureGuide.MIN_DIRECTIONS_KEY, 1, GestureGuide.MAX_DIRECTIONS);
         defaultValue(GestureGuide.MIN_DIRECTIONS_KEY, GestureGuide.DEFAULT_MIN_DIRECTIONS);
         booleanKey(RepeatPostNotice.KEY);defaultValue(RepeatPostNotice.KEY,true);

@@ -6,7 +6,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.net.Uri;
-import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.view.View;
@@ -38,7 +38,8 @@ final class MachiMailChecker {
         java.util.regex.Matcher matcher = ID.matcher(((String) raw).trim());
         if (!matcher.matches()) return null;
         String value = matcher.group(1);
-        return "sage".equalsIgnoreCase(value) || "age".equalsIgnoreCase(value) ? null : value;
+        return "sage".equalsIgnoreCase(value) || "age".equalsIgnoreCase(value)
+                || value.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}") ? null : value;
     }
 
     static Spanned decorate(Spanned source, String thread, Object response) throws Exception {
@@ -50,21 +51,29 @@ final class MachiMailChecker {
         String text = source.toString();
         int endOfHeader = text.indexOf('\n');
         if (endOfHeader < 0) endOfHeader = text.length();
-        String header = text.substring(0, endOfHeader);
-        // Match the rendered mail field, never an arbitrary occurrence in a post body.
-        int start = header.indexOf("[" + id + "]");
-        if (start < 0) start = header.indexOf("［" + id + "］");
-        if (start >= 0) start++;
-        else {
-            start = header.indexOf("ID:" + id);
-            if (start < 0) return source;
-            start += 3;
-            int end = start + id.length();
-            if (end < header.length() && ID.matcher(header.substring(start, end + 1)).matches()) return source;
+        SpannableStringBuilder result = new SpannableStringBuilder(source);
+        MailLink[] existing = result.getSpans(0, result.length(), MailLink.class);
+        if (existing.length != 0) return source;
+        // Match the rendered field, including its brackets and any ID prefix.
+        String token = Pattern.quote(id);
+        java.util.regex.Matcher field = Pattern.compile(
+                "[\\[［]\\s*(?:ID[:：]\\s*)?" + token + "\\s*[\\]］]"
+                + "|(?<![A-Za-z0-9_])ID[:：]\\s*" + token + "(?![A-Za-z0-9+/_\\.-])")
+                .matcher(text).region(0, endOfHeader);
+        int start;
+        int end;
+        if (field.find()) {
+            start = field.start();
+            end = field.end();
+        } else {
+            // Some ChMate layouts omit the native mail field. Give the ID its own target.
+            String label = "  [メールID: " + id + "]";
+            result.insert(endOfHeader, label);
+            start = endOfHeader + 2;
+            end = endOfHeader + label.length();
         }
-        SpannableString result = new SpannableString(source);
         result.setSpan(new MailLink(thread, id, ExtraQuickFilters.number(response)),
-                start, start + id.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return result;
     }
 

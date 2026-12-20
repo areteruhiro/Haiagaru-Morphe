@@ -3682,11 +3682,16 @@ public final class Haiagaru {
                 "On: show '+ Add gesture' in ChMate's editor and save captured gestures in the additional list below. Draw up to nine directions in one continuous stroke. Added gestures are shown with '/' separators; tap one to remove it. Off: use ChMate's standard gesture registration. Off by default; on in the recommended preset."));
         multipleGesturesHelp.setTextSize(13);
         gestures.addView(multipleGesturesHelp);
-        Switch gestureGuide = addSwitch(gestures, activity,
-                text("ジェスチャーの入力と候補を表示", "Show gesture directions and suggestions"),
-                SettingsProfiles.rowValue(preferences, GestureGuide.KEY, false));
-        gestureGuide.setTag(SettingLinkEntry.KEY_TAG, GestureGuide.KEY);
-        live.toggle(gestureGuide, GestureGuide.KEY);
+        Switch gestureGuideInput = addSwitch(gestures, activity,
+                text("ジェスチャーの入力方向を表示", "Show entered gesture directions"),
+                GestureGuide.enabled(preferences, GestureGuide.INPUT_KEY));
+        gestureGuideInput.setTag(SettingLinkEntry.KEY_TAG, GestureGuide.INPUT_KEY);
+        live.toggle(gestureGuideInput, GestureGuide.INPUT_KEY);
+        Switch gestureGuideCandidates = addSwitch(gestures, activity,
+                text("ジェスチャーの候補を表示", "Show gesture suggestions"),
+                GestureGuide.enabled(preferences, GestureGuide.CANDIDATES_KEY));
+        gestureGuideCandidates.setTag(SettingLinkEntry.KEY_TAG, GestureGuide.CANDIDATES_KEY);
+        live.toggle(gestureGuideCandidates, GestureGuide.CANDIDATES_KEY);
         EditText gestureGuideMinDirections = addTextField(gestures, activity,
                 text("ジェスチャー候補を表示する方向数（1〜9）", "Directions before showing gesture suggestions (1–9)"),
                 Integer.toString(SettingsProfiles.rowValue(preferences, GestureGuide.MIN_DIRECTIONS_KEY,
