@@ -137,7 +137,7 @@ public final class ChMateMultiGesture {
             section.addView(controls, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             TextView hint = new TextView(context);
-            hint.setText("オン：描いたジェスチャーを下部の追加一覧へ登録します。オフ：ChMate標準の登録を使います。1本の線で最大9方向まで入力できます。");
+            hint.setText("オン：描いたジェスチャーを下部の追加一覧へ登録します。オフ：ChMate標準の登録を使います。1本の線で最大9方向まで入力できます。\n削除：下部の「/」区切りの一覧で、削除したい追加ジェスチャーをタップしてください。");
             hint.setTextSize(12);
             hint.setPadding(dp(context, 12), dp(context, 2), dp(context, 12), dp(context, 6));
             section.addView(hint, new LinearLayout.LayoutParams(

@@ -3950,7 +3950,11 @@ private fun BytecodePatchContext.patchPostEditorTextSize(version: String) {
         validator.addInstructionsWithLabels(warning, """
             invoke-static {}, $EXTENSION->hideDeviceInfoOnlyWarning()Z
             move-result v$scratch
-            if-nez v$scratch, :skip_device_info_warning
+            if-eqz v$scratch, :native_device_info_warning
+            const/4 v$result, 0x1
+            goto :skip_device_info_warning
+            :native_device_info_warning
+            nop
         """.trimIndent(), ExternalLabel("skip_device_info_warning", code[exit]))
     }
     if(version=="0.8.10.242 dev"){
