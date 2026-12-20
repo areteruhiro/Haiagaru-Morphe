@@ -1,3 +1,18 @@
+# Haiagaru v1.80.0-dev.3 (2026-12-20)
+
+### 修正
+
+- ジェスチャー候補を選択または枠外タップまで保持
+
+- ジェスチャー候補を離した後に保持し標準割り当ても表示
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.80.0-dev.2 (2026-12-20)
 
 ### 修正
