@@ -641,12 +641,6 @@ internal class NativeSettingsCategory(
         val visible = results.mapIndexed { index, item ->
                 var row = row(item)
                 val view = row.view
-                val desiredOrder = index + 10
-                if (row.order != desiredOrder) {
-                    order.invoke(row.native, desiredOrder)
-                    row.order = desiredOrder
-                    changed = true
-                }
                 val value = when (view) {
                     is Spinner -> view.selectedItem?.toString().orEmpty()
                     is EditText -> if ((view.inputType and android.text.InputType.TYPE_MASK_VARIATION) in passwordTypes) "" else view.text.toString()
@@ -672,6 +666,13 @@ internal class NativeSettingsCategory(
                 if (stock242 != null && row.initialized && row.renderedTitle != renderedTitle) {
                     rows.remove(view)
                     row = row(item)
+                }
+                // Apply the order to the replacement too, before it is mounted.
+                val desiredOrder = index + 10
+                if (row.order != desiredOrder) {
+                    order.invoke(row.native, desiredOrder)
+                    row.order = desiredOrder
+                    changed = true
                 }
                 if (!row.initialized || row.renderedTitle != renderedTitle) {
                     title.invoke(row.native, renderedTitle)

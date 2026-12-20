@@ -122,24 +122,24 @@ final class HaiagaruMegaSync {
         parent.addView(mega);
     }
 
-    static void maybeBackupOnStartup(Context context) {
-        // A retained session or automatic-sync preference must not bypass patch selection.
-        if (!enabled(context)) return;
-        // A process can also be started by a service. Register here, but never
-        // transfer or restore until a real Activity is resumed.
-        if (!(context instanceof Application) || !REGISTERED.compareAndSet(false, true)) return;
-        ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+    static void maybeBackupOnStartup(Application application) {
+        if (android.os.Build.VERSION.SDK_INT < 24 || !REGISTERED.compareAndSet(false, true)) return;
+        application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             private boolean checked;
             @Override public void onActivityResumed(Activity activity) {
                 foreground = activity;
-                if (checked) return;
-                checked = true;
-                SharedPreferences prefs = options(activity);
-                if (!prefs.getBoolean(AUTO, false) || !HaiagaruMegaSession.hasSession(activity)) return;
-                long elapsed = System.currentTimeMillis() - prefs.getLong(LAST, 0);
-                if (elapsed >= 0 && elapsed < intervalMillis(prefs)) return;
-                int categories = prefs.getInt(CATEGORIES, HaiagaruSyncSnapshot.DEFAULT);
-                if (categories != 0) startSync(activity, categories, false);
+                if (!checked) Haiagaru.afterNextDraw(activity, () -> {
+                    if (checked || foreground != activity || activity.isFinishing() || activity.isDestroyed()) return;
+                    checked = true;
+                    // Check patch availability before reading any retained sync state.
+                    if (!enabled(activity)) return;
+                    SharedPreferences prefs = options(activity);
+                    if (!prefs.getBoolean(AUTO, false) || !HaiagaruMegaSession.hasSession(activity)) return;
+                    long elapsed = System.currentTimeMillis() - prefs.getLong(LAST, 0);
+                    if (elapsed >= 0 && elapsed < intervalMillis(prefs)) return;
+                    int categories = prefs.getInt(CATEGORIES, HaiagaruSyncSnapshot.DEFAULT);
+                    if (categories != 0) startSync(activity, categories, false);
+                });
             }
             @Override public void onActivityPaused(Activity activity) { if (foreground == activity) foreground = null; }
             @Override public void onActivityCreated(Activity a, Bundle b) {}
