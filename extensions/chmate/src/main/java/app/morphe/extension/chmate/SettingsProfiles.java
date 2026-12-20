@@ -318,18 +318,17 @@ public final class SettingsProfiles {
         registerDefaults(activity);
         ensureBaselineSnapshots(activity);
         String profile = activeBaselineProfile(activity);
-        Map<String,Object> baseline = readBaseline(activity, profile);
+        Map<String,Object> baseline = presetBaseline(profile);
         Set<String> result = new HashSet<>();
         Map<String,Object> currentValues = new HashMap<>(ROW_VALUES);
         currentValues.putAll(prefs(activity).getAll());
         for (Map.Entry<String,?> entry : currentValues.entrySet()) {
             String key = entry.getKey();
             Object value = entry.getValue();
-            Object initial = DECLARED_DEFAULTS.getOrDefault(key, ROW_DEFAULTS.get(key));
+            Object expected = baseline.get(key);
             Rule rule = RULES.get(key);
-            if (initial == null || value == null || !initial.getClass().isInstance(value)
+            if (expected == null || value == null || !expected.getClass().isInstance(value)
                     || (rule != null && !rule.accepts(value))) continue;
-            Object expected = baseline.getOrDefault(key, initial);
             if (!sameSettingValue(value, expected))
                 result.add(key);
         }
@@ -341,77 +340,39 @@ public final class SettingsProfiles {
     private static final String BASELINE_FACTORY = "factory";
     private static final String BASELINE_RECOMMENDED = "recommended";
     private static final String BASELINE_ADS_ONLY = "adsOnly";
-    private static volatile int baselineSnapshotKeyCount = -1;
 
     private static SharedPreferences baselinePrefs(Context context) {
         return context.getSharedPreferences(BASELINE_PREFS, Context.MODE_PRIVATE);
     }
 
     private static synchronized void ensureBaselineSnapshots(Context context) {
-        int keyCount=DECLARED_DEFAULTS.size()+ROW_DEFAULTS.size()
-                +RECOMMENDED_ROW_VALUES.size()+ADS_ONLY_ROW_VALUES.size();
-        if(baselineSnapshotKeyCount==keyCount)return;
         SharedPreferences snapshots = baselinePrefs(context);
-        Map<String,Object> defaults = new LinkedHashMap<>(DECLARED_DEFAULTS);
-        defaults.putAll(ROW_DEFAULTS);
-        Map<String,Object> recommended = new LinkedHashMap<>(defaults);
-        recommended.putAll(minimalValues(false));
-        recommended.putAll(RECOMMENDED_ROW_VALUES);
-        Map<String,Object> adsOnly = new LinkedHashMap<>(defaults);
-        adsOnly.putAll(adsOnlyValues());
-        adsOnly.putAll(ADS_ONLY_ROW_VALUES);
-        saveMissingBaselineKeys(snapshots, BASELINE_FACTORY, defaults);
-        saveMissingBaselineKeys(snapshots, BASELINE_RECOMMENDED, recommended);
-        saveMissingBaselineKeys(snapshots, BASELINE_ADS_ONLY, adsOnly);
-
         if (!snapshots.contains(BASELINE_ACTIVE)) {
             SharedPreferences legacy = prefs(context);
             String migrated = !legacy.contains(MinimalSetup.ACTIVE) ? BASELINE_FACTORY
                     : legacy.getBoolean(MinimalSetup.ACTIVE, false) ? BASELINE_RECOMMENDED : BASELINE_ADS_ONLY;
             snapshots.edit().putString(BASELINE_ACTIVE, migrated).apply();
         }
-        baselineSnapshotKeyCount=keyCount;
     }
 
-    private static void saveMissingBaselineKeys(SharedPreferences snapshots, String profile, Map<String,Object> values) {
-        Map<String,Object> existing = decodeBaseline(snapshots.getString("values." + profile, "{}"));
-        boolean changed = false;
-        for (Map.Entry<String,Object> entry : values.entrySet()) {
-            Object value = entry.getValue();
-            if (!isBaselineValue(value) || existing.containsKey(entry.getKey())) continue;
-            existing.put(entry.getKey(), value);
-            changed = true;
+    // Resolve the selected preset from the same definitions used when applying it.
+    // Persisting its historic values caused stars on settings whose preset changed in an update.
+    private static Map<String,Object> presetBaseline(String profile) {
+        Map<String,Object> values = new LinkedHashMap<>(ROW_DEFAULTS);
+        values.putAll(DECLARED_DEFAULTS);
+        if (BASELINE_RECOMMENDED.equals(profile)) {
+            values.putAll(minimalValues(false));
+            values.putAll(RECOMMENDED_ROW_VALUES);
+        } else if (BASELINE_ADS_ONLY.equals(profile)) {
+            values.putAll(adsOnlyValues());
+            values.putAll(ADS_ONLY_ROW_VALUES);
         }
-        if (!changed && snapshots.contains("values." + profile)) return;
-        snapshots.edit().putString("values." + profile, encodeBaseline(existing)).apply();
+        return values;
     }
 
     private static boolean isBaselineValue(Object value) {
         return value instanceof Boolean || value instanceof Integer || value instanceof Long
                 || value instanceof Float || value instanceof String;
-    }
-
-    private static String encodeBaseline(Map<String,Object> values) {
-        JSONObject json = new JSONObject();
-        for (Map.Entry<String,Object> entry : values.entrySet()) {
-            try { json.put(entry.getKey(), entry.getValue()); } catch (JSONException ignored) { }
-        }
-        return json.toString();
-    }
-
-    private static Map<String,Object> decodeBaseline(String encoded) {
-        Map<String,Object> result = new LinkedHashMap<>();
-        try {
-            JSONObject json = new JSONObject(encoded);
-            Iterator<String> keys = json.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                Object value = json.get(key);
-                if (value instanceof Boolean || value instanceof Number || value instanceof String)
-                    result.put(key, value);
-            }
-        } catch (JSONException ignored) { }
-        return result;
     }
 
     private static String activeBaselineProfile(Context context) {
@@ -431,10 +392,6 @@ public final class SettingsProfiles {
     static String currentBaselineProfile(Context context) {
         ensureBaselineSnapshots(context);
         return activeBaselineProfile(context);
-    }
-
-    private static Map<String,Object> readBaseline(Context context, String profile) {
-        return decodeBaseline(baselinePrefs(context).getString("values." + profile, "{}"));
     }
 
     private static boolean sameSettingValue(Object current, Object baseline) {

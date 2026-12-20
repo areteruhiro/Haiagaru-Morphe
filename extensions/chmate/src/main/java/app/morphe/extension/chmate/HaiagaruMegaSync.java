@@ -107,7 +107,7 @@ final class HaiagaruMegaSync {
         Button schedule = new Button(activity);
         schedule.setText("Siki PC版とのMEGA同期（試験中）");
         SettingsSection.searchForm(schedule,()->SettingsSection.searchLabels(activity,
-                "定期同期する","同期間隔（分、15〜1440）","既存のMEGA設定・ログインを開く","同期済みスレを開く"),
+                "定期同期する","同期間隔（分、15〜1440）","既存のMEGA設定・ログインを開く","同期したスレ／板（全体）","送信したスレ／板","PC側から受信したスレ／板","従来の統合ファイルを削除"),
                 label->SikiSyncJob.settings(activity));
         schedule.setOnClickListener(view -> SikiSyncJob.settings(activity));
         parent.addView(schedule);
@@ -133,6 +133,7 @@ final class HaiagaruMegaSync {
                     checked = true;
                     // Check patch availability before reading any retained sync state.
                     if (!enabled(activity)) return;
+                    SikiSyncJob.startOnForeground(application);
                     SharedPreferences prefs = options(activity);
                     if (!prefs.getBoolean(AUTO, false) || !HaiagaruMegaSession.hasSession(activity)) return;
                     long elapsed = System.currentTimeMillis() - prefs.getLong(LAST, 0);

@@ -4116,6 +4116,18 @@ private fun BytecodePatchContext.patchBackgroundPostingReload(version: String) {
 
     val thread = mutableClassDefBy(if (old) "Lo/pa;" else "Ljp/syoboi/a2chMate/ui/reslist/ResListFragment;")
     val resume = thread.methods.single { it.name == "onResume" && it.parameterTypes.isEmpty() }
+    if (version == "0.8.10.242 dev") {
+        val cancellation = thread.methods.single { it.parameterTypes == listOf(thread.type, "Lo/zzacz;") && it.name == "e" }
+        val toast = cancellation.implementation!!.instructions.withIndex().single { (_, instruction) ->
+            instruction.opcode == Opcode.CONST && (instruction as? com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction)?.narrowLiteral == 0x7f1000ad
+        }
+        cancellation.addInstructionsWithLabels(toast.index, """
+            invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->consumePostReloadCancellation(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :show_cancel_notice
+            return-void
+        """.trimIndent(), ExternalLabel("show_cancel_notice", toast.value))
+    }
     // Only a resume-triggered network refresh supersedes our pending refresh.
     // 191/226's result handler dispatches a post-position command that can finish
     // without fetching DAT when the reader is already resumed.
@@ -4159,6 +4171,19 @@ private fun BytecodePatchContext.patchPostingErrorCallbacks(version: String) {
         val method = owner.methods.single {
             it.name == methodName && it.returnType == "V" && it.parameterTypes == listOf(parameter)
         }
+        for (constructor in owner.methods.filter { it.name == "<init>" }) {
+            val returns = constructor.implementation!!.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }
+            for (exit in returns.asReversed()) constructor.addInstructions(exit.index,
+                "invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->registerResultCallback(Ljava/lang/Object;)V")
+        }
+        val resultParameter = method.implementation!!.registerCount - 1
+        val displayBranch = method.implementation!!.instructions.withIndex().first { (_, instruction) ->
+            instruction.opcode == Opcode.IF_EQZ && (instruction as OneRegisterInstruction).registerA == resultParameter
+        }
+        method.addInstructions(displayBranch.index, """
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->visibleNativeResult(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object p1
+        """.trimIndent())
         method.addInstructions(0, """
             invoke-static {p0, p1}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->nativeResult(Ljava/lang/Object;Ljava/lang/Object;)V
         """.trimIndent())
