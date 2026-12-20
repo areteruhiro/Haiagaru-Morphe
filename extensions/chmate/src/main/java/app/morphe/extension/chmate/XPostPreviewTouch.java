@@ -129,7 +129,17 @@ public final class XPostPreviewTouch {
             PostLink link=hit(view,event);
             if(link==null)return false;
             Press next=new Press(link,event);PRESSES.put(view,next);
-            if(link instanceof SiteCards.SiteLink&&SiteCards.option(SiteCards.LONG_PRESS,true)){
+            if (link instanceof MachiMailChecker.MailLink) {
+                next.longPress = () -> {
+                    if (PRESSES.get(view) == next && !next.moved && view.isAttachedToWindow()
+                            && view.getText() instanceof Spanned
+                            && ((Spanned) view.getText()).getSpanStart(link) >= 0) {
+                        next.moved = true;
+                        ((MachiMailChecker.MailLink) link).showMenu(view);
+                    }
+                };
+                view.postDelayed(next.longPress, ViewConfiguration.getLongPressTimeout());
+            } else if(link instanceof SiteCards.SiteLink&&SiteCards.option(SiteCards.LONG_PRESS,true)){
                 next.longPress=()->{if(PRESSES.get(view)==next&&!next.moved){next.moved=true;((SiteCards.SiteLink)link).showMenu(view);}};
                 view.postDelayed(next.longPress,ViewConfiguration.getLongPressTimeout());
             }

@@ -3682,6 +3682,17 @@ public final class Haiagaru {
                 "On: show '+ Add gesture' in ChMate's editor and save captured gestures in the additional list below. Draw up to nine directions in one continuous stroke. Added gestures are shown with '/' separators; tap one to remove it. Off: use ChMate's standard gesture registration. Off by default; on in the recommended preset."));
         multipleGesturesHelp.setTextSize(13);
         gestures.addView(multipleGesturesHelp);
+        Switch gestureGuide = addSwitch(gestures, activity,
+                text("ジェスチャーの入力と候補を表示", "Show gesture directions and suggestions"),
+                SettingsProfiles.rowValue(preferences, GestureGuide.KEY, false));
+        gestureGuide.setTag(SettingLinkEntry.KEY_TAG, GestureGuide.KEY);
+        live.toggle(gestureGuide, GestureGuide.KEY);
+        EditText gestureGuideMinDirections = addTextField(gestures, activity,
+                text("ジェスチャー候補を表示する方向数（1〜9）", "Directions before showing gesture suggestions (1–9)"),
+                Integer.toString(SettingsProfiles.rowValue(preferences, GestureGuide.MIN_DIRECTIONS_KEY,
+                        GestureGuide.DEFAULT_MIN_DIRECTIONS)));
+        gestureGuideMinDirections.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        live.number(gestureGuideMinDirections, GestureGuide.MIN_DIRECTIONS_KEY, 1, GestureGuide.MAX_DIRECTIONS);
         Switch hideAd = addSwitch(
                 basics,
                 activity,
@@ -4313,6 +4324,11 @@ public final class Haiagaru {
 
 
         int ipWarningNetworks=SettingsProfiles.rowValue(preferences, PostingIpWarning.KEY, 0)&3;
+        Switch repeatPostNotice = addSwitch(layout, activity,
+                text("連投防止で投稿が中止されたときにダイアログを表示", "Show a dialog when a repeat post is blocked"),
+                SettingsProfiles.rowValue(preferences, RepeatPostNotice.KEY, true));
+        repeatPostNotice.setTag(SettingLinkEntry.KEY_TAG, RepeatPostNotice.KEY);
+        live.toggle(repeatPostNotice, RepeatPostNotice.KEY);
         final String wifiIpWarningKey="postingIpWarningWifi", mobileIpWarningKey="postingIpWarningMobile";
         Switch ipWifiWarning=addSwitch(layout,activity,
                 text("IP表示スレへの書き込み前に警告（Wi-Fi）", "Warn before posting in IP-visible threads (Wi-Fi)"),(ipWarningNetworks&1)!=0);

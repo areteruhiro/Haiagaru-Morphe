@@ -91,6 +91,10 @@ public final class SettingsProfiles {
         booleanKey(ResponseMultiSelection.COPY_POPUP);defaultValue(ResponseMultiSelection.COPY_POPUP,false);
         booleanKey(DirectCopyGesture.KEY);defaultValue(DirectCopyGesture.KEY,false);
         booleanKey(ChMateMultiGesture.ENABLE_KEY);defaultValue(ChMateMultiGesture.ENABLE_KEY,false);
+        booleanKey(GestureGuide.KEY);defaultValue(GestureGuide.KEY,false);
+        numberKey(GestureGuide.MIN_DIRECTIONS_KEY, 1, GestureGuide.MAX_DIRECTIONS);
+        defaultValue(GestureGuide.MIN_DIRECTIONS_KEY, GestureGuide.DEFAULT_MIN_DIRECTIONS);
+        booleanKey(RepeatPostNotice.KEY);defaultValue(RepeatPostNotice.KEY,true);
         booleanKey(WacchoiClipboard.STRIP_PARENTHESES);defaultValue(WacchoiClipboard.STRIP_PARENTHESES,false);
         booleanKey("videoLandscapeImmersive");defaultValue("videoLandscapeImmersive",false);
         booleanKey(BoardCookies.KEY);defaultValue(BoardCookies.KEY,false);
