@@ -4,8 +4,10 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.os.Bundle;
+import java.io.FileOutputStream;
 import java.io.File;
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /** Regression checks for ChMate-to-Siki origin seeding and legacy sync baselines. */
@@ -33,12 +35,21 @@ public final class SikiSyncOriginsInstrumentation extends Instrumentation {
             assertRows(fieldAdvance, 1, advanced.url, 2, 8, "star/read advance after legacy sync");
 
             clearState(context);
+            writeLegacyState(context, List.of(shared));
+            SikiSyncOrigins.Local migration = SikiSyncOrigins.beforeImport(context,
+                    SikiSyncSnapshot.encode(List.of(shared)), List.of(shared), List.of(shared), 1797770005000L);
+            assertRows(migration, 1, shared.url, 0, 5, "previous phone upload migration");
+            SikiSyncOrigins.Local migrationRetry = SikiSyncOrigins.beforeImport(context,
+                    SikiSyncSnapshot.encode(List.of(shared)), List.of(shared), List.of(), 1797770005000L);
+            assertRows(migrationRetry, 1, shared.url, 0, 5, "phone upload migration runs once");
+
+            clearState(context);
             SikiSyncSnapshot.Entry old = entry("1797770003", 1797770000000L, 0, 5);
             SikiSyncOrigins.Local oldBaseline = SikiSyncOrigins.beforeImport(context,
                     SikiSyncSnapshot.encode(List.of(old)), List.of(), 1797770005000L);
             assertRows(oldBaseline, 0, null, 0, -1, "old history remains unclassified");
 
-            result.putString("result", "PASS first sync seeding, retry idempotency, field advances, and legacy baseline");
+            result.putString("result", "PASS first sync seeding, retry idempotency, field advances, phone-upload migration, and legacy baseline");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             result.putString("error", android.util.Log.getStackTraceString(error));
@@ -64,6 +75,20 @@ public final class SikiSyncOriginsInstrumentation extends Instrumentation {
 
     private static void clearState(Context context) {
         delete(new File(context.getNoBackupFilesDir(), "siki-mega-sync"));
+    }
+
+    private static void writeLegacyState(Context context, List<SikiSyncSnapshot.Entry> baseline) throws Exception {
+        File folder = new File(context.getNoBackupFilesDir(), "siki-mega-sync");
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IllegalStateException("could not create test state");
+        byte[] baselineBytes = SikiSyncSnapshot.encode(baseline);
+        byte[] emptyBytes = SikiSyncSnapshot.encode(List.of());
+        org.json.JSONObject state = new org.json.JSONObject()
+                .put("device", "0123456789abcdef0123456789abcdef")
+                .put("baseline", new org.json.JSONObject(new String(baselineBytes, StandardCharsets.UTF_8)))
+                .put("own", new org.json.JSONObject(new String(emptyBytes, StandardCharsets.UTF_8)));
+        try (FileOutputStream output = new FileOutputStream(new File(folder, "origin-state.v1.json"))) {
+            output.write(state.toString().getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     private static void delete(File file) {

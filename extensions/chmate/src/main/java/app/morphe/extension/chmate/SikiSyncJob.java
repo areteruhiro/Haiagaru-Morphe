@@ -287,6 +287,7 @@ public final class SikiSyncJob extends JobService {
         Set<String> mergedHashes = new HashSet<>();
         Set<String> sources = new java.util.LinkedHashSet<>();
         List<SikiSyncSnapshot.Entry> pcOrigins = new java.util.ArrayList<>();
+        List<SikiSyncSnapshot.Entry> previousPhoneUploads = new java.util.ArrayList<>();
         Map<String,String> knownOrigins = new HashMap<>();
         Map<String, SikiSyncSnapshot.Details> details = new HashMap<>();
         boolean originPending = false;
@@ -301,6 +302,7 @@ public final class SikiSyncJob extends JobService {
                     catch (IOException | IllegalArgumentException invalid) { unreadable++; continue; }
                     SikiSyncSnapshot.collect(remoteRows, rows);
                     if (remoteRows.size() > SikiSyncSnapshot.MAX_ROWS) throw new IOException("同期件数が上限を超えています");
+                    if ("スマホ（ChMate）".equals(syncSource(remote.name))) previousPhoneUploads.addAll(rows);
                     if (remote.name.endsWith(".v2.json")) knownDigests.add(SikiSyncSnapshot.digest(bytes));
                     mergedHashes.add(remote.hash);
                     sources.add(syncSource(remote.name));
@@ -319,11 +321,12 @@ public final class SikiSyncJob extends JobService {
                     if (remoteRows.size() > SikiSyncSnapshot.MAX_ROWS) throw new IOException("同期件数が上限を超えています");
                     knownOrigins.put(remote.name, SikiSyncSnapshot.digest(bytes));
                     if (remote.name.startsWith("haiagaru-siki-origin-pc-")) pcOrigins.addAll(rows);
+                    else if (remote.name.startsWith("haiagaru-siki-origin-phone-")) previousPhoneUploads.addAll(rows);
                 } finally { downloaded.delete(); }
             }
             long lastLegacySync = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(LAST_SYNC, 0);
             SikiSyncOrigins.Local origin = SikiSyncOrigins.beforeImport(context, SikiSyncSnapshot.snapshot(context),
-                    remoteRows.values(), lastLegacySync);
+                    remoteRows.values(), previousPhoneUploads, lastLegacySync);
             try {
                 int sent = publishOrigin(context, origin, knownOrigins);
                 if (sent > 0) append(message, "スマホ由来の共有済みスレ（" + sent + "件）");

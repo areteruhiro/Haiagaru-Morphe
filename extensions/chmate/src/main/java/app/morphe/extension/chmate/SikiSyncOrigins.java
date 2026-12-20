@@ -76,15 +76,25 @@ final class SikiSyncOrigins {
 
     static Local beforeImport(Context context, byte[] localBytes,
                               Collection<SikiSyncSnapshot.Entry> incoming, long lastLegacySync) throws Exception {
+        return beforeImport(context, localBytes, incoming, java.util.Collections.emptyList(), lastLegacySync);
+    }
+
+    static Local beforeImport(Context context, byte[] localBytes,
+                              Collection<SikiSyncSnapshot.Entry> incoming,
+                              Collection<SikiSyncSnapshot.Entry> previousPhoneUploads,
+                              long lastLegacySync) throws Exception {
         AtomicFile atomic = new AtomicFile(file(context, STATE));
         Map<String, SikiSyncSnapshot.Entry> baseline = new HashMap<>();
         Map<String, SikiSyncSnapshot.Entry> own = new HashMap<>();
         boolean initialized = atomic.getBaseFile().isFile() || new File(atomic.getBaseFile().getPath() + ".bak").isFile();
+        int stateVersion = 1;
         String device;
         if (initialized) {
             if (atomic.getBaseFile().length() > SikiSyncSnapshot.MAX_BYTES * 2L + 4096)
                 throw new IOException("同期元記録が上限を超えています");
             JSONObject state = new JSONObject(new String(atomic.readFully(), StandardCharsets.UTF_8));
+            stateVersion = state.optInt("version", 1);
+            if (stateVersion < 1 || stateVersion > 2) throw new IOException("同期元記録のバージョンが不正です");
             device = state.getString("device");
             if (!device.matches("[a-f0-9]{32}")) throw new IOException("同期端末識別子が不正です");
             baseline = readRows(jsonBytes(state.getJSONObject("baseline")));
@@ -92,6 +102,10 @@ final class SikiSyncOrigins {
         } else {
             device = UUID.randomUUID().toString().replace("-", "");
         }
+        // Older ChMate releases uploaded a merged snapshot whose four-hex suffix
+        // identifies the phone uploader. Recover that already-sent history once
+        // when upgrading to explicit per-device origin files.
+        if (stateVersion < 2) accumulate(own, previousPhoneUploads);
         Map<String, SikiSyncSnapshot.Entry> local = readRows(localBytes);
         Map<String, SikiSyncSnapshot.Entry> known = new HashMap<>(baseline);
         accumulate(known, incoming);
@@ -122,7 +136,7 @@ final class SikiSyncOrigins {
         accumulate(baseline, incoming);
         byte[] ownData = SikiSyncSnapshot.encode(new ArrayList<>(own.values()));
         byte[] baselineData = SikiSyncSnapshot.encode(new ArrayList<>(baseline.values()));
-        JSONObject state = new JSONObject().put("device", device)
+        JSONObject state = new JSONObject().put("version", 2).put("device", device)
                 .put("baseline", new JSONObject(new String(baselineData, StandardCharsets.UTF_8)))
                 .put("own", new JSONObject(new String(ownData, StandardCharsets.UTF_8)));
         byte[] data = jsonBytes(state);
