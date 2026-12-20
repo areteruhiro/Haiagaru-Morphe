@@ -1,16 +1,17 @@
 package app.morphe.extension.chmate;
 
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PointF;
 import android.graphics.RectF;
-import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Gravity;
 import android.graphics.drawable.GradientDrawable;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
@@ -22,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.WeakHashMap;
 
 /** Displays the native sequence and offers only actions available in the current layout. */
@@ -31,13 +33,17 @@ public final class GestureGuide {
     static final String CANDIDATES_KEY = "showGestureGuideCandidates";
     static final String MIN_DIRECTIONS_KEY = "gestureGuideMinDirections";
     static final int DEFAULT_MIN_DIRECTIONS = 2;
+    static final String INPUT_MIN_DIRECTIONS_KEY = "gestureGuideInputMinDirections";
+    static final int DEFAULT_INPUT_MIN_DIRECTIONS = 1;
+    static final String HOLD_SECONDS_KEY = "gestureGuideHoldSeconds";
+    static final int DEFAULT_HOLD_SECONDS = 3;
+    static final int MAX_HOLD_SECONDS = 30;
     static final int MAX_DIRECTIONS = 9;
+    private static final String PRIORITY_PREFIX = "haiagaru.gesturePriority.";
     private static final String ALIAS_PREFIX = "haiagaru.multiGesture.";
     private static final Map<View, State> STATES = new WeakHashMap<>();
     private static final int MAX_CHOICES = 4;
-    private static final long HOLD_MS = 350;
     private static final long PIN_MS = 5000;
-    private static final Map<View, PointF> STARTS = new WeakHashMap<>();
     private static final ThreadLocal<Integer> SELECTED_CODE = new ThreadLocal<>();
     private static Method formatter;
     private static Method lookup;
@@ -54,16 +60,23 @@ public final class GestureGuide {
     private static String formatterName() { return ""; }
     private static String lookupName() { return ""; }
     private static String completionName() { return ""; }
+    private static String registryFieldName() { return ""; }
 
     private static final class Choice {
         final int code;
+        final String customKey;
         final String name;
         final String directions;
 
-        Choice(int code, String name, String directions) {
+        Choice(int code, String customKey, String name, String directions) {
             this.code = code;
+            this.customKey = customKey;
             this.name = name;
             this.directions = directions;
+        }
+
+        String priorityId() {
+            return customKey != null ? customKey : "native:" + name;
         }
     }
 
@@ -73,51 +86,26 @@ public final class GestureGuide {
         List<Choice> choices = new ArrayList<>();
         int code;
         float tileWidth;
-        long choicesSince;
         String directions = "";
-        boolean selecting;
         boolean pinned;
-        boolean dispatchPending;
-        boolean drawnThisFrame;
         PopupWindow popup;
         int pressed = -1;
         PointF start, end;
-        int highlighted = -1;
-        float previousY = Float.NaN;
     }
 
     public static void draw(View view, Canvas canvas, int code, Object registry) {
         SharedPreferences prefs = SettingsProfiles.prefs(view.getContext());
         boolean input = enabled(prefs, INPUT_KEY);
         boolean candidates = enabled(prefs, CANDIDATES_KEY);
-        if (!input && !candidates) {
-            STATES.remove(view);
-            return;
-        }
         State state = STATES.get(view);
-        if (state != null && state.pinned && candidates) return;
-        if (code == 0 || registry == null || view.getWidth() == 0) {
-            return;
-        }
-        long now = SystemClock.uptimeMillis();
-        if (state == null || state.pinned) {
-            state = new State();
-            state.start = STARTS.get(view);
-            STATES.put(view, state);
-        }
+        if (state == null || state.pinned || (!input && !candidates)
+                || code == 0 || view.getWidth() == 0) return;
         if (state.code != code) {
-            String directions = label(view, code);
-            if (directions.isEmpty()) return;
-            // Preserve the shown choices while the final upward motion is selecting one.
-            if (!state.selecting) {
-                List<Choice> next = candidates ? choices(view, registry, directions) : new ArrayList<>();
-                if (!next.isEmpty() || !readyToPin(state)) {
-                    if (!sameChoices(state.choices, next)) state.choicesSince = now;
-                    state.choices = next;
-                }
-            }
             state.code = code;
-            state.directions = directions;
+            state.directions = label(view, code);
+            int min = directionThreshold(prefs, MIN_DIRECTIONS_KEY, DEFAULT_MIN_DIRECTIONS);
+            state.choices = candidates && registry != null && state.directions.length() >= min
+                    ? choices(view, registry, state.directions, false) : new ArrayList<>();
         }
         if (state.directions.isEmpty()) return;
         float density = view.getResources().getDisplayMetrics().density;
@@ -128,14 +116,12 @@ public final class GestureGuide {
         if (width <= pad * 2) return;
         float left = (view.getWidth() - width) / 2;
         float top = view.getHeight() * 0.53f;
-        int count = candidates ? state.choices.size() : 0;
+        int count = candidates ? Math.min(MAX_CHOICES, state.choices.size()) : 0;
         state.tileWidth = count == 0 ? 0 : width / count;
         state.area.set(left, top, left + width, count == 0 ? top : top + row);
-        if (count > 0) {
-            drawTiles(view, canvas, state);
-            state.drawnThisFrame = true;
-        }
-        if (!input) return;
+        if (count > 0) drawTiles(view, canvas, state);
+        if (!input || state.directions.length() < directionThreshold(
+                prefs, INPUT_MIN_DIRECTIONS_KEY, DEFAULT_INPUT_MIN_DIRECTIONS)) return;
         float arrowY = Math.min(view.getHeight() - pad, state.area.bottom + row);
         state.paint.setTextSize(23 * fontDensity);
         state.paint.setTextAlign(Paint.Align.CENTER);
@@ -148,24 +134,16 @@ public final class GestureGuide {
         canvas.drawText(state.directions, center, arrowY - (row + state.paint.ascent() + state.paint.descent()) / 2, state.paint);
     }
 
+    private static int directionThreshold(SharedPreferences prefs, String key, int fallback) {
+        return Math.max(1, Math.min(MAX_DIRECTIONS, prefs.getInt(key, fallback)));
+    }
+
     public static void drawPinned(View view, Canvas canvas) {
         State state = STATES.get(view);
-        if (state == null) return;
-        if (!state.drawnThisFrame && (state.pinned || readyToPin(state))
-                && (state.popup == null || !state.popup.isShowing())
+        if (state != null && state.pinned && (state.popup == null || !state.popup.isShowing())
                 && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
             drawTiles(view, canvas, state);
         }
-        state.drawnThisFrame = false;
-    }
-
-    private static boolean sameChoices(List<Choice> before, List<Choice> after) {
-        if (before.size() != after.size()) return false;
-        for (int i = 0; i < before.size(); i++) {
-            Choice left = before.get(i), right = after.get(i);
-            if (left.code != right.code || !left.directions.equals(right.directions)) return false;
-        }
-        return true;
     }
 
     private static void drawTiles(View view, Canvas canvas, State state) {
@@ -173,12 +151,12 @@ public final class GestureGuide {
         float fontDensity = view.getResources().getDisplayMetrics().scaledDensity;
         float left = state.area.left, top = state.area.top, row = state.area.height();
         float radius = 8 * density;
-        int count = state.choices.size();
+        int count = Math.min(MAX_CHOICES, state.choices.size());
         for (int i = 0; i < count; i++) {
             Choice choice = state.choices.get(i);
             float x = left + i * state.tileWidth;
             float right = x + state.tileWidth - 4 * density;
-            state.paint.setColor(i == state.highlighted || i == state.pressed ? 0xf0254567 : 0xee252525);
+            state.paint.setColor(i == state.pressed ? 0xf0254567 : 0xee252525);
             canvas.drawRoundRect(x, top, right, top + row, radius, radius, state.paint);
             state.paint.setColor(0xffffffff);
             state.paint.setStrokeWidth(density);
@@ -200,42 +178,52 @@ public final class GestureGuide {
     }
 
     public static int complete(View view, int code, PointF start, PointF end) {
+        if (selectingNativeAction()) return code;
         State state = STATES.get(view);
-        if (state == null) return code;
-        if (!enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
+        if (state != null) {
+            if (state.pinned && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY)) {
+                if (start != null) state.start = new PointF(start.x, start.y);
+                if (end != null) state.end = new PointF(end.x, end.y);
+                return -1;
+            }
             clear(view);
-            return code;
         }
-        if (state.dispatchPending) return -1;
-        if (!state.pinned && state.selecting && state.highlighted >= 0 && state.highlighted < state.choices.size()) {
-            int selected = state.choices.get(state.highlighted).code;
-            state.start = start;
-            state.end = end;
-            clear(view);
-            view.post(() -> dispatch(view, state, selected));
+        if (code <= 0) return code;
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(view.getContext());
+        String preferred = prefs.getString(PRIORITY_PREFIX + code, null);
+        if (preferred == null) return code;
+        for (Choice choice : exactChoices(view, code)) {
+            if (!preferred.equals(choice.priorityId())) continue;
+            PointF capturedStart = start == null ? null : new PointF(start.x, start.y);
+            PointF capturedEnd = end == null ? null : new PointF(end.x, end.y);
+            view.post(() -> dispatch(view, capturedStart, capturedEnd, choice));
             return -1;
         }
-        if (!state.pinned && !hasChoices(state)) {
-            STATES.remove(view);
-            return code;
+        return code;
+    }
+
+    private static List<Choice> exactChoices(View view, int code) {
+        String directions = label(view, code);
+        if (directions.isEmpty()) return java.util.Collections.emptyList();
+        for (Class<?> type = view.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(registryFieldName());
+                field.setAccessible(true);
+                Object registry = field.get(view);
+                if (registry != null) return choices(view, registry, directions, true);
+            } catch (NoSuchFieldException inherited) {
+                continue;
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                android.util.Log.w("Haiagaru", "Could not read gesture assignments", error);
+            }
+            break;
         }
-        if (start != null) state.start = new PointF(start.x, start.y);
-        if (end != null) state.end = new PointF(end.x, end.y);
-        pin(view, state);
-        return -1;
+        return java.util.Collections.emptyList();
     }
 
-    private static boolean readyToPin(State state) {
-        return hasChoices(state) && SystemClock.uptimeMillis() - state.choicesSince >= HOLD_MS;
-    }
-
-    private static boolean hasChoices(State state) {
-        return !state.choices.isEmpty() && !state.area.isEmpty();
-    }
     private static void pin(View view, State state) {
         if (state.pinned) return;
         state.pinned = true;
-        state.highlighted = -1;
         view.invalidate();
         view.post(() -> showPinned(view, state));
     }
@@ -245,8 +233,30 @@ public final class GestureGuide {
         float density = view.getResources().getDisplayMetrics().density;
         LinearLayout row = new LinearLayout(view.getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
-        PopupWindow popup = new PopupWindow(row, Math.round(state.area.width()),
-                Math.round(state.area.height()), false);
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(view.getContext());
+        scroll.setHorizontalScrollBarEnabled(state.choices.size() > MAX_CHOICES);
+        scroll.addView(row);
+        LinearLayout content = new LinearLayout(view.getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        int rowHeight = Math.round(state.area.height());
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, rowHeight));
+        List<Choice> exact = exactChoices(view, state.code);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(view.getContext());
+        String priorityKey = PRIORITY_PREFIX + state.code;
+        int controlsHeight = 0;
+        if (exact.size() > 1 || prefs.contains(priorityKey)) {
+            Button priority = new Button(view.getContext());
+            priority.setText(Haiagaru.text("短い操作の優先機能", "Preferred action for quick gestures"));
+            priority.setAllCaps(false);
+            controlsHeight = Math.round(48 * density);
+            content.addView(priority, new LinearLayout.LayoutParams(-1, controlsHeight));
+            priority.setOnClickListener(clicked -> {
+                clear(view);
+                showPriorityDialog(view, state.directions, exact, prefs, priorityKey);
+            });
+        }
+        PopupWindow popup = new PopupWindow(content, Math.round(state.area.width()),
+                rowHeight + controlsHeight, false);
         state.popup = popup;
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setTouchable(true);
@@ -265,12 +275,12 @@ public final class GestureGuide {
             background.setCornerRadius(8 * density);
             background.setStroke(Math.max(1, Math.round(density)), 0xffffffff);
             tile.setBackground(background);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Math.round(state.tileWidth) - Math.round(4 * density), -1);
             params.rightMargin = Math.round(4 * density);
             row.addView(tile, params);
             tile.setOnClickListener(clicked -> {
                 clear(view);
-                view.post(() -> dispatch(view, state, choice.code));
+                view.post(() -> dispatch(view, state.start, state.end, choice));
             });
         }
         popup.setOnDismissListener(() -> {
@@ -290,6 +300,30 @@ public final class GestureGuide {
         }
     }
 
+    private static void showPriorityDialog(View view, String directions, List<Choice> exact,
+                                           SharedPreferences prefs, String key) {
+        String preferred = prefs.getString(key, null);
+        String[] options = new String[exact.size() + 1];
+        options[0] = Haiagaru.text("既定の優先順", "Default priority");
+        int checked = 0;
+        for (int i = 0; i < exact.size(); i++) {
+            Choice choice = exact.get(i);
+            options[i + 1] = choice.name;
+            if (choice.priorityId().equals(preferred)) checked = i + 1;
+        }
+        new AlertDialog.Builder(view.getContext())
+                .setTitle(Haiagaru.text("短い操作の優先機能", "Preferred action for quick gestures") + " " + directions)
+                .setSingleChoiceItems(options, checked, (dialog, index) -> {
+                    SharedPreferences.Editor edit = prefs.edit();
+                    if (index == 0) edit.remove(key);
+                    else edit.putString(key, exact.get(index - 1).priorityId());
+                    edit.apply();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private static void clear(View view) {
         State state = STATES.remove(view);
         if (state != null && state.popup != null) state.popup.dismiss();
@@ -298,15 +332,19 @@ public final class GestureGuide {
 
     private static int tileAt(State state, float x, float y) {
         if (!state.area.contains(x, y) || state.tileWidth <= 0) return -1;
-        return Math.min(state.choices.size() - 1, (int) ((x - state.area.left) / state.tileWidth));
+        return Math.min(Math.min(MAX_CHOICES, state.choices.size()) - 1, (int) ((x - state.area.left) / state.tileWidth));
     }
 
-    private static void dispatch(View view, State state, int code) {
+    private static void dispatch(View view, PointF start, PointF end, Choice choice) {
         if (!view.isAttachedToWindow()) return;
-        PointF start = state.start == null ? new PointF(view.getWidth() / 2f, view.getHeight() / 2f) : state.start;
-        PointF end = state.end == null ? start : state.end;
+        if (start == null) start = new PointF(view.getWidth() / 2f, view.getHeight() / 2f);
+        if (end == null) end = start;
         try {
-            if (NgEditGesture.onGesture(view, code, start)) return;
+            if (choice.customKey != null) {
+                NgEditGesture.runAction(view, choice.customKey, start);
+                return;
+            }
+            int code = choice.code;
             for (Class<?> type = view.getClass(); type != null; type = type.getSuperclass()) {
                 Method method;
                 try {
@@ -328,6 +366,10 @@ public final class GestureGuide {
         }
     }
 
+    static boolean selectingNativeAction() {
+        return SELECTED_CODE.get() != null;
+    }
+
     public static int lookupCode(int recognized) {
         Integer selected = SELECTED_CODE.get();
         return selected == null ? recognized : selected;
@@ -335,125 +377,111 @@ public final class GestureGuide {
 
     public static boolean touch(View view, MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN
-                && enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY))
-            STARTS.put(view, new PointF(event.getX(), event.getY()));
         State state = STATES.get(view);
-        if (state == null) return false;
-        boolean candidates = enabled(SettingsProfiles.prefs(view.getContext()), CANDIDATES_KEY);
-        if (state.pinned && candidates
-                && (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1)) {
+        SharedPreferences prefs = SettingsProfiles.prefs(view.getContext());
+        boolean candidates = enabled(prefs, CANDIDATES_KEY);
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
+            if (state == null) return false;
             boolean captured = state.pressed >= 0;
-            state.pressed = -1;
-            view.invalidate();
-            return captured;
-        }
-        if (action == MotionEvent.ACTION_CANCEL && candidates && hasChoices(state)) {
-            pin(view, state);
-            return false;
-        }
-        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1 || !candidates) {
-            boolean captured = state.pinned && state.pressed >= 0;
-            if (state.pinned || action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_DOWN
-                    || event.getPointerCount() != 1) clear(view);
+            clear(view);
             return captured;
         }
         float x = event.getX(), y = event.getY();
-        int tile = tileAt(state, x, y);
-        if (state.pinned) {
-            if (action == MotionEvent.ACTION_DOWN) {
-                if (tile < 0) {
-                    clear(view);
-                    return false;
-                }
+        if (state != null && state.pinned && candidates) {
+            int tile = tileAt(state, x, y);
+            if (action == MotionEvent.ACTION_DOWN && tile >= 0) {
                 state.pressed = tile;
                 view.invalidate();
                 return true;
             }
-            if (state.pressed < 0) return false;
-            if (action == MotionEvent.ACTION_UP) {
-                int picked = state.pressed;
-                if (tile == picked) {
-                    clear(view);
-                    dispatch(view, state, state.choices.get(picked).code);
-                } else {
-                    state.pressed = -1;
-                    view.invalidate();
+            if (state.pressed >= 0) {
+                if (action == MotionEvent.ACTION_UP) {
+                    int pressed = state.pressed;
+                    if (tile == pressed) {
+                        clear(view);
+                        dispatch(view, state.start, state.end, state.choices.get(pressed));
+                    } else {
+                        state.pressed = -1;
+                        view.invalidate();
+                    }
                 }
+                return true;
             }
-            return true;
         }
         if (action == MotionEvent.ACTION_DOWN) {
-            clear(view);
-            return false;
-        }
-        if (action == MotionEvent.ACTION_MOVE && tile >= 0 && state.previousY >= state.area.bottom)
-            state.selecting = true;
-        state.previousY = y;
-        int next = state.selecting ? tile : -1;
-        if (next != state.highlighted) {
-            state.highlighted = next;
-            view.invalidate();
-        }
-        if (action == MotionEvent.ACTION_UP && hasChoices(state)) {
-            state.end = new PointF(x, y);
-            if (next >= 0) {
-                int selected = state.choices.get(next).code;
-                state.dispatchPending = true;
-                view.post(() -> {
-                    if (STATES.get(view) != state) return;
-                    clear(view);
-                    dispatch(view, state, selected);
-                });
-            } else {
+            if (state != null) clear(view);
+            if (candidates || enabled(prefs, INPUT_KEY)) {
+                State next = new State();
+                next.start = new PointF(x, y);
+                STATES.put(view, next);
+            }
+        } else if (action == MotionEvent.ACTION_UP && state != null && !state.pinned) {
+            int seconds = Math.max(1, Math.min(MAX_HOLD_SECONDS,
+                    prefs.getInt(HOLD_SECONDS_KEY, DEFAULT_HOLD_SECONDS)));
+            if (candidates && event.getEventTime() - event.getDownTime() > seconds * 1000L
+                    && !state.choices.isEmpty() && !state.area.isEmpty()) {
+                state.end = new PointF(x, y);
                 pin(view, state);
+            } else {
+                clear(view);
             }
         }
         return false;
     }
 
-    private static List<Choice> choices(View view, Object registry, String prefix) {
+    private static boolean matchesDirections(String directions, String input, boolean exact) {
+        return exact ? directions.equals(input) : directions.startsWith(input);
+    }
+
+    private static List<Choice> choices(View view, Object registry, String prefix, boolean exact) {
         List<Choice> result = new ArrayList<>();
-        int minDirections = SettingsProfiles.prefs(view.getContext())
-                .getInt(MIN_DIRECTIONS_KEY, DEFAULT_MIN_DIRECTIONS);
-        if (prefix.length() < Math.max(1, Math.min(MAX_DIRECTIONS, minDirections))) return result;
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(view.getContext());
         Map<String, ?> stored = prefs.getAll();
         Set<String> names = new HashSet<>();
         // ChMate can install default actions without writing any preference value.
         for (int code : nativeCodes(registry)) {
             String directions = label(view, code);
-            if (!directions.startsWith(prefix)) continue;
+            if (!matchesDirections(directions, prefix, exact)) continue;
             String name = actionName(registry, code);
             if (name.isEmpty() || !names.add(name)) continue;
-            result.add(new Choice(code, name, directions));
+            result.add(new Choice(code, null, name, directions));
         }
-        for (Map.Entry<String, ?> entry : new java.util.TreeMap<>(stored).entrySet()) {
-            String key = entry.getKey();
-            if (!(key.startsWith("gesture") || key.startsWith("haiagaruGesture")) || "gestureLength".equals(key)
-                    || !(entry.getValue() instanceof Integer)) continue;
-            int primary = (Integer) entry.getValue();
-            if (primary == 0) continue;
-            String name = key.startsWith("haiagaruGesture")
-                    ? NgEditGesture.actionLabel(view, primary, key) : actionName(registry, primary);
-            if (name.isEmpty() || names.contains(name)) continue;
-            int match = label(view, primary).startsWith(prefix) ? primary : 0;
+        Set<String> assignedKeys = new TreeSet<>();
+        for (String storedKey : stored.keySet()) {
+            String key = storedKey.startsWith(ALIAS_PREFIX)
+                    ? storedKey.substring(ALIAS_PREFIX.length()) : storedKey;
+            if ((key.startsWith("gesture") || key.startsWith("haiagaruGesture")) && !"gestureLength".equals(key))
+                assignedKeys.add(key);
+        }
+        for (String key : assignedKeys) {
+            Object value = stored.get(key);
+            int primary = value instanceof Integer ? (Integer) value : 0;
+            boolean custom = key.startsWith("haiagaruGesture");
+            String name = custom ? NgEditGesture.actionLabel(key) : primary != 0 ? actionName(registry, primary) : "";
+            if (name.isEmpty() || names.contains(custom ? key : name)) continue;
+            String primaryDirections = primary == 0 ? "" : label(view, primary);
+            int match = matchesDirections(primaryDirections, prefix, exact) ? primary : 0;
             Object aliases = stored.get(ALIAS_PREFIX + key);
-            if (match == 0 && aliases instanceof Set) {
+            if (aliases instanceof Set) {
+                int shortest = match == 0 ? Integer.MAX_VALUE : primaryDirections.length();
                 for (Object alias : (Set<?>) aliases) {
                     try {
                         int code = Integer.parseInt(String.valueOf(alias));
-                        if (label(view, code).startsWith(prefix)) { match = code; break; }
+                        String directions = label(view, code);
+                        if (matchesDirections(directions, prefix, exact)
+                                && (directions.length() < shortest || directions.length() == shortest && code < match)) {
+                            match = code;
+                            shortest = directions.length();
+                        }
                     } catch (NumberFormatException ignored) {}
                 }
             }
             if (match != 0) {
-                names.add(name);
-                result.add(new Choice(match, name, label(view, match)));
+                names.add(custom ? key : name);
+                result.add(new Choice(custom ? match : primary, custom ? key : null, name, label(view, match)));
             }
         }
         result.sort(java.util.Comparator.comparingInt(choice -> choice.directions.length()));
-        if (result.size() > MAX_CHOICES) return new ArrayList<>(result.subList(0, MAX_CHOICES));
         return result;
     }
 
