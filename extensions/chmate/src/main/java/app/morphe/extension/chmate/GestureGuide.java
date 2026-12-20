@@ -33,6 +33,7 @@ public final class GestureGuide {
     private static final long HOLD_MS = 350;
     private static Method formatter;
     private static Method lookup;
+    private static final Map<Class<?>, List<Field>> REGISTRY_KEYS = new java.util.HashMap<>();
 
     private GestureGuide() {}
 
@@ -303,6 +304,15 @@ public final class GestureGuide {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(view.getContext());
         Map<String, ?> stored = prefs.getAll();
         Set<String> names = new HashSet<>();
+        // ChMate can install default actions without writing any preference value.
+        for (int code : nativeCodes(registry)) {
+            String directions = label(view, code);
+            if (!directions.startsWith(prefix)) continue;
+            String name = actionName(registry, code);
+            if (name.isEmpty() || !names.add(name)) continue;
+            result.add(new Choice(code, name, directions));
+            if (result.size() == MAX_CHOICES) return result;
+        }
         for (Map.Entry<String, ?> entry : new java.util.TreeMap<>(stored).entrySet()) {
             String key = entry.getKey();
             if (!key.startsWith("gesture") || "gestureLength".equals(key)
@@ -328,6 +338,38 @@ public final class GestureGuide {
             }
         }
         return result;
+    }
+
+    private static Set<Integer> nativeCodes(Object registry) {
+        Set<Integer> keys = new java.util.LinkedHashSet<>();
+        if (registry instanceof android.util.SparseArray) {
+            android.util.SparseArray<?> table = (android.util.SparseArray<?>) registry;
+            for (int i = 0; i < Math.min(table.size(), 256); i++) keys.add(table.keyAt(i));
+            return keys;
+        }
+        List<Field> fields = REGISTRY_KEYS.get(registry.getClass());
+        if (fields == null) {
+            fields = new ArrayList<>();
+            for (Class<?> type = registry.getClass(); type != null; type = type.getSuperclass()) {
+                for (Field field : type.getDeclaredFields()) {
+                    if (field.getType() == int[].class && !java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                        field.setAccessible(true);
+                        fields.add(field);
+                    }
+                }
+            }
+            REGISTRY_KEYS.put(registry.getClass(), fields);
+        }
+        for (Field field : fields) {
+            try {
+                int[] values = (int[]) field.get(registry);
+                if (values == null) continue;
+                for (int i = 0; i < Math.min(values.length, 256); i++) {
+                    if (values[i] > 0) keys.add(values[i]);
+                }
+            } catch (IllegalAccessException | RuntimeException ignored) {}
+        }
+        return keys;
     }
 
     private static String label(View view, int code) {

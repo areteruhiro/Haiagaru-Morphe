@@ -170,19 +170,30 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         .methods.single { it.name == "recognizerClassName" }
         .replaceInstruction(0, "const-string v0, \"$recognizerName\"")
     val owner = mutableClassDefBy(candidates.single())
-    owner.methods.filter {
-        it.name in setOf("onInterceptTouchEvent", "onTouchEvent") &&
-            it.parameterTypes == listOf("Landroid/view/MotionEvent;") && it.returnType == "Z"
-    }.forEach { method ->
-        val scratch = method.findFreeRegister(0)
-        val original = method.implementation!!.instructions.first()
-        method.addInstructionsWithLabels(0, """
-            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->touch(Landroid/view/View;Landroid/view/MotionEvent;)Z
-            move-result v$scratch
-            if-eqz v$scratch, :native_gesture_touch
-            return v$scratch
-        """.trimIndent(), ExternalLabel("native_gesture_touch", original))
+    val touchParameters = listOf("Landroid/view/MotionEvent;")
+    val nativeTouch = owner.methods.singleOrNull {
+        it.name == "dispatchTouchEvent" && it.parameterTypes == touchParameters && it.returnType == "Z"
     }
+    val touch = if (nativeTouch == null) {
+        val wrapper = MutableMethod(ImmutableMethod(owner.type, "dispatchTouchEvent",
+            listOf(com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(touchParameters.single(), emptySet(), null)),
+            "Z", 1, emptySet(), emptySet(), ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList())))
+        wrapper.addInstructions(0, """
+            invoke-super {p0, p1}, ${owner.superclass}->dispatchTouchEvent(Landroid/view/MotionEvent;)Z
+            move-result v0
+            return v0
+        """.trimIndent())
+        owner.methods.add(wrapper)
+        wrapper
+    } else nativeTouch
+    val touchResult = touch.findFreeRegister(0)
+    val originalTouch = touch.implementation!!.instructions.first()
+    touch.addInstructionsWithLabels(0, """
+        invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->touch(Landroid/view/View;Landroid/view/MotionEvent;)Z
+        move-result v$touchResult
+        if-eqz v$touchResult, :native_gesture_touch
+        return v$touchResult
+    """.trimIndent(), ExternalLabel("native_gesture_touch", originalTouch))
     val complete = owner.methods.single {
         it.parameterTypes == listOf("I", "Landroid/graphics/PointF;", "Landroid/graphics/PointF;")
             && it.returnType == "V"
