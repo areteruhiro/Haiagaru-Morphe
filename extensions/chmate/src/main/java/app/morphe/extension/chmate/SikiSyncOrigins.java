@@ -95,21 +95,26 @@ final class SikiSyncOrigins {
         Map<String, SikiSyncSnapshot.Entry> local = readRows(localBytes);
         Map<String, SikiSyncSnapshot.Entry> known = new HashMap<>(baseline);
         accumulate(known, incoming);
-        // On upgrade, shared rows are already merged and can be of either origin.
-        // A native visit after the last legacy sync proves a subsequent local advance.
-        if (initialized || lastLegacySync > 0 || !incoming.isEmpty()) {
-            for (Map.Entry<String, SikiSyncSnapshot.Entry> item : local.entrySet()) {
-                SikiSyncSnapshot.Entry row = item.getValue(), before = known.get(item.getKey());
-                if (!initialized && (lastLegacySync > 0 ? row.lastOpenedAtMs <= lastLegacySync : before != null))
-                    continue;
-                long opened = row.lastOpenedAtMs > (before == null ? 0 : before.lastOpenedAtMs) ? row.lastOpenedAtMs : 0;
-                int star = row.bookmarkStar > (before == null ? 0 : before.bookmarkStar) ? row.bookmarkStar : 0;
-                int read = row.readCount > (before == null ? -1 : before.readCount) ? row.readCount : -1;
-                if (opened == 0 && star == 0 && read < 0) continue;
-                SikiSyncSnapshot.Entry delta = new SikiSyncSnapshot.Entry(row.url, row.title, opened, star,
-                        read, read >= 0 ? row.positionUpdatedAtMs : 0);
-                own.put(item.getKey(), highWater(own.get(item.getKey()), delta));
-            }
+        // Compare each native row to the shared high-water mark. This records phone
+        // advances without echoing imported values, including on a first sync with
+        // no remote file yet.
+        for (Map.Entry<String, SikiSyncSnapshot.Entry> item : local.entrySet()) {
+            SikiSyncSnapshot.Entry row = item.getValue(), before = known.get(item.getKey());
+            // A legacy sync timestamp is a fallback baseline only when no matching
+            // shared row exists. It must not hide new phone-side stars/read counts
+            // when a thread's last-open time itself did not change.
+            if (!initialized && lastLegacySync > 0 && before == null
+                    && row.lastOpenedAtMs <= lastLegacySync) continue;
+            long knownOpened = before == null ? 0 : before.lastOpenedAtMs;
+            long opened = row.lastOpenedAtMs > knownOpened
+                    && (lastLegacySync <= 0 || row.lastOpenedAtMs > lastLegacySync)
+                    ? row.lastOpenedAtMs : 0;
+            int star = row.bookmarkStar > (before == null ? 0 : before.bookmarkStar) ? row.bookmarkStar : 0;
+            int read = row.readCount > (before == null ? -1 : before.readCount) ? row.readCount : -1;
+            if (opened == 0 && star == 0 && read < 0) continue;
+            SikiSyncSnapshot.Entry delta = new SikiSyncSnapshot.Entry(row.url, row.title, opened, star,
+                    read, read >= 0 ? row.positionUpdatedAtMs : 0);
+            own.put(item.getKey(), highWater(own.get(item.getKey()), delta));
         }
         // Commit the prospective baseline before changing ChMate's native DB.
         // A retry after a partially applied download cannot classify that data as phone-originated.
