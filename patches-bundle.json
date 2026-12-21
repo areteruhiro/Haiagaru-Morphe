@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-20T11:42:29",
-  "description": "# Haiagaru v1.82.0 (2026-12-20)\n\n### 追加機能\n\n- PCから受信・スマホから送信・全体のスレ／板一覧、検索と並べ替えを追加\n- 既存の統合同期ファイル削除、MEGAログイン、今すぐ同期、定期・起動時同期、前回結果の確認を追加\n- 同期元は別ファイルに記録し、旧版の統合データを引き継ぎます\n- 設定変更の * を現在選択中のプリセットの値から判定\n- 242の超長押し文字選択にAndroid 17向けの代替経路を追加\n- 投稿成功後に同じスレの更新が重複してキャンセルされた際の通知を抑制\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.82.0/patches-1.82.0.mpp",
+  "created_at": "2026-12-21T08:33:27",
+  "description": "# Haiagaru v1.83.0 (2026-12-21)\n\n### 修正\n\n* fix: Clarify Bakusai read settings and wait times\n\n* fix: Show an Android notification while Siki sync runs\n\n* test: Verify Bakusai option summaries and pacing on device\n\n- Keep new crash report rows one line high ([#124](https://github.com/areteruhiro/Haiagaru-Morphe/issues/124))\n\n- recover prior phone sync history\n\n- Resolve crash paths and improve ANR diagnostics\n\n- seed phone-origin history on first sync\n\n\n### 追加機能\n\n同期の一部失敗を区別し、設定表示と長押しのクラッシュを修正。実際のMEGAを介してSikiに検証用の書き込み履歴が表示されることを確認。\n\n- Improve Siki sync and gesture settings\n\n- Siki同期、ジェスチャー、爆サイ読込とクラッシュ対策を正式版に統合\n\n- 従来同期から移行した直後も、取得済みの統合データとの差分からスマホ側の新しい閲覧を共有します。\n\n- Sikiの書き込み済みスレ、レス総数、履歴、既読位置をChMateのHOMEへ反映します。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.83.0/patches-1.83.0.mpp",
   "signature_download_url": "",
-  "version": "1.82.0"
+  "version": "1.83.0"
 }
