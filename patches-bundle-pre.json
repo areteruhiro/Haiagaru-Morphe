@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T01:37:23",
-  "description": "# Haiagaru v1.83.0-dev.4 (2026-12-21)\n\n### 追加機能\n\n同期の一部失敗を区別し、設定表示と長押しのクラッシュを修正。実際のMEGAを介してSikiに検証用の書き込み履歴が表示されることを確認。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.83.0-dev.4/patches-1.83.0-dev.4.mpp",
+  "created_at": "2026-12-21T06:47:50",
+  "description": "# Haiagaru v1.83.0-dev.5 (2026-12-21)\n\n### 追加機能\n\n- Improve Siki sync and gesture settings\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.83.0-dev.5/patches-1.83.0-dev.5.mpp",
   "signature_download_url": "",
-  "version": "1.83.0-dev.4"
+  "version": "1.83.0-dev.5"
 }

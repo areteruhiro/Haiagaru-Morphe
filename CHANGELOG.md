@@ -1,3 +1,16 @@
+# Haiagaru v1.83.0-dev.5 (2026-12-21)
+
+### 追加機能
+
+- Improve Siki sync and gesture settings
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.83.0-dev.4 (2026-12-21)
 
 ### 追加機能
