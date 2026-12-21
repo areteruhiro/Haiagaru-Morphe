@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T07:51:52",
-  "description": "# Haiagaru v1.83.0-dev.7 (2026-12-21)\n\n### 修正\n\n* fix: Clarify Bakusai read settings and wait times\n\n* fix: Show an Android notification while Siki sync runs\n\n* test: Verify Bakusai option summaries and pacing on device\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.83.0-dev.7/patches-1.83.0-dev.7.mpp",
+  "created_at": "2026-12-21T08:23:21",
+  "description": "# Haiagaru v1.83.0-dev.8 (2026-12-21)\n\n### 修正\n\n- Resolve crash paths and improve ANR diagnostics\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.83.0-dev.8/patches-1.83.0-dev.8.mpp",
   "signature_download_url": "",
-  "version": "1.83.0-dev.7"
+  "version": "1.83.0-dev.8"
 }
