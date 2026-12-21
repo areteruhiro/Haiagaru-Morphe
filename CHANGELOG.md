@@ -1,3 +1,16 @@
+# Haiagaru v1.85.0-dev.1 (2026-12-21)
+
+### 追加機能
+
+たぬき（nohara）と雑談たぬきを板一覧に追加しました。subject.txt／DATの取得と、テキストでの新規スレ作成・返信に対応します。投稿成功時はChMate標準の完了応答を返します。\n\n実サイトへの投稿を含むE2E確認は未実施です。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.84.0 (2026-12-21)
 
 ### 追加機能
