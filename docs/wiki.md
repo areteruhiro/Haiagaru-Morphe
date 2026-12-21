@@ -6,36 +6,25 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.83.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.83.0)
-
-### 修正
-
-* fix: Clarify Bakusai read settings and wait times
-
-* fix: Show an Android notification while Siki sync runs
-
-* test: Verify Bakusai option summaries and pacing on device
-
-- Keep new crash report rows one line high ([#124](https://github.com/areteruhiro/Haiagaru-Morphe/issues/124))
-
-- recover prior phone sync history
-
-- Resolve crash paths and improve ANR diagnostics
-
-- seed phone-origin history on first sync
-
+[Haiagaru 1.84.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.84.0)
 
 ### 追加機能
 
-同期の一部失敗を区別し、設定表示と長押しのクラッシュを修正。実際のMEGAを介してSikiに検証用の書き込み履歴が表示されることを確認。
+MEGA同期とSiki同期に自動処理のWi-Fi限定設定を追加しました。設定はサービスごとに独立し、初期状態はOFFです。
 
-- Improve Siki sync and gesture settings
+### 同期設定
+- MEGAの自動同期・自動バックアップは、Wi-Fi接続時だけ実行する設定を追加しました。Wi-Fiがない場合は接続まで待ちます。
+- Sikiの起動時・定期同期にもWi-Fi限定設定を追加しました。起動時にWi-Fiがない場合は後で再試行し、定期同期もWi-Fi接続まで保留します。
+- Wi-Fi限定を有効にしていても、Sikiの「今すぐ同期」、MEGAの「今すぐ同期」、手動バックアップ・復元はモバイル回線で実行できます。
 
-- Siki同期、ジェスチャー、爆サイ読込とクラッシュ対策を正式版に統合
+### 起動・復帰とANRの改善
+- SikiのJobServiceで、設定・ログイン状態の確認と同期処理をバックグラウンドへ移し、onStartJob／onStopJobの応答を短くしました。下スワイプ更新後に記録されたジョブ応答ANRへの対策です。
+- ChMateの履歴・スレ一覧に対するDAT落ち判定をバックグラウンドで行い、URL解決と判定結果をキャッシュします。履歴更新時の重複したアダプター通知も抑えます。
+- MEGAの起動時処理を初回描画後に行い、Siki同期と自動バックアップの確認をバックグラウンドで順番に処理します。
+- 実機の合成データによる12,000行履歴の確認では、メインスレッド上のネイティブURL解決が0件となり、投影処理は約140〜310msでした。
 
-- 従来同期から移行した直後も、取得済みの統合データとの差分からスマホ側の新しい閲覧を共有します。
-
-- Sikiの書き込み済みスレ、レス総数、履歴、既読位置をChMateのHOMEへ反映します。
+### ビルド
+- Android向けMPPの`:patches:buildAndroid`が成功しました。
 
 ## 寄付による開発支援
 
