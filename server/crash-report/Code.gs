@@ -52,7 +52,11 @@ function doPost(event) {
     fields.forEach((value, index) => row[index] = logCell(value));
     row[reportColumn - 1] = logCell(item.report);
     row[idColumn - 1] = item.id;
-    sheet.getRange(Math.max(3, lastRow + 1), 1, 1, row.length).setValues([row]);
+    const nextRow = Math.max(3, lastRow + 1);
+    const cells = sheet.getRange(nextRow, 1, 1, row.length);
+    cells.setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+    sheet.setRowHeightsForced(nextRow, 1, 21);
+    cells.setValues([row]);
     SpreadsheetApp.flush();
     return logResponse({ok: true, id: item.id});
   } finally {
