@@ -7,6 +7,7 @@ import dev.carlsen.mega.MegaLogLevel
 import dev.carlsen.mega.MegaLogListener
 import dev.carlsen.mega.MegaLogger
 import dev.carlsen.mega.model.Node
+import dev.carlsen.mega.model.MegaException
 import dev.carlsen.mega.util.CancellationToken
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -15,6 +16,7 @@ import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
 import kotlinx.io.asSource
 import kotlinx.io.asSink
 import kotlinx.io.buffered
@@ -36,6 +38,7 @@ internal object HaiagaruMegaClient {
     private val SIKI_DETAILS_NAME = Regex("haiagaru-siki-details-pc-([a-f0-9]{32})-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
     private val SIKI_PHONE_DETAILS_NAME = Regex("haiagaru-siki-details-phone-[a-f0-9]{32}-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
     private val SIKI_ORIGIN_NAME = Regex("haiagaru-siki-origin-(pc|phone)-([a-f0-9]{32})-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
+    private val sikiSession = ThreadLocal<Mega>()
 
     class MegaFile(
         @JvmField val hash: String,
@@ -150,7 +153,7 @@ internal object HaiagaruMegaClient {
     @JvmStatic
     fun listSikiSync(context: Context): Array<MegaFile> = runBlocking {
         requireSupportedAndroid()
-        withSession(context) { mega ->
+        withSession(context, retryRead = true) { mega ->
             val folder = sikiFolder(mega, create = false) ?: return@withSession emptyArray()
             val children = mega.getChildren(folder).filter { it.isFile }
             val current = children.filter { SIKI_SYNC_NAME.matches(it.name) }
@@ -168,7 +171,7 @@ internal object HaiagaruMegaClient {
     @JvmStatic
     fun listSikiOrigins(context: Context): Array<MegaFile> = runBlocking {
         requireSupportedAndroid()
-        withSession(context) { mega ->
+        withSession(context, retryRead = true) { mega ->
             val folder = sikiFolder(mega, create = false) ?: return@withSession emptyArray()
             val latest = mega.getChildren(folder).filter { it.isFile && SIKI_ORIGIN_NAME.matches(it.name) }
                 .sortedByDescending { it.name }.distinctBy {
@@ -183,7 +186,7 @@ internal object HaiagaruMegaClient {
     @JvmStatic
     fun listSikiDetails(context: Context): Array<MegaFile> = runBlocking {
         requireSupportedAndroid()
-        withSession(context) { mega ->
+        withSession(context, retryRead = true) { mega ->
             val folder = sikiFolder(mega, create = false) ?: return@withSession emptyArray()
             val latest = mega.getChildren(folder).filter { it.isFile && SIKI_DETAILS_NAME.matches(it.name) }
                 .groupBy { SIKI_DETAILS_NAME.matchEntire(it.name)!!.groupValues[1] }
@@ -199,7 +202,7 @@ internal object HaiagaruMegaClient {
         requireSupportedAndroid()
         val supported = SIKI_SYNC_NAME.matches(file.name) || SIKI_ORIGIN_NAME.matches(file.name) || SIKI_DETAILS_NAME.matches(file.name) || isSikiHistoryName(file.name) || isChMateHistoryName(file.name)
         if (!supported || file.size !in 1..MAX_EXCHANGE_BYTES) throw IOException("同期ファイルの形式が不正です")
-        withSession(context) { mega ->
+        withSession(context, retryRead = true) { mega ->
             val node = mega.getNodeByHash(file.hash) ?: throw IOException("MEGA上の同期ファイルが見つかりません")
             val valid = SIKI_SYNC_NAME.matches(node.name) || SIKI_ORIGIN_NAME.matches(node.name) || SIKI_DETAILS_NAME.matches(node.name) || isSikiHistoryName(node.name) || isChMateHistoryName(node.name)
             if (!valid || node.name != file.name || node.size != file.size || node.size !in 1..MAX_EXCHANGE_BYTES)
@@ -283,7 +286,14 @@ internal object HaiagaruMegaClient {
         withSession(context) { mega ->
             val folder = sikiFolder(mega, create = false) ?: return@withSession 0
             val files = mega.getChildren(folder).filter { it.isFile && SIKI_SYNC_NAME.matches(it.name) }
-            for (file in files) mega.delete(file, destroy = false)
+            for (file in files) {
+                try {
+                    retryTransient { mega.delete(file, destroy = false) }
+                } catch (failure: MegaException) {
+                    // Retrying an interrupted deletion may find the same node already removed.
+                    if (failure.code != -9) throw failure
+                }
+            }
             files.size
         }
     }
@@ -327,13 +337,90 @@ internal object HaiagaruMegaClient {
             ?: if (create) mega.createDir("SikiSync", rootFolder) else null
     }
 
-    private suspend fun <T> withSession(context: Context, action: suspend (Mega) -> T): T {
-        val mega = createQuietClient()
+    private fun megaFailure(error: Throwable): MegaException? =
+        generateSequence(error) { it.cause }.filterIsInstance<MegaException>().firstOrNull()
+
+    @JvmStatic
+    fun failureMessage(error: Throwable): String {
+        val mega = megaFailure(error)
+        return when (val code = mega?.code) {
+            -15 -> "MEGAのログイン有効期限が切れました。MEGA設定から再ログインしてください (ESID -15)"
+            -3, -4, -18 -> "MEGAの一時的な通信制限です。時間をおいて再同期してください ($code)"
+            -11 -> "MEGA上の共有ファイルへのアクセスが許可されていません (EACCESS -11)"
+            -16 -> "MEGAアカウントが制限されています (EBLOCKED -16)"
+            -9 -> "MEGA上の共有ファイルが見つかりません (ENOENT -9)"
+            null -> if (mega != null) "MEGA APIから正常な応答を取得できませんでした。再ログインまたは通信環境を確認してください"
+                else if (transientFailure(error)) "MEGAへの通信がタイムアウトしました"
+                else if (error is IOException && error.message in setOf("MEGAにログインしてください",
+                    "同期ファイルの件数またはサイズが上限を超えています", "同期元ファイルが上限を超えています",
+                    "スレの追加情報の件数またはサイズが上限を超えています",
+                    "保存済みMEGAセッションが不正です。再ログインしてください")) error.message!!
+                else error.javaClass.simpleName
+            else -> "MEGA APIエラー ($code)"
+        }
+    }
+
+    private fun transientFailure(error: Throwable): Boolean {
+        val mega = megaFailure(error)
+        val code = mega?.code
+        if (mega != null && (code == null || code == -3 || code == -4 || code == -5 || code == -18)) return true
+        return generateSequence(error) { it.cause }.any {
+            it is java.net.SocketTimeoutException || it is java.net.ConnectException ||
+                it is java.net.UnknownHostException || it is io.ktor.client.plugins.HttpRequestTimeoutException
+        }
+    }
+
+    private suspend fun <T> retryTransient(action: suspend () -> T): T {
+        for (attempt in 0..2) {
+            try { return action() }
+            catch (failure: Exception) {
+                if (attempt == 2 || !transientFailure(failure)) throw failure
+                delay(750L * (attempt + 1))
+            }
+        }
+        error("unreachable")
+    }
+
+    private suspend fun openSession(context: Context): Mega =
+        retryTransient {
+            val mega = createQuietClient()
+            try {
+                mega.fastLogin(HaiagaruMegaSession.readSession(context))
+                mega
+            } catch (failure: Exception) {
+                runCatching { closeClient(mega) }
+                if (megaFailure(failure)?.code == -15) {
+                    HaiagaruMegaSession.removeSession(context)
+                }
+                throw failure
+            }
+        }
+
+    /** A sync job reads many files; authenticate and load the MEGA filesystem once on its worker. */
+    @JvmStatic
+    fun beginSikiSession(context: Context): Unit = runBlocking {
+        check(sikiSession.get() == null)
+        sikiSession.set(openSession(context))
+    }
+
+    @JvmStatic
+    fun endSikiSession(): Unit = runBlocking {
+        val mega = sikiSession.get()
+        sikiSession.remove()
+        if (mega != null) runCatching { closeClient(mega) }
+        Unit
+    }
+
+    private suspend fun <T> withSession(context: Context, retryRead: Boolean = false, action: suspend (Mega) -> T): T {
+        val scoped = sikiSession.get()
+        val mega = scoped ?: openSession(context)
         try {
-            mega.fastLogin(HaiagaruMegaSession.readSession(context))
-            return action(mega)
+            return if (retryRead) retryTransient { action(mega) } else action(mega)
+        } catch (failure: Exception) {
+            if (megaFailure(failure)?.code == -15) HaiagaruMegaSession.removeSession(context)
+            throw failure
         } finally {
-            closeClient(mega)
+            if (scoped == null) runCatching { closeClient(mega) }
         }
     }
 
