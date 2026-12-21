@@ -1,7 +1,7 @@
 // Exercise the production Bakusai transport with synthetic responses and no upstream traffic.
 rpc.exports.test = () => new Promise((resolve, reject) => Java.perform(() => {
     const app = Java.use('android.app.ActivityThread').currentApplication();
-    if (!String(app.getPackageName()).endsWith('.reporter191')) return reject(Error('Isolated 191 required'));
+    if (!/\.reporter(191|226|242)$/.test(String(app.getPackageName()))) return reject(Error('Isolated ChMate required'));
     const root = 'app.morphe.extension.chmate.';
     const Gateway = Java.use(root + 'SiteBoardGateway');
     const Transport = Java.use(root + 'SiteBoardGateway$HttpTransport');
@@ -41,6 +41,8 @@ rpc.exports.test = () => new Promise((resolve, reject) => Java.perform(() => {
         check(starts[3] - starts[2] < 450, 'list delay is skipped when switched off');
         transport.get(thread);
         check(starts[4] - starts[3] >= 2475, 'thread body still uses 2500 ms (' + (starts[4] - starts[3]) + ' ms)');
+        transport.get(listing);
+        check(starts[5] - starts[4] < 450, 'list does not inherit the previous thread interval');
         limited = true;
         try { transport.get(listing); } catch (expected) { /* The 429 is surfaced immediately. */ }
         const before = starts.length;
