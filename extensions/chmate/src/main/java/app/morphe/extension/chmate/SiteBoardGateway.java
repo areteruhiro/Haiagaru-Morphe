@@ -60,7 +60,7 @@ public final class SiteBoardGateway {
         private static final Pattern MEDIA_PATH=Pattern.compile("/m/("+KEY_PATTERN+")/((?:arc/)?img)/([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\\.jpg");
         private static final Pattern STORED_MEDIA=Pattern.compile("/m/([a-f0-9]{64})\\.jpg");
         private static final Pattern BOARD_ROUTE=Pattern.compile("/("+KEY_PATTERN+")/(subject\\.txt|SETTING\\.TXT|dat/([0-9]{1,12})\\.dat)");
-        private static final Pattern MENU_CATALOGUE=Pattern.compile("/haiagaru-menu-(edge|bakusai|futaba|animanch|tanuki)/");
+        private static final Pattern MENU_CATALOGUE=Pattern.compile("/haiagaru-menu-(edge|bakusai|futaba|animanch|tanuki|2ch2)/");
         private static final Pattern QUOTE_REFERENCE=Pattern.compile(">>[1-9][0-9]{0,5}");
     }
     private static volatile SiteBoardGateway instance;
@@ -793,7 +793,7 @@ public final class SiteBoardGateway {
                         page = thread(sourceBoard, id, html, progress, preview);
                     }
                 } else {
-                    String html = page(sourceBoard.replyFormUrl(id));
+                    String html = page(sourceBoard.kind.equals("2ch2")?sourceBoard.dataUrl(id):sourceBoard.replyFormUrl(id));
                     if (board.kind.equals("animanch")) rememberAnimanchPage(id, html);
                     page = thread(sourceBoard, id, html);
                 }
@@ -819,7 +819,7 @@ public final class SiteBoardGateway {
     }
     private byte[] subject(String key, SiteBoardProtocol.Board board, BakusaiReadProgress progress) throws IOException {
         if (progress != null) return bakusaiSubject(key, board, progress);
-        String listing = page(board.indexUrl());
+        String listing = page(board.kind.equals("2ch2")?board.url+"subject.txt":board.indexUrl());
         List<SiteBoardProtocol.Topic> topics;
         if ("futaba".equals(board.kind)) {
             topics = FutabaCatalogue.topics(board, listing, url -> {
@@ -946,7 +946,7 @@ public final class SiteBoardGateway {
     long creationTime(String key,String id)throws IOException{SiteBoardProtocol.Board board=boards.get(key);if(board==null||!boardEnabled(key))throw new IOException("使用しない板です");
         if (TanukiProtocol.KIND.equals(board.kind)) return TanukiProtocol.creationTime(id, System.currentTimeMillis() / 1000);
         if(isRanking(board)){String url=rankingSource(id);if(url==null)throw new IOException("スレ一覧を更新してください");board=SiteBoardProtocol.address(url);id=board.thread;}
-        board=newsSource(key,id,board);return SiteThreadDates.opening(board,id,page(board.threadUrl(id)));}
+        board=newsSource(key,id,board);return SiteThreadDates.opening(board,id,page(board.dataUrl(id)));}
     boolean tanukiBoard(String key) {
         SiteBoardProtocol.Board board = boards.get(key);
         return board != null && TanukiProtocol.KIND.equals(board.kind);
@@ -1199,7 +1199,7 @@ public final class SiteBoardGateway {
     }
 
     List<SiteBoardMenuProtocol.Choice> menu(String kind,int region)throws IOException{
-        if(kind.equals("edge")||kind.equals(TanukiProtocol.KIND))return SiteBoardMenuProtocol.parse(kind,"");
+        if(kind.equals("edge")||kind.equals(TanukiProtocol.KIND)||kind.equals("2ch2"))return SiteBoardMenuProtocol.parse(kind,"");
         return SiteBoardMenuProtocol.parse(kind,page(SiteBoardMenuProtocol.source(kind,region)));
     }
     private String directCatalogue(List<SiteBoardMenuProtocol.Choice> entries)throws IOException{
@@ -1240,7 +1240,7 @@ public final class SiteBoardGateway {
         try{
             String source=creating?board.kind.equals("bakusai")?"https://bakusai.com/thr_tc0/"+board.path+"tp=1/":board.kind.equals("futaba")?board.url+"futaba.htm":board.url:board.replyFormUrl(id);
             String html;
-            try{html=page(source);}
+            try{html=board.kind.equals("2ch2")?"":page(source);}
             catch(IOException unavailable){
                 if(!TanukiProtocol.KIND.equals(board.kind))throw unavailable;
                 postError(client,"雑談たぬきの投稿フォームを取得できませんでした。本文は送信していません。"+readFailure(unavailable));return;
@@ -1250,7 +1250,8 @@ public final class SiteBoardGateway {
             String name=form.getOrDefault("FROM",""),email=form.getOrDefault("mail",""),password=prefs.getString("password:"+board.url,"");
             SitePostProtocol.Plan plan;
             try{
-                if(creating)plan=SitePostProtocol.create(board,html,form.getOrDefault("subject",""),name,email,body,password,image);
+                if(board.kind.equals("2ch2"))plan=SitePostProtocol.twoch2(board,form,creating?null:id,image);
+                else if(creating)plan=SitePostProtocol.create(board,html,form.getOrDefault("subject",""),name,email,body,password,image);
                 else{
                     // Validate the current form before fetching older pages for quote translation.
                     SitePostProtocol.Plan reply=SitePostProtocol.reply(board,id,html,name,email,body,password);
@@ -1431,7 +1432,7 @@ public final class SiteBoardGateway {
         @Override public Response post(SitePostProtocol.Plan plan,String target)throws IOException{
             String boundary="Haiagaru-"+UUID.randomUUID().toString();byte[] body=SitePostProtocol.encoded(plan,boundary);
             boolean tanuki=TanukiProtocol.allowedOrigin(URI.create(target));
-            String charset=tanuki?plan.charset:"UTF-8";
+            String charset=plan.charset;
             return request(target,body,plan.multipart?"multipart/form-data; boundary="+boundary:"application/x-www-form-urlencoded; charset="+charset,plan.referer);
         }
         private Response request(String address,byte[] body,String contentType,String referer)throws IOException{
@@ -1447,11 +1448,14 @@ public final class SiteBoardGateway {
                 SiteBoardProtocol.Board opening,String id,int readTimeoutMs)throws IOException{
             URI uri=URI.create(address);String host=uri.getHost();boolean boardMenu="bbs-menu.pages.dev".equals(host)&&body==null&&uri.getRawQuery()==null&&(uri.getPath().matches("/bakusai_bbsmenu/[a-z]+_bbsmenu\\.json")||uri.getPath().equals("/animanch_bbsmenu/bbsmenu.json"));
             boolean tanuki=TanukiProtocol.allowedOrigin(uri)&&TanukiProtocol.requestPath(uri,body!=null);
-            if(!"https".equals(uri.getScheme())||uri.getPort()!=-1||uri.getUserInfo()!=null||!(tanuki||boardMenu||SiteBoardProtocol.FUTABA_RANKING.equals(address)||"bakusai.com".equals(host)||"img2.bakusai.com".equals(host)||"bbs.animanch.com".equals(host)||host!=null&&host.matches("[a-z0-9-]+\\.2chan\\.net")))throw new IOException("未対応の接続先です");
+            String path=uri.getRawPath();
+            boolean twoch2=("v.2ch2.net".equals(host)||"b.2ch2.net".equals(host))&&path!=null&&
+                    (path.matches("/(?:nohara|zatsudan)/(?:|subject\\.txt|dat/[1-9][0-9]{0,11}\\.dat)")||path.matches("/test/read\\.cgi/(?:nohara|zatsudan)/[1-9][0-9]{0,11}/(?:i|[0-9ln,-]*)?")||path.equals("/test/bbs.cgi"));
+            if(!"https".equals(uri.getScheme())||uri.getPort()!=-1||uri.getUserInfo()!=null||!(tanuki||twoch2||boardMenu||SiteBoardProtocol.FUTABA_RANKING.equals(address)||"bakusai.com".equals(host)||"img2.bakusai.com".equals(host)||"bbs.animanch.com".equals(host)||host!=null&&host.matches("[a-z0-9-]+\\.2chan\\.net")))throw new IOException("未対応の接続先です");
             HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(readTimeoutMs);
             boolean blockCookies=SiteAuthenticationPolicy.blockCookies(host,prefs.getBoolean(BLOCK_BAKUSAI_COOKIES,false));
             boolean useCookies=!tanuki&&!blockCookies&&prefs.getBoolean("cookies:"+host,false);
-            boolean useSessionCookies=!blockCookies&&(tanuki||host.endsWith(".2chan.net")||host.equals("bakusai.com"));
+            boolean useSessionCookies=!blockCookies&&(tanuki||host.endsWith(".2chan.net")||host.endsWith(".2ch2.net")||host.equals("bakusai.com"));
             String ua = tanuki ? ViewingUserAgent.nativeBoardAgent(Haiagaru.applicationContextForExtension())
                     : overrideUa != null ? overrideUa : SiteAuthenticationPolicy.userAgent(host, useCookies,
                             prefs.getString("browserUa", System.getProperty("http.agent", "Haiagaru")));
