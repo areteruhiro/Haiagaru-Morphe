@@ -1,39 +1,33 @@
 # Haiagaru v1.83.0 (2026-12-21)
 
+### 追加機能・改善
+
+- SikiとChMateのMEGA双方向同期を改善しました。閲覧履歴、書き込み履歴、お気に入り、既読位置、レス総数などの同期項目を選択できます。
+- Sikiの書き込み済みスレ、レス総数、履歴、既読位置をChMateのHOMEへ反映します。スマホの書き込み履歴がSikiの標準書き込み一覧に反映されることも、実際のMEGA同期で確認しました。
+- 同期中にAndroidの通知を表示します。
+- 同じジェスチャー方向列を複数の機能に登録でき、短い操作の優先機能を設定できます。候補を残すまでの長押し時間は初期値1秒、0.1〜10秒の範囲で設定できます。入力方向の表示開始位置も変更できます。
+- 爆サイの読み込み設定の説明を改善し、待機時間をカウントダウン表示します。本文のタイムアウトは初期値120秒、1〜600秒の範囲で設定できます。
+
 ### 修正
 
-* fix: Clarify Bakusai read settings and wait times
+- 爆サイの一覧取得間隔の設定がオフの場合、一覧の間隔待ちが発生する問題を修正しました。設定と取得間隔の動作を実機で確認しました。
+- 従来の同期から移行した直後でも、取得済みの統合データとの差分からスマホ側の閲覧履歴を共有できるようにしました。初回同期時のスマホ由来履歴の記録と、過去の送信履歴の復元も改善しました。
+- 同期処理の一部失敗を区別し、設定画面の表示と長押し操作で発生するクラッシュを修正しました。
+- 226版の除外リスト設定で発生するゼロ除算、Web Cookie初期化失敗時のクラッシュ、GIFキャッシュの競合を修正し、ANRの診断ログを改善しました。
+- 新しいクラッシュ報告のスプレッドシートでは、行の高さを1行分に揃えるようにしました。([#124](https://github.com/areteruhiro/Haiagaru-Morphe/issues/124))
 
-* fix: Show an Android notification while Siki sync runs
+## Siki PC版との同期
 
-* test: Verify Bakusai option summaries and pacing on device
+PC側の同期ツールも正式版1.4.0を公開しています。
 
-- Keep new crash report rows one line high ([#124](https://github.com/areteruhiro/Haiagaru-Morphe/issues/124))
-
-- recover prior phone sync history
-
-- Resolve crash paths and improve ANR diagnostics
-
-- seed phone-origin history on first sync
-
-
-### 追加機能
-
-同期の一部失敗を区別し、設定表示と長押しのクラッシュを修正。実際のMEGAを介してSikiに検証用の書き込み履歴が表示されることを確認。
-
-- Improve Siki sync and gesture settings
-
-- Siki同期、ジェスチャー、爆サイ読込とクラッシュ対策を正式版に統合
-
-- 従来同期から移行した直後も、取得済みの統合データとの差分からスマホ側の新しい閲覧を共有します。
-
-- Sikiの書き込み済みスレ、レス総数、履歴、既読位置をChMateのHOMEへ反映します。
+- [Siki・ChMate同期のリポジトリ・導入手順](https://github.com/areteruhiro/siki-haiagaru-sync)
+- [Siki・ChMate同期 1.4.0のダウンロード](https://github.com/areteruhiro/siki-haiagaru-sync/releases/tag/v1.4.0)
 
 ## 寄付による開発支援
 
 開発の継続を支援していただける場合は、以下から寄付を受け付けています。
 
-- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [Amazonギフトカード](https://www.amazon.co.jp/gp/product/B004N3APGO) 送付先（areteruhiro@gmail.com）
 - [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
 
 # Haiagaru v1.82.0 (2026-12-20)
