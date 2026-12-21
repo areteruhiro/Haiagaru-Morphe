@@ -2,6 +2,9 @@ package app.morphe.extension.chmate;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
@@ -9,6 +12,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.AtomicFile;
 import android.text.method.LinkMovementMethod;
@@ -64,6 +68,8 @@ public final class SikiSyncJob extends JobService {
     private static final java.util.regex.Pattern PHONE_FILE =
             java.util.regex.Pattern.compile("haiagaru-siki-sync-[0-9]{13}-[a-f0-9]{4}[.]v2[.]json");
     private static final int JOB_ID = 0x53494b49;
+    private static final String NOTIFICATION_CHANNEL = "haiagaru-siki-sync";
+    private static final String NOTIFICATION_PERMISSION = "android.permission.POST_NOTIFICATIONS";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "Haiagaru-Siki-MEGA");
         thread.setDaemon(true);
@@ -122,6 +128,15 @@ public final class SikiSyncJob extends JobService {
             BackupSettingsActivity.open(activity, true);
         });
         content.addView(megaSettings);
+
+        if (Build.VERSION.SDK_INT >= 33
+                && activity.checkSelfPermission(NOTIFICATION_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            Button notifications = new Button(activity);
+            notifications.setText("同期中の通知を許可する");
+            notifications.setOnClickListener(v ->
+                    activity.requestPermissions(new String[]{NOTIFICATION_PERMISSION}, 641));
+            content.addView(notifications);
+        }
 
         CheckBox periodic = new CheckBox(activity);
         periodic.setText("定期同期する");
@@ -308,6 +323,7 @@ public final class SikiSyncJob extends JobService {
         if (!HaiagaruMegaSync.enabled(context) || !HaiagaruMegaSession.hasSession(context)) {
             result = synchronize(context);
         } else {
+            NotificationManager progress = showSyncNotification(context);
             try {
                 HaiagaruMegaClient.beginSikiSession(context);
                 result = synchronize(context);
@@ -315,12 +331,59 @@ public final class SikiSyncJob extends JobService {
                 result = new SyncResult("MEGAのログイン・共有一覧取得に失敗しました（" +
                         HaiagaruMegaClient.failureMessage(failure) + "）", true);
             } finally {
-                HaiagaruMegaClient.endSikiSession();
+                try {
+                    HaiagaruMegaClient.endSikiSession();
+                } finally {
+                    dismissSyncNotification(progress);
+                }
             }
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putLong(LAST_ATTEMPT, System.currentTimeMillis()).putString(LAST_RESULT, result.message).apply();
         return result;
+    }
+
+    private static NotificationManager showSyncNotification(Context context) {
+        if (Build.VERSION.SDK_INT >= 33
+                && context.checkSelfPermission(NOTIFICATION_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            return null;
+        }
+        try {
+            NotificationManager manager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null || (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled())) return null;
+            Notification.Builder notification;
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(new NotificationChannel(
+                        NOTIFICATION_CHANNEL, "SikiとのMEGA同期", NotificationManager.IMPORTANCE_LOW));
+                notification = new Notification.Builder(context, NOTIFICATION_CHANNEL);
+            } else {
+                notification = new Notification.Builder(context)
+                        .setPriority(Notification.PRIORITY_LOW);
+            }
+            manager.notify(JOB_ID, notification
+                    .setSmallIcon(android.R.drawable.stat_sys_upload)
+                    .setContentTitle("SikiとのMEGA同期")
+                    .setContentText("同期しています…")
+                    .setCategory(Notification.CATEGORY_PROGRESS)
+                    .setOnlyAlertOnce(true)
+                    .setOngoing(true)
+                    .setProgress(0, 0, true)
+                    .build());
+            return manager;
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("HaiagaruSikiSync", "Cannot show sync notification", unavailable);
+            return null;
+        }
+    }
+
+    private static void dismissSyncNotification(NotificationManager manager) {
+        if (manager == null) return;
+        try {
+            manager.cancel(JOB_ID);
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("HaiagaruSikiSync", "Cannot dismiss sync notification", unavailable);
+        }
     }
 
     private static SyncResult synchronize(Context context) {
