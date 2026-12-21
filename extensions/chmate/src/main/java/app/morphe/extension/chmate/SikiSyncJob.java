@@ -46,6 +46,7 @@ public final class SikiSyncJob extends JobService {
     private static final String PREFS = "haiagaru.siki-mega-sync";
     private static final String ENABLED = "enabled";
     private static final String STARTUP = "startup";
+    private static final String WIFI_ONLY = "wifiOnly";
     private static final String APPLY_PC_DETAILS = "applyPcThreadDetails";
     private static final String SEND_PHONE_POSTS = "sendPhonePostHistory";
     private static final String SYNC_HISTORY = "syncReadingHistory";
@@ -68,10 +69,14 @@ public final class SikiSyncJob extends JobService {
     private static final java.util.regex.Pattern PHONE_FILE =
             java.util.regex.Pattern.compile("haiagaru-siki-sync-[0-9]{13}-[a-f0-9]{4}[.]v2[.]json");
     private static final int JOB_ID = 0x53494b49;
+    private static final int STARTUP_JOB_ID = 0x53494b4a;
     private static final String NOTIFICATION_CHANNEL = "haiagaru-siki-sync";
     private static final String NOTIFICATION_PERMISSION = "android.permission.POST_NOTIFICATIONS";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "Haiagaru-Siki-MEGA");
+        Thread thread = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            r.run();
+        }, "Haiagaru-Siki-MEGA");
         thread.setDaemon(true);
         return thread;
     });
@@ -146,6 +151,13 @@ public final class SikiSyncJob extends JobService {
         startup.setText("アプリ起動時にも同期する");
         startup.setChecked(prefs.getBoolean(STARTUP, false));
         content.addView(startup);
+        CheckBox wifiOnly = new CheckBox(activity);
+        wifiOnly.setText("自動Siki同期はWi-Fi接続時のみ");
+        wifiOnly.setChecked(prefs.getBoolean(WIFI_ONLY, false));
+        content.addView(wifiOnly);
+        TextView wifiHelp = new TextView(activity);
+        wifiHelp.setText("ONの場合、起動時・定期同期はWi-Fi接続まで待ちます。「今すぐ同期」はモバイル回線でも実行できます。");
+        content.addView(wifiHelp);
         CheckBox history = syncOption(activity, content, prefs, SYNC_HISTORY, "閲覧履歴を同期する", true);
         CheckBox favorites = syncOption(activity, content, prefs, SYNC_FAVORITES, "スレのお気に入りを同期する", true);
         CheckBox boardFavorites = syncOption(activity, content, prefs, SYNC_BOARD_FAVORITES, "板のお気に入りを同期する", true);
@@ -165,7 +177,7 @@ public final class SikiSyncJob extends JobService {
                 .putBoolean(SYNC_BOARD_FAVORITES, boardFavorites.isChecked())
                 .putBoolean(APPLY_PC_POSTS, pcPosts.isChecked()).putBoolean(APPLY_PC_COUNTS, pcCounts.isChecked())
                 .putBoolean(SEND_PHONE_POSTS, phonePosts.isChecked()).putBoolean(SEND_PHONE_COUNTS, phoneCounts.isChecked())
-                .putBoolean(SYNC_OWN_MARKS, ownMarks.isChecked()).apply();
+                .putBoolean(SYNC_OWN_MARKS, ownMarks.isChecked()).putBoolean(WIFI_ONLY, wifiOnly.isChecked()).apply();
         EditText interval = new EditText(activity);
         interval.setInputType(InputType.TYPE_CLASS_NUMBER);
         interval.setHint("同期間隔（分、15〜1440）");
@@ -242,6 +254,7 @@ public final class SikiSyncJob extends JobService {
                     else stop(activity);
                     prefs.edit().putBoolean(STARTUP, startup.isChecked()).apply();
                     saveItems.run();
+                    updateDeferredStartup(activity, startup.isChecked(), periodic.isChecked(), wifiOnly.isChecked());
                     Toast.makeText(activity, "SikiとのMEGA同期設定を保存しました", Toast.LENGTH_LONG).show();
                     dialog.dismiss();
                 } catch (RuntimeException error) {
@@ -265,12 +278,21 @@ public final class SikiSyncJob extends JobService {
         dialog.show();
     }
 
-    /** Called after the first Activity draw, sharing the sync worker with periodic/manual work. */
-    static void startOnForeground(Context context) {
+    /** Startup checks and both automatic syncs run serially on the background worker. */
+    static void startOnForeground(Context context, Runnable automaticBackup) {
         WORKER.execute(() -> {
-            if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(STARTUP, false)
-                    || !HaiagaruMegaSync.enabled(context) || !HaiagaruMegaSession.hasSession(context)) return;
-            synchronizeAndRecord(context);
+            if (!HaiagaruMegaSync.enabled(context)) return;
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                boolean startup = prefs.getBoolean(STARTUP, false);
+                boolean hasSession = startup && HaiagaruMegaSession.hasSession(context);
+                boolean wifiAllowed = SyncNetworkPolicy.allowed(context, prefs.getBoolean(WIFI_ONLY, false));
+                if (hasSession && wifiAllowed) synchronizeAndRecord(context);
+                else if (hasSession && !wifiAllowed && !prefs.getBoolean(ENABLED, false))
+                    scheduleWifiOnlyStartupRetry(context);
+            } finally {
+                automaticBackup.run();
+            }
         });
     }
 
@@ -294,8 +316,33 @@ public final class SikiSyncJob extends JobService {
 
     private static void stop(Context context) {
         JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if (scheduler != null) scheduler.cancel(JOB_ID);
+        if (scheduler != null) {
+            scheduler.cancel(JOB_ID);
+            scheduler.cancel(STARTUP_JOB_ID);
+        }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, false).apply();
+    }
+
+    private static void updateDeferredStartup(Context context, boolean startup, boolean periodic, boolean wifiOnly) {
+        if (startup && !periodic && wifiOnly && !SyncNetworkPolicy.wifiConnected(context))
+            scheduleWifiOnlyStartupRetry(context);
+        else cancelWifiOnlyStartupRetry(context);
+    }
+
+    private static void scheduleWifiOnlyStartupRetry(Context context) {
+        if (Build.VERSION.SDK_INT < 24) return;
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (scheduler == null) return;
+        JobInfo job = new JobInfo.Builder(STARTUP_JOB_ID, new ComponentName(context, SikiSyncJob.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setBackoffCriteria(15L * 60L * 1000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .build();
+        scheduler.schedule(job);
+    }
+
+    private static void cancelWifiOnlyStartupRetry(Context context) {
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (scheduler != null) scheduler.cancel(STARTUP_JOB_ID);
     }
 
     private static File cacheFile(Context context) {
@@ -675,13 +722,33 @@ public final class SikiSyncJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters params) {
-        if (!getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
-                || !HaiagaruMegaSync.enabled(this) || !HaiagaruMegaSession.hasSession(this)) return false;
         AtomicBoolean cancelled = new AtomicBoolean(false);
         stopped = cancelled;
+        Context context = getApplicationContext();
         current = WORKER.submit(() -> {
-            SyncResult result = synchronizeAndRecord(getApplicationContext());
-            if (!cancelled.get()) jobFinished(params, result.retry);
+            boolean retry = false;
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                boolean startupJob = params != null && params.getJobId() == STARTUP_JOB_ID;
+                boolean enabled = prefs.getBoolean(startupJob ? STARTUP : ENABLED, false);
+                if (enabled && !SyncNetworkPolicy.allowed(context, prefs.getBoolean(WIFI_ONLY, false))) {
+                    retry = true;
+                } else if (enabled && HaiagaruMegaSync.enabled(context)
+                        && HaiagaruMegaSession.hasSession(context)) {
+                    retry = synchronizeAndRecord(context).retry;
+                }
+            } catch (RuntimeException failure) {
+                android.util.Log.w("HaiagaruSiki", "Unable to start scheduled sync", failure);
+                retry = true;
+            } finally {
+                boolean shouldRetry = retry;
+                new android.os.Handler(getMainLooper()).post(() -> {
+                    if (cancelled.get() || stopped != cancelled) return;
+                    current = null;
+                    stopped = null;
+                    jobFinished(params, shouldRetry);
+                });
+            }
         });
         return true;
     }
