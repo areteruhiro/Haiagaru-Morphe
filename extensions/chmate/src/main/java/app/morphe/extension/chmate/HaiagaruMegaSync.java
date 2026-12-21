@@ -95,17 +95,17 @@ final class HaiagaruMegaSync {
                 label -> BackupSettingsActivity.open(activity, false, label));
         parent.addView(local);
         Button siki = new Button(activity);
-        siki.setText("Siki PC版の閲覧履歴を開く（試験中）");
+        siki.setText("Siki PC版の閲覧履歴をChMate標準履歴に追加");
         siki.setOnClickListener(view -> activity.startActivity(new Intent(activity, HaiagaruLocalBackupActivity.class)
                 .putExtra(HaiagaruLocalBackupActivity.EXTRA_MODE, HaiagaruLocalBackupActivity.MODE_SIKI)));
         parent.addView(siki);
         Button export = new Button(activity);
-        export.setText("Siki PC版へ閲覧履歴を書き出す（試験中）");
+        export.setText("ChMate閲覧履歴をSiki PC標準履歴用に書き出す");
         export.setOnClickListener(view -> activity.startActivity(new Intent(activity, HaiagaruLocalBackupActivity.class)
                 .putExtra(HaiagaruLocalBackupActivity.EXTRA_MODE, HaiagaruLocalBackupActivity.MODE_SIKI_EXPORT)));
         parent.addView(export);
         Button schedule = new Button(activity);
-        schedule.setText("Siki PC版とのMEGA同期（試験中）");
+        schedule.setText("Siki PC版とのMEGA同期");
         SettingsSection.searchForm(schedule,()->SettingsSection.searchLabels(activity,
                 "定期同期する","同期間隔（分、15〜1440）","既存のMEGA設定・ログインを開く","同期したスレ／板（全体）","送信したスレ／板","PC側から受信したスレ／板","従来の統合ファイルを削除"),
                 label->SikiSyncJob.settings(activity));
