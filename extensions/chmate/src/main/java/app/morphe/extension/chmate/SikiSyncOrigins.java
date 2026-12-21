@@ -36,6 +36,12 @@ final class SikiSyncOrigins {
     static final String SENT = "origin-sent.v1.json";
     static final String RECEIVED = "origin-received.v1.json";
     private static final String STATE = "origin-state.v1.json";
+    private static final java.util.concurrent.Executor HISTORY_READER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread worker = new Thread(runnable, "Haiagaru-Siki-History");
+                worker.setDaemon(true);
+                return worker;
+            });
 
     private SikiSyncOrigins() {}
 
@@ -163,31 +169,51 @@ final class SikiSyncOrigins {
     }
 
     static void show(Activity activity, String name, String heading) {
+        Context context = activity.getApplicationContext();
+        HISTORY_READER.execute(() -> {
+            try {
+                File source = file(context, name);
+                List<SikiSyncSnapshot.Entry> rows = loadHistory(source);
+                long updatedAt = source.lastModified();
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed())
+                        showHistory(activity, heading, rows, updatedAt);
+                });
+            } catch (Exception error) {
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed())
+                        Toast.makeText(activity, "同期元の記録を読み込めませんでした", Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private static List<SikiSyncSnapshot.Entry> loadHistory(File source) throws IOException {
         final List<SikiSyncSnapshot.Entry> entries;
-        final File source = file(activity, name);
-        try {
-            AtomicFile atomic = new AtomicFile(source);
-            if (source.isFile() || new File(source.getPath() + ".bak").isFile()) {
-                if (source.length() > SikiSyncSnapshot.MAX_BYTES) throw new IOException();
-                entries = SikiSyncSnapshot.read(new ByteArrayInputStream(atomic.readFully()));
-            } else entries = new ArrayList<>();
-        } catch (Exception error) {
-            Toast.makeText(activity, "同期元の記録を読み込めませんでした", Toast.LENGTH_LONG).show();
-            return;
-        }
-        Comparator<SikiSyncSnapshot.Entry> recent = Comparator.comparingLong((SikiSyncSnapshot.Entry e) ->
-                Math.max(e.lastOpenedAtMs, e.positionUpdatedAtMs)).reversed();
+        if (source.isFile() || new File(source.getPath() + ".bak").isFile()) {
+            if (source.length() > SikiSyncSnapshot.MAX_BYTES) throw new IOException();
+            entries = SikiSyncSnapshot.read(new ByteArrayInputStream(new AtomicFile(source).readFully()));
+        } else entries = new ArrayList<>();
+        entries.sort(RECENT_FIRST);
+        return entries;
+    }
+
+    private static final Comparator<SikiSyncSnapshot.Entry> RECENT_FIRST =
+            Comparator.comparingLong((SikiSyncSnapshot.Entry entry) ->
+                    Math.max(entry.lastOpenedAtMs, entry.positionUpdatedAtMs)).reversed();
+
+    private static void showHistory(Activity activity, String heading, List<SikiSyncSnapshot.Entry> entries,
+                                    long updatedAt) {
         Comparator<SikiSyncSnapshot.Entry> nameOrder = Comparator.comparing(
                 (SikiSyncSnapshot.Entry e) -> e.title.isEmpty() ? e.url : e.title,
                 java.text.Collator.getInstance());
-        entries.sort(recent);
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * activity.getResources().getDisplayMetrics().density);
         content.setPadding(pad, pad, pad, 0);
         TextView summary = new TextView(activity);
-        summary.setText(source.isFile() ? "記録更新 " + java.text.DateFormat.getDateTimeInstance()
-                .format(new java.util.Date(source.lastModified())) : "更新後の同期記録はまだありません");
+        summary.setText(updatedAt > 0 ? "記録更新 " + java.text.DateFormat.getDateTimeInstance()
+                .format(new java.util.Date(updatedAt)) : "更新後の同期記録はまだありません");
         content.addView(summary);
         EditText search = new EditText(activity);
         search.setHint("スレ名・板URLを検索");
@@ -235,7 +261,7 @@ final class SikiSyncOrigins {
         order.setOnClickListener(v -> {
             byName[0] = !byName[0];
             order.setText(byName[0] ? "名前順" : "新しい順");
-            entries.sort(byName[0] ? nameOrder : recent);
+            entries.sort(byName[0] ? nameOrder : RECENT_FIRST);
             refresh.run();
         });
         search.addTextChangedListener(new TextWatcher() {

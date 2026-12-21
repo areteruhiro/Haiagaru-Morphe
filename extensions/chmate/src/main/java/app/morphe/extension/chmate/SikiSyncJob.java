@@ -41,6 +41,7 @@ public final class SikiSyncJob extends JobService {
     private static final String ENABLED = "enabled";
     private static final String STARTUP = "startup";
     private static final String APPLY_PC_DETAILS = "applyPcThreadDetails";
+    private static final String SEND_PHONE_POSTS = "sendPhonePostHistory";
     private static final String HOURS = "hours";
     private static final String MINUTES = "minutes";
     private static final String LAST_SYNC = "lastSync";
@@ -71,7 +72,7 @@ public final class SikiSyncJob extends JobService {
         content.setPadding(padding, padding / 2, padding, 0);
 
         TextView description = new TextView(activity);
-        description.setText("PC版Sikiプラグインと同じMEGAアカウントを使い、スレの閲覧履歴・お気に入り・既読レス位置を自動同期します。お気に入りは追加し、既存の★段階は大きい方を反映します。削除は他端末へ伝えません。レス本文、Cookie、投稿履歴は同期しません。");
+        description.setText("PC版Sikiと閲覧履歴・お気に入り・既読位置を同期します。設定をオンにすると、スマホで書き込んだスレと最終書き込み日時も共有できます。");
         content.addView(description);
 
         TextView state = new TextView(activity);
@@ -119,9 +120,13 @@ public final class SikiSyncJob extends JobService {
         startup.setChecked(prefs.getBoolean(STARTUP, false));
         content.addView(startup);
         CheckBox pcDetails = new CheckBox(activity);
-        pcDetails.setText("PCの書き込んだスレ・レス総数をHOMEに反映する");
+        pcDetails.setText("PCで書き込んだスレとレス総数をHOMEに反映する");
         pcDetails.setChecked(prefs.getBoolean(APPLY_PC_DETAILS, true));
         content.addView(pcDetails);
+        CheckBox phonePosts = new CheckBox(activity);
+        phonePosts.setText("スマホで書き込んだスレと最終書き込み日時をSikiへ送る");
+        phonePosts.setChecked(prefs.getBoolean(SEND_PHONE_POSTS, false));
+        content.addView(phonePosts);
         EditText interval = new EditText(activity);
         interval.setInputType(InputType.TYPE_CLASS_NUMBER);
         interval.setHint("同期間隔（分、15〜1440）");
@@ -178,7 +183,8 @@ public final class SikiSyncJob extends JobService {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (!periodic.isChecked() && !startup.isChecked()) {
                     stop(activity);
-                    prefs.edit().putBoolean(STARTUP, false).putBoolean(APPLY_PC_DETAILS, pcDetails.isChecked()).apply();
+                    prefs.edit().putBoolean(STARTUP, false).putBoolean(APPLY_PC_DETAILS, pcDetails.isChecked())
+                            .putBoolean(SEND_PHONE_POSTS, phonePosts.isChecked()).apply();
                     Toast.makeText(activity, "Sikiとの自動同期を停止しました", Toast.LENGTH_LONG).show();
                     dialog.dismiss();
                     return;
@@ -195,7 +201,8 @@ public final class SikiSyncJob extends JobService {
                     if (periodic.isChecked()) schedule(activity, Integer.parseInt(interval.getText().toString()));
                     else stop(activity);
                     prefs.edit().putBoolean(STARTUP, startup.isChecked())
-                            .putBoolean(APPLY_PC_DETAILS, pcDetails.isChecked()).apply();
+                            .putBoolean(APPLY_PC_DETAILS, pcDetails.isChecked())
+                            .putBoolean(SEND_PHONE_POSTS, phonePosts.isChecked()).apply();
                     Toast.makeText(activity, "SikiとのMEGA同期設定を保存しました", Toast.LENGTH_LONG).show();
                     dialog.dismiss();
                 } catch (RuntimeException error) {
@@ -211,6 +218,8 @@ public final class SikiSyncJob extends JobService {
                     Toast.makeText(activity, "先に既存のMEGA設定からログインしてください", Toast.LENGTH_LONG).show();
                     return;
                 }
+                prefs.edit().putBoolean(APPLY_PC_DETAILS, pcDetails.isChecked())
+                        .putBoolean(SEND_PHONE_POSTS, phonePosts.isChecked()).apply();
                 syncNow(activity);
                 dialog.dismiss();
             });
@@ -292,62 +301,101 @@ public final class SikiSyncJob extends JobService {
         Map<String, SikiSyncSnapshot.Details> details = new HashMap<>();
         boolean originPending = false;
         int unreadable = 0;
+        String stage = "MEGAの共有ファイル一覧";
         try {
             for (HaiagaruMegaClient.MegaFile remote : HaiagaruMegaClient.listSikiSync(context)) {
-                File downloaded = HaiagaruMegaClient.downloadSikiSync(context, remote);
+                byte[] bytes = fetchShared(context, remote);
+                if (bytes == null) { unreadable++; continue; }
+                List<SikiSyncSnapshot.Entry> rows;
                 try {
-                    byte[] bytes = readBounded(downloaded);
-                    List<SikiSyncSnapshot.Entry> rows;
-                    try { rows = SikiSyncSnapshot.read(new ByteArrayInputStream(bytes)); }
-                    catch (IOException | IllegalArgumentException invalid) { unreadable++; continue; }
-                    SikiSyncSnapshot.collect(remoteRows, rows);
-                    if (remoteRows.size() > SikiSyncSnapshot.MAX_ROWS) throw new IOException("同期件数が上限を超えています");
-                    if ("スマホ（ChMate）".equals(syncSource(remote.name))) previousPhoneUploads.addAll(rows);
-                    if (remote.name.endsWith(".v2.json")) knownDigests.add(SikiSyncSnapshot.digest(bytes));
-                    mergedHashes.add(remote.hash);
-                    sources.add(syncSource(remote.name));
-                } finally {
-                    downloaded.delete();
-                }
+                    rows = SikiSyncSnapshot.read(new ByteArrayInputStream(bytes));
+                } catch (IOException invalid) { unreadable++; continue; }
+                SikiSyncSnapshot.collect(remoteRows, rows);
+                if (remoteRows.size() > SikiSyncSnapshot.MAX_ROWS) throw new IOException("同期件数が上限を超えています");
+                if ("スマホ（ChMate）".equals(syncSource(remote.name)) && remote.name.endsWith(".v1.json"))
+                    previousPhoneUploads.addAll(rows);
+                if (remote.name.endsWith(".v2.json")) knownDigests.add(SikiSyncSnapshot.digest(bytes));
+                mergedHashes.add(remote.hash);
+                sources.add(syncSource(remote.name));
             }
             for (HaiagaruMegaClient.MegaFile remote : HaiagaruMegaClient.listSikiOrigins(context)) {
-                File downloaded = HaiagaruMegaClient.downloadSikiSync(context, remote);
+                byte[] bytes = fetchShared(context, remote);
+                if (bytes == null) { unreadable++; continue; }
+                List<SikiSyncSnapshot.Entry> rows;
                 try {
-                    byte[] bytes = readBounded(downloaded);
-                    List<SikiSyncSnapshot.Entry> rows;
-                    try { rows = SikiSyncSnapshot.read(new ByteArrayInputStream(bytes)); }
-                    catch (IOException | IllegalArgumentException invalid) { unreadable++; continue; }
-                    SikiSyncSnapshot.collect(remoteRows, rows);
-                    if (remoteRows.size() > SikiSyncSnapshot.MAX_ROWS) throw new IOException("同期件数が上限を超えています");
-                    knownOrigins.put(remote.name, SikiSyncSnapshot.digest(bytes));
-                    if (remote.name.startsWith("haiagaru-siki-origin-pc-")) pcOrigins.addAll(rows);
-                    else if (remote.name.startsWith("haiagaru-siki-origin-phone-")) previousPhoneUploads.addAll(rows);
-                } finally { downloaded.delete(); }
+                    rows = SikiSyncSnapshot.read(new ByteArrayInputStream(bytes));
+                } catch (IOException invalid) { unreadable++; continue; }
+                SikiSyncSnapshot.collect(remoteRows, rows);
+                if (remoteRows.size() > SikiSyncSnapshot.MAX_ROWS) throw new IOException("同期件数が上限を超えています");
+                knownOrigins.put(remote.name, SikiSyncSnapshot.digest(bytes));
+                if (remote.name.startsWith("haiagaru-siki-origin-pc-")) pcOrigins.addAll(rows);
             }
+            if (unreadable > 0 && sources.isEmpty() && knownOrigins.isEmpty())
+                return new SyncResult("MEGAの有効な共有ファイルを取得できませんでした（" + unreadable + "件）", true);
+            stage = "ChMateの履歴と送信元記録";
             long lastLegacySync = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(LAST_SYNC, 0);
-            SikiSyncOrigins.Local origin = SikiSyncOrigins.beforeImport(context, SikiSyncSnapshot.snapshot(context),
+            SikiSyncOrigins.Local localOrigin = SikiSyncOrigins.beforeImport(context, SikiSyncSnapshot.snapshot(context),
                     remoteRows.values(), previousPhoneUploads, lastLegacySync);
             try {
-                int sent = publishOrigin(context, origin, knownOrigins);
+                int sent = publishOrigin(context, localOrigin, knownOrigins);
                 if (sent > 0) append(message, "スマホ由来の共有済みスレ（" + sent + "件）");
             } catch (Exception error) {
                 originPending = true;
-                append(message, "スマホ由来の記録を送信できませんでした");
+                append(message, "スマホ由来の記録を送信できませんでした（" + error.getClass().getSimpleName() + "）");
             }
             boolean applyDetails = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .getBoolean(APPLY_PC_DETAILS, true);
-            HaiagaruMegaClient.MegaFile[] detailFiles = applyDetails ? HaiagaruMegaClient.listSikiDetails(context)
-                    : new HaiagaruMegaClient.MegaFile[0];
-            for (HaiagaruMegaClient.MegaFile remote : detailFiles) {
-                File downloaded = HaiagaruMegaClient.downloadSikiSync(context, remote);
-                try {
+            boolean sendPosts = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(SEND_PHONE_POSTS, false);
+            Map<String, SikiSyncSnapshot.Details> pcPosted = new HashMap<>();
+            boolean detailsComplete = true;
+            try {
+                if (applyDetails || sendPosts) for (HaiagaruMegaClient.MegaFile remote : HaiagaruMegaClient.listSikiDetails(context)) {
+                    byte[] bytes = fetchShared(context, remote);
+                    if (bytes == null) throw new IOException("追加情報を取得できません");
                     Map<String, SikiSyncSnapshot.Details> pending = new HashMap<>(details);
-                    SikiSyncSnapshot.collectDetails(pending, readBounded(downloaded));
+                    SikiSyncSnapshot.collectDetails(pending, bytes);
                     details = pending;
-                } catch (Exception invalid) {
-                    append(message, "PCのスレ追加情報の一部を読み込めませんでした");
-                } finally { downloaded.delete(); }
+                }
+            } catch (Exception invalid) {
+                detailsComplete = false;
+                originPending = true;
+                append(message, "PCのスレ追加情報の一部を読み込めませんでした");
             }
+            File watermarks = new File(cacheFile(context).getParentFile(), "pc-posted-watermarks.v1.json");
+            try {
+                AtomicFile saved = new AtomicFile(watermarks);
+                if (watermarks.isFile() || new File(watermarks.getPath() + ".bak").isFile()) {
+                    if (watermarks.length() > SikiSyncSnapshot.MAX_BYTES) throw new IOException("書き込み記録が上限を超えています");
+                    SikiSyncSnapshot.collectDetails(pcPosted, saved.readFully());
+                }
+                SikiSyncSnapshot.collectDetails(pcPosted, SikiSyncSnapshot.encodePostedWatermarks(details.values()));
+                if (applyDetails && !pcPosted.isEmpty())
+                    SikiSyncOrigins.save(context, watermarks.getName(), SikiSyncSnapshot.encodePostedWatermarks(pcPosted.values()));
+            } catch (Exception error) {
+                originPending = true;
+                applyDetails = false;
+                detailsComplete = false;
+                append(message, "PCの書き込み日時を記録できませんでした（" + error.getClass().getSimpleName() + "）");
+            }
+            try {
+                if (sendPosts && detailsComplete) {
+                    byte[] posts = SikiSyncSnapshot.phonePosts(context, pcPosted);
+                    if (posts != null) {
+                        File file = HaiagaruBackupArchive.temporary(context);
+                        try {
+                            try (FileOutputStream output = new FileOutputStream(file)) { output.write(posts); }
+                            HaiagaruMegaClient.uploadSikiPhonePosts(context, file, localOrigin.device);
+                        } finally { file.delete(); }
+                        append(message, "スマホの書き込み履歴を共有しました");
+                    }
+                }
+            } catch (Exception error) {
+                originPending = true;
+                append(message, "書き込み履歴を同期できませんでした（" + error.getClass().getSimpleName() + "）");
+            }
+            if (!applyDetails) details.clear();
+            stage = "ChMateの履歴DBへの反映";
             Map<String, SikiSyncSnapshot.Entry> nativeRows = new HashMap<>(remoteRows);
             for (Map.Entry<String, SikiSyncSnapshot.Details> entry : details.entrySet())
                 nativeRows.putIfAbsent(entry.getKey(), entry.getValue().thread);
@@ -357,7 +405,7 @@ public final class SikiSyncJob extends JobService {
             if (unreadable > 0) append(message, "読み込めなかった共有ファイル（" + unreadable + "件）");
             if (applied > 0) append(message, "共有側のスレをChMateへ反映しました（" + applied + "件）");
         } catch (Exception error) {
-            append(message, "共有データの取得または反映に失敗しました");
+            append(message, stage + "で失敗しました（" + error.getClass().getSimpleName() + "）");
             return new SyncResult(message.toString(), true);
         }
 
@@ -377,12 +425,24 @@ public final class SikiSyncJob extends JobService {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putLong(LAST_SYNC, System.currentTimeMillis()).putString(LAST_SOURCE, source).apply();
             append(message, "取得した共有データの同期元 " + source);
-            return new SyncResult(message.toString(), originPending);
+            return new SyncResult(message.toString(), originPending || unreadable > 0);
         } catch (Exception error) {
             append(message, "ChMateデータを共有できませんでした");
             return new SyncResult(message.toString(), true);
         } finally {
             if (snapshot != null) snapshot.delete();
+        }
+    }
+
+    private static byte[] fetchShared(Context context, HaiagaruMegaClient.MegaFile remote) {
+        File downloaded = null;
+        try {
+            downloaded = HaiagaruMegaClient.downloadSikiSync(context, remote);
+            return readBounded(downloaded);
+        } catch (Exception error) {
+            return null;
+        } finally {
+            if (downloaded != null) downloaded.delete();
         }
     }
 

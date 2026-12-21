@@ -34,6 +34,7 @@ internal object HaiagaruMegaClient {
     private const val MAX_EXCHANGE_BYTES = 8L * 1024 * 1024
     private val SIKI_SYNC_NAME = Regex("haiagaru-siki-sync-[0-9]{13}(?:-[a-f0-9]{4})?[.]v2[.]json")
     private val SIKI_DETAILS_NAME = Regex("haiagaru-siki-details-pc-([a-f0-9]{32})-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
+    private val SIKI_PHONE_DETAILS_NAME = Regex("haiagaru-siki-details-phone-[a-f0-9]{32}-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
     private val SIKI_ORIGIN_NAME = Regex("haiagaru-siki-origin-(pc|phone)-([a-f0-9]{32})-[0-9]{13}-[a-f0-9]{4}[.]v1[.]json")
 
     class MegaFile(
@@ -235,15 +236,31 @@ internal object HaiagaruMegaClient {
     }
 
     @JvmStatic
-    fun uploadSikiOrigin(context: Context, source: File, device: String): String = runBlocking {
+    fun uploadSikiOrigin(context: Context, source: File, device: String): String =
+        uploadSikiDeviceFile(context, source, device, "origin", SIKI_ORIGIN_NAME)
+
+    @JvmStatic
+    fun uploadSikiPhonePosts(context: Context, source: File, device: String): String =
+        uploadSikiDeviceFile(context, source, device, "details", SIKI_PHONE_DETAILS_NAME)
+
+    private fun uploadSikiDeviceFile(context: Context, source: File, device: String, kind: String, pattern: Regex): String = runBlocking {
         requireSupportedAndroid()
         if (!Regex("[a-f0-9]{32}").matches(device) || !source.isFile || source.length() !in 1..MAX_EXCHANGE_BYTES)
             throw IOException("同期元データの形式が不正です")
         withSession(context) { mega ->
             val folder = sikiFolder(mega, create = true) ?: throw IOException("MEGAの同期フォルダを開けません")
-            val prefix = "haiagaru-siki-origin-phone-$device-"
-            val previous = mega.getChildren(folder).filter { it.isFile && it.name.startsWith(prefix) && SIKI_ORIGIN_NAME.matches(it.name) }
-            val name = "$prefix${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(4)}.v1.json"
+            val prefix = "haiagaru-siki-$kind-phone-$device-"
+            val previous = mega.getChildren(folder).filter { it.isFile && it.name.startsWith(prefix) && pattern.matches(it.name) }
+            val newest = previous.maxByOrNull { it.name }
+            if (kind == "details" && newest != null && newest.size == source.length()) {
+                val existing = HaiagaruBackupArchive.temporary(context)
+                try {
+                    downloadTo(mega, newest, existing)
+                    if (digest(source).contentEquals(digest(existing))) return@withSession newest.name
+                } finally { existing.delete() }
+            }
+            val stamp = maxOf(System.currentTimeMillis(), (newest?.name?.removePrefix(prefix)?.take(13)?.toLongOrNull() ?: 0) + 1)
+            val name = "$prefix$stamp-${UUID.randomUUID().toString().take(4)}.v1.json"
             val uploaded = FileInputStream(source).asSource().buffered().use { input ->
                 CancellationToken().use { token -> mega.uploadFile(folder, name, source.length(), input, token) }
             }

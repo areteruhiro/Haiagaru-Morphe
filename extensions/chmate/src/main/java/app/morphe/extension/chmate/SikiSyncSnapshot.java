@@ -50,6 +50,53 @@ final class SikiSyncSnapshot {
 
     private SikiSyncSnapshot() {}
 
+    static byte[] phonePosts(Context context, Map<String, Details> pcPosts) throws Exception {
+        String version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        File file = context.getDatabasePath("roidon.sqlite");
+        if (!file.isFile()) throw new IOException("ChMateの履歴DBが見つかりません");
+        SortedMap<String, org.json.JSONObject> rows = new TreeMap<>();
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY)) {
+            Set<String> columns = new HashSet<>();
+            try (Cursor cursor = db.rawQuery("PRAGMA table_info(bookmarks)", null)) {
+                while (cursor.moveToNext()) columns.add(cursor.getString(1));
+            }
+            if (!columns.contains("posted")) return null;
+            try (Cursor cursor = db.rawQuery("SELECT t.name,t.created,substr(t.title,1,512),t.posted,b.server "
+                    + "FROM bookmarks t LEFT JOIN boards b ON b.name=t.name WHERE t.posted>0 "
+                    + "ORDER BY t.posted DESC LIMIT ?", new String[]{Integer.toString(MAX_ROWS)})) {
+                while (cursor.moveToNext()) {
+                    String url = canonicalUrl(original(context, RefreshTargetHistory.url(context, version,
+                            cursor.getString(0), cursor.getLong(1), cursor.getString(4))));
+                    if (url == null) continue;
+                    long posted = toMillis(cursor.getLong(3));
+                    Details received = pcPosts.get(identity(url));
+                    if (posted <= 0 || (received != null && posted <= received.postedAtMs)) continue;
+                    rows.putIfAbsent(url, new org.json.JSONObject().put("url", url)
+                            .put("title", cursor.isNull(2) ? "" : clean(cursor.getString(2)))
+                            .put("responseCount", 0).put("postedAtMs", posted));
+                }
+            }
+        }
+        if (rows.isEmpty()) return null;
+        return encodeDetails(rows.values());
+    }
+
+    static byte[] encodeDetails(Collection<org.json.JSONObject> rows) throws Exception {
+        byte[] data = new org.json.JSONObject().put("format", "siki-haiagaru-thread-details").put("version", 1)
+                .put("threads", new org.json.JSONArray(rows)).toString().getBytes(StandardCharsets.UTF_8);
+        if (data.length > MAX_BYTES) throw invalid();
+        return data;
+    }
+
+    static byte[] encodePostedWatermarks(Collection<Details> details) throws Exception {
+        List<org.json.JSONObject> rows = new ArrayList<>();
+        for (Details detail : details) {
+            if (detail.postedAtMs > 0) rows.add(new org.json.JSONObject().put("url", detail.thread.url)
+                    .put("title", "").put("responseCount", 0).put("postedAtMs", detail.postedAtMs));
+        }
+        return encodeDetails(rows);
+    }
+
     static void collectDetails(Map<String, Details> target, byte[] bytes) throws Exception {
         org.json.JSONObject document = new org.json.JSONObject(new String(bytes, StandardCharsets.UTF_8));
         if (!"siki-haiagaru-thread-details".equals(document.getString("format")) || document.getInt("version") != 1)

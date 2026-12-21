@@ -3,12 +3,15 @@ package app.morphe.extension.chmate;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
 import java.io.FileOutputStream;
 import java.io.File;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Regression checks for ChMate-to-Siki origin seeding and legacy sync baselines. */
 public final class SikiSyncOriginsInstrumentation extends Instrumentation {
@@ -49,12 +52,33 @@ public final class SikiSyncOriginsInstrumentation extends Instrumentation {
                     SikiSyncSnapshot.encode(List.of(old)), List.of(), 1797770005000L);
             assertRows(oldBaseline, 0, null, 0, -1, "old history remains unclassified");
 
-            result.putString("result", "PASS first sync seeding, retry idempotency, field advances, phone-upload migration, and legacy baseline");
+            verifyPhonePosts(context);
+            result.putString("result", "PASS origin seeding, retry, migration, and phone post export without PC echoes");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             result.putString("error", android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private static void verifyPhonePosts(Context context) throws Exception {
+        context.deleteDatabase("roidon.sqlite");
+        try (SQLiteDatabase db = context.openOrCreateDatabase("roidon.sqlite", 0, null)) {
+            db.execSQL("CREATE TABLE boards(name TEXT,server TEXT)");
+            db.execSQL("INSERT INTO boards VALUES ('software','egg.5ch.io')");
+            db.execSQL("CREATE TABLE bookmarks(name TEXT,created INTEGER,title TEXT,posted INTEGER)");
+            db.execSQL("INSERT INTO bookmarks VALUES ('software',1797770001,'phone',1797770002)");
+            db.execSQL("INSERT INTO bookmarks VALUES ('software',1797770002,'PC',1797770003000)");
+            db.execSQL("INSERT INTO bookmarks VALUES ('software',1797770003,'not posted',0)");
+        }
+        String importedUrl = entry("1797770002", 0, 0, -1).url;
+        Map<String, SikiSyncSnapshot.Details> known = Map.of(SikiSyncSnapshot.identity(importedUrl),
+                new SikiSyncSnapshot.Details(entry("1797770002", 0, 0, -1), 0, 1797770003000L));
+        Map<String, SikiSyncSnapshot.Details> exported = new HashMap<>();
+        SikiSyncSnapshot.collectDetails(exported, SikiSyncSnapshot.phonePosts(context, known));
+        SikiSyncSnapshot.Details post = exported.get(SikiSyncSnapshot.identity(entry("1797770001", 0, 0, -1).url));
+        if (exported.size() != 1 || post == null || post.postedAtMs != 1797770002000L)
+            throw new AssertionError("Expected only the native phone post with milliseconds");
     }
 
     private static SikiSyncSnapshot.Entry entry(String id, long opened, int star, int read) {
