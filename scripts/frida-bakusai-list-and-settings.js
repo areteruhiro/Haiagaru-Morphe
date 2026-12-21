@@ -105,7 +105,7 @@ rpc.exports.test = mode => new Promise((resolve, reject) => Java.perform(() => {
     const showAt = Java.use('android.widget.PopupWindow').showAtLocation
         .overload('android.view.View', 'int', 'int', 'int');
     const dismiss = Java.use('android.widget.PopupWindow').dismiss.overload();
-    const upstream = Java.use(root + 'SiteBoardGateway$HttpTransport').get.overload('java.lang.String');
+    const upstream = Java.use(root + 'SiteBoardGateway$HttpTransport').get.overload('java.lang.String', root + 'BakusaiReadProgress');
     const send = Gateway.send.overload('java.net.Socket', 'int', 'java.lang.String', '[B');
     const result = { banner: null, dismissed: false, count: null };
     function unhook() { for (const method of [showAt, dismiss, upstream, send]) method.implementation = null; }
@@ -115,16 +115,16 @@ rpc.exports.test = mode => new Promise((resolve, reject) => Java.perform(() => {
     }
     showAt.implementation = function (anchor, gravity, x, y) {
         const text = label(this);
-        if (text.includes('ゆっくり読み込みしています')) result.banner = text;
+        if (text.includes('爆サイのスレ一覧')) result.banner = text;
         return showAt.call(this, anchor, gravity, x, y);
     };
     dismiss.implementation = function () {
-        if (label(this).includes('ゆっくり読み込みしています')) result.dismissed = true;
+        if (label(this).includes('爆サイのスレ一覧')) result.dismissed = true;
         return dismiss.call(this);
     };
-    upstream.implementation = function (url) {
+    upstream.implementation = function (url, progress) {
         if (String(url).includes('/ctgid=148/bid=1548/')) Java.use('java.lang.Thread').sleep(1800);
-        return upstream.call(this, url);
+        return upstream.call(this, url, progress);
     };
     send.implementation = function (socket, status, type, bytes) {
         if (status === 200 && String(type).includes('Shift_JIS')) {

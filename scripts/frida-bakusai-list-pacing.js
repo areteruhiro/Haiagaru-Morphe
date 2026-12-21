@@ -14,23 +14,24 @@ rpc.exports.test = () => new Promise((resolve, reject) => Java.perform(() => {
     field.setAccessible(true);
     const transport = Java.cast(field.get(gateway), Transport);
     const request = Transport.request.overload('java.lang.String', '[B', 'java.lang.String',
-        'java.lang.String', 'java.lang.String', root + 'SiteBoardProtocol$Board', 'java.lang.String');
+        'java.lang.String', 'java.lang.String', root + 'SiteBoardProtocol$Board', 'java.lang.String', 'int');
     const listing = 'https://bakusai.com/thr_tl/acode=7/ctgid=148/bid=1548/';
     const thread = 'https://bakusai.com/thr_res/acode=7/ctgid=148/bid=1548/tid=13429181/';
     const checks = [];
     const starts = [];
     let limited = false;
     function check(condition, label) { if (!condition) throw Error(label); checks.push(label); }
-    request.implementation = function (url, body, type, referrer, ua, board, id) {
-        if (!this.equals(transport)) return request.call(this, url, body, type, referrer, ua, board, id);
+    request.implementation = function (url, body, type, referrer, ua, board, id, readTimeout) {
+        if (!this.equals(transport)) return request.call(this, url, body, type, referrer, ua, board, id, readTimeout);
         if (body !== null) throw Error('Unexpected write request');
         starts.push(Number(clock.elapsedRealtime()));
         return Response.$new(limited ? 429 : 200, Java.array('byte', []),
             'text/html; charset=UTF-8', null, limited ? '65' : null);
     };
     try {
-        check(gateway.bakusaiListInterval() === 2500, 'default is 2500 ms');
-        prefs.edit().putInt('bakusaiListIntervalMs', 600).commit();
+        check(gateway.bakusaiListInterval() === 0, 'pacing is initially off');
+        check(gateway.configuredBakusaiListInterval() === 2500, 'default configured interval is 2500 ms');
+        prefs.edit().putInt('bakusaiListIntervalMs', 600).putBoolean('paceBakusaiList', true).commit();
         transport.get(listing);
         transport.get(listing);
         check(starts[1] - starts[0] >= 575, 'custom list delay applies between requests (' + (starts[1] - starts[0]) + ' ms)');
