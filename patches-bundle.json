@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T23:07:35",
-  "description": "# Haiagaru v1.85.0-dev.2 (2026-12-21)\n\n### 修正\n\nMEGAバックアップを一時ファイル名でアップロードし、サイズ確認後に通常のバックアップ名へ変更します。失敗した部分ファイルが次回の最新バックアップ候補に残らないようにします。検証済みの新しいバックアップ保存後に旧ファイル整理が失敗した場合は、保存成功として扱って次回の自動バックアップで再試行します。\n\nShizukuのデータ移行設定からChMate標準バックアップの推奨文言を削除しました。実MEGAアカウントでの転送確認は未実施です。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.85.0-dev.2/patches-1.85.0-dev.2.mpp",
+  "created_at": "2026-12-22T01:09:01",
+  "description": "# Haiagaru v1.85.0-dev.3 (2026-12-22)\n\n### 修正\n\n- 爆サイのスレ本文タイムアウト設定を反映\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.85.0-dev.3/patches-1.85.0-dev.3.mpp",
   "signature_download_url": "",
-  "version": "1.85.0-dev.2"
+  "version": "1.85.0-dev.3"
 }
