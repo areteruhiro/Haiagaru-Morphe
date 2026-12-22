@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T09:40:04",
-  "description": "# Haiagaru v1.85.0-dev.6 (2026-12-22)\n\n### 修正\n\n- 191版にもスレ内文字サイズ上限50を追加\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.85.0-dev.6/patches-1.85.0-dev.6.mpp",
+  "created_at": "2026-12-22T13:47:44",
+  "description": "# Haiagaru v1.85.0-dev.7 (2026-12-22)\n\n### 修正\n\n- HOMEの標準スレ一覧で不要な区分の再構築を省き、ラベルの処理を軽量化。\n- 広告の非表示確認はビューの状態が変わったときに実行し、重複する処理を抑制。\n- HOMEの検索欄の探索と取得を軽量化。\n- ツールバーのアイコンと登録板のラベル取得を高速化。\n- スレ表示中の画面全体の再走査と通常の日本語に対する絵文字処理を削減。\n- 191／226／242版に同じ描画改善を適用。前版の191版スレ内文字サイズ上限50（初期値オン）も引き継ぐ。\n\n- ツールバーと画面描画の負荷を軽減\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.85.0-dev.7/patches-1.85.0-dev.7.mpp",
   "signature_download_url": "",
-  "version": "1.85.0-dev.6"
+  "version": "1.85.0-dev.7"
 }
