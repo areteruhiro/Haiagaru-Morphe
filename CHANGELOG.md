@@ -1,3 +1,16 @@
+# Haiagaru v1.85.0-dev.6 (2026-12-22)
+
+### 修正
+
+- 191版にもスレ内文字サイズ上限50を追加
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.85.0-dev.5 (2026-12-22)
 
 ### 修正
