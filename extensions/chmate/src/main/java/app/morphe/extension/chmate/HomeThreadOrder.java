@@ -109,13 +109,15 @@ public final class HomeThreadOrder {
     private static boolean target(int mode){int m=tabMode(mode);return m==100||m==101||m==102||m==103||m==104||m==107||m==108||m==109;}
     static String key(Object row){
         if(row==null)return null;
-        if("板一覧へ".equals(label(row)))return "board\n@navigation";
         String type=row.getClass().getName(),board,id;
         if(type.equals("o.onAdDisplayed$setIcon")){board="g";id="h";}
         else if(type.equals("o.Yy2$open")){board="b";id="g";}
         else if(type.equals("o.getAvailabilityStatus$r8lambdawJ5MHcSJed_CjC7r4OWD0UxyJsQ")){board="e";id="b";}
         else {
             String field=type.equals("o.onAdDisplayed$IconCompatParcelizer")?"a":type.equals("o.Yy2$RemoteActionCompatParcelizer")?"d":type.equals("o.getAvailabilityStatus$ComponentActivity")?"a":null;
+            // Thread rows are the common case. Only inspect labels for rows
+            // that can represent navigation or a board.
+            if("板一覧へ".equals(label(row)))return "board\n@navigation";
             if(field==null)return null;
             try{Object value=NativeFields.find(row.getClass(),field).get(row);return value==null?null:"board\n"+value;}catch(Exception unavailable){return null;}
         }
@@ -308,6 +310,12 @@ public final class HomeThreadOrder {
         if(batch!=null)batch.normalized=new ArrayList<>(source);
         Set<String> folded=respectFolds?foldedCategories(mode):Collections.emptySet();
         boolean customSectionOrder=prefs().contains("sectionOrder:"+Math.abs(mode))||prefs().contains("boardSectionOrder:"+Math.abs(mode));
+        // Native HOME already supplies the default grouping. Avoid rebuilding
+        // every section when the user has no display rules for this tab.
+        if(mode==102 && ranks.isEmpty() && pinned.isEmpty() && labels.length()==0
+                && folded.isEmpty() && !customSectionOrder
+                && !prefs().contains("categories:"+mode)
+                && !prefs().contains(MANUAL_FAVORITE_CATEGORIES)) return source;
         if(mode==102&&containsBoardSections(source,keys))
             return applyBoardSections(source,mode,ranks,pinned,respectFolds,keys);
         if(ranks.isEmpty()&&pinned.isEmpty()&&labels.length()==0&&folded.isEmpty()&&!customSectionOrder)return source;

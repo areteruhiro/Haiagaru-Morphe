@@ -27,6 +27,8 @@ public final class GlobalSearchHome {
     private static final Map<Object,Action> ACTIONS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity,String> DISPLAYED=new WeakHashMap<>();
     private static final List<WeakReference<Object>> HOMES=new ArrayList<>();
+    private static final Map<View,WeakReference<View>> SEARCH_TOOLBARS=new WeakHashMap<>();
+    private static final Map<Class<?>,Method> SEARCH_ACCESSORS=new HashMap<>();
     private static final class Action{final String query,id;Action(String query,String id){this.query=query;this.id=id;}}
     private static volatile Type cachedType;
     private static final String MODERN_SEARCH_ROW =
@@ -500,22 +502,57 @@ public final class GlobalSearchHome {
     }
 
     private static String filterText(View root) {
+        if(root==null)return null;
+        View cached;
+        synchronized(SEARCH_TOOLBARS){
+            WeakReference<View> ref=SEARCH_TOOLBARS.get(root);
+            cached=ref==null?null:ref.get();
+        }
+        if(cached!=null && (cached==root || belongsTo(cached,root)))return toolbarText(cached);
         if (searchToolbar(root)) {
-            try {
-                Object value = root.getClass().getMethod("haiagaruGlobalSearchQuery").invoke(root);
-                return value instanceof String ? (String) value : null;
-            } catch (ReflectiveOperationException ignored) {
-                // Leave native input alone if the accessor is unavailable.
-            }
+            return toolbarText(root);
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
             for (int i = 0; i < group.getChildCount(); i++) {
-                String found = filterText(group.getChildAt(i));
-                if (found != null) return found;
+                View child=group.getChildAt(i);
+                String found = filterText(child);
+                if (found != null) {
+                    synchronized(SEARCH_TOOLBARS){
+                        WeakReference<View> nested=SEARCH_TOOLBARS.get(child);
+                        View toolbar=nested==null?null:nested.get();
+                        if(toolbar==null && searchToolbar(child))toolbar=child;
+                        if(toolbar!=null)SEARCH_TOOLBARS.put(root,new WeakReference<>(toolbar));
+                    }
+                    return found;
+                }
             }
         }
         return null;
+    }
+
+    private static boolean belongsTo(View child,View root){
+        for(View current=child;current!=null;){
+            if(current==root)return true;
+            ViewParent parent=current.getParent();
+            current=parent instanceof View?(View)parent:null;
+        }
+        return false;
+    }
+
+    private static String toolbarText(View toolbar){
+        try{
+            Method accessor;
+            synchronized(SEARCH_ACCESSORS){
+                accessor=SEARCH_ACCESSORS.get(toolbar.getClass());
+                if(accessor==null){
+                    accessor=toolbar.getClass().getMethod("haiagaruGlobalSearchQuery");
+                    SEARCH_ACCESSORS.put(toolbar.getClass(),accessor);
+                }
+            }
+            Object value=accessor.invoke(toolbar);
+            return value instanceof String?(String)value:null;
+        }catch(ReflectiveOperationException ignored){return null;}
     }
 
     private static View homeToolbar(Object fragment, Activity activity) {

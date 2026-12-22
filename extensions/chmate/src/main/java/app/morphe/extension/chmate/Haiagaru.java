@@ -3218,8 +3218,11 @@ public final class Haiagaru {
 
     public static void hideAdView(View view) {
         if (view == null || !shouldHideAds()) return;
+        // Repeated discovery of the same ad must not enqueue four more tasks.
+        boolean watched = view.getTag(0x48690b28) instanceof AdVisibilityWatch;
         watchAdVisibility(view);
         safeCollapseAdView(view);
+        if (watched) return;
         safePostCollapseAdView(view, 0);
         safePostCollapseAdView(view, 300);
         safePostCollapseAdView(view, 1000);
@@ -3434,9 +3437,11 @@ public final class Haiagaru {
         final java.lang.ref.WeakReference<View> target;
         android.view.ViewTreeObserver observer;
         boolean measured;
+        long lastStamp = Long.MIN_VALUE;
         AdVisibilityWatch(View view){target=new java.lang.ref.WeakReference<>(view);measured=view.getHeight()>0;}
         @Override public void onViewAttachedToWindow(View view){
             if(observer!=null&&observer.isAlive())observer.removeOnPreDrawListener(this);
+            lastStamp=Long.MIN_VALUE;
             observer=view.getViewTreeObserver();observer.addOnPreDrawListener(this);
         }
         @Override public void onViewDetachedFromWindow(View view){
@@ -3445,18 +3450,24 @@ public final class Haiagaru {
         }
         @Override public boolean onPreDraw(){
             View view=target.get();
-            if(view==null||!shouldHideAds()||AdContainerSafety.isScreenHost(view.getClass(),view.getId()))return true;
-            measured|=view.getHeight()>0;
+            if(view==null)return true;
+            // Pre-draw runs on every animation frame. Most frames leave the ad
+            // and its wrappers unchanged; do not walk their children again.
             long before=layoutStamp(view);
+            if(before==lastStamp)return true;
+            if(!shouldHideAds()||AdContainerSafety.isScreenHost(view.getClass(),view.getId()))return true;
+            measured|=view.getHeight()>0;
             safeCollapseAdView(view);
             // A previously measured ad may remain GONE while its wrapper is expanded on resume.
             if(measured)try{collapseAdContainer(view,true);}catch(RuntimeException error){Log.w(LOG_TAG,"Unable to collapse resumed ad container",error);}
-            return before==layoutStamp(view);
+            lastStamp=layoutStamp(view);
+            return before==lastStamp;
         }
         private static long layoutStamp(View view){
             long stamp=1;
             for(int depth=0;view!=null&&depth<5;depth++){
                 stamp=stamp*31+view.getVisibility();
+                stamp=stamp*31+view.getHeight();
                 stamp=stamp*31+(view.getLayoutParams()==null?-3:view.getLayoutParams().height);
                 view=view.getParent() instanceof View?(View)view.getParent():null;
             }
