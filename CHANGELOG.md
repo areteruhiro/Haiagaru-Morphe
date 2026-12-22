@@ -1,3 +1,18 @@
+# Haiagaru v1.85.0-dev.5 (2026-12-22)
+
+### 修正
+
+- 爆サイの次ページのURLを認識し、スクロール時に30件以降も取得する。
+- 取得済み本文ページの一時保存と取得状況の通知、バックグラウンド継続を追加する。
+- 226/242版のスレ内本文・ヘッダーの文字サイズ上限を50にする設定を追加する。初期値はオン。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.85.0-dev.4 (2026-12-22)
 
 ### 修正
