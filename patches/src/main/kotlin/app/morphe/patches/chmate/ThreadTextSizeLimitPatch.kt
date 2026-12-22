@@ -11,6 +11,22 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 /** Mark only the two thread display sliders when calling the shared slider helper. */
 internal fun BytecodePatchContext.patchThreadTextSizeLimit(version: String) {
+    if (version == "0.8.10.191 dev") {
+        val method = mutableClassDefBy("Lo/MaxFullscreenAdImplcExternalSyntheticLambda2;").methods.single {
+            it.name == "Ty_" && it.parameterTypes.size == 2
+        }
+        val code = method.implementation!!.instructions.toList()
+        val index = code.indices.single { i ->
+            code[i].opcode == Opcode.CONST_16 && (code[i] as? NarrowLiteralInstruction)?.narrowLiteral == 80 &&
+                (code[i] as? OneRegisterInstruction)?.registerA == 4 &&
+                ((code.getOrNull(i + 1) as? ReferenceInstruction)?.reference?.toString()?.contains("->setMax(I)V") == true)
+        }
+        method.addInstructionsWithLabels(index + 1, """
+            invoke-static {v4}, Lapp/morphe/extension/chmate/ThreadTextSizeLimit;->progressMaximum(I)I
+            move-result v4
+        """.trimIndent())
+        return
+    }
     val profile = when (version) {
         "0.8.10.242 dev" -> listOf("Lo/defaultzzj;", "Lo/IAccountAccessor;", "Ljp/syoboi/a2chMate/ui/reslistsetting/ResListSettingDialogViewModel;", "f", "k")
         "0.8.10.226 dev" -> listOf("Lo/setSupportDeepLink;", "Lo/setStretchValue;", "Lo/getIsSelected;", "j", "m")

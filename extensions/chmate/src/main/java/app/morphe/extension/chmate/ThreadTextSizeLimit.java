@@ -7,6 +7,11 @@ public final class ThreadTextSizeLimit {
 
     private ThreadTextSizeLimit() {}
 
+    // The 191 picker represents sizes as 5 + progress / 4.
+    public static int progressMaximum(int original) {
+        return maximum(25f) == 50f ? 180 : original;
+    }
+
     public static float maximum(float original) {
         Context context = Haiagaru.applicationContextForExtension();
         if (context == null) return original;
