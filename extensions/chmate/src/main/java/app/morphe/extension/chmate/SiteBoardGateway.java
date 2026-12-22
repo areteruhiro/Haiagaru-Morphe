@@ -67,6 +67,7 @@ public final class SiteBoardGateway {
     private static FutureTask<SavedBoards> boardPreload;
     static final int BAKUSAI_READ_INTERVAL_MS = 2500;
     static final int BAKUSAI_READ_TIMEOUT_MS = 120_000;
+    private static final int BAKUSAI_THREAD_RESPONSE_GRACE_MS = 30_000;
     private static final int DEFAULT_UPSTREAM_READ_TIMEOUT_MS = 15_000;
     private static final int EXTENDED_BAKUSAI_UPSTREAM_READ_TIMEOUT_MS = 30_000;
     private static final long BAKUSAI_PAGINATION_BUDGET_MS = 90_000;
@@ -910,8 +911,13 @@ public final class SiteBoardGateway {
             return gateway.prefs.getBoolean(EXTEND_BAKUSAI_LIST_TIMEOUT, false)
                     ? Math.max(original, BAKUSAI_READ_TIMEOUT_MS) : 0;
         }
-        return gateway.prefs.getBoolean(EXTEND_BAKUSAI_THREAD_TIMEOUT, true)
-                ? gateway.configuredBakusaiThreadTimeoutSeconds() * 1000 : 0;
+        if (!gateway.prefs.getBoolean(EXTEND_BAKUSAI_THREAD_TIMEOUT, true)) return 0;
+        // The local DAT handler has its own acquisition deadline. Let ChMate's socket
+        // remain open briefly after that deadline so the handler can return its timeout
+        // response instead of ChMate racing it with a generic slow-server error.
+        long timeout = gateway.configuredBakusaiThreadTimeoutSeconds() * 1000L
+                + BAKUSAI_THREAD_RESPONSE_GRACE_MS;
+        return (int) Math.min(Integer.MAX_VALUE, timeout);
     }
 
     private String page(String url)throws IOException{

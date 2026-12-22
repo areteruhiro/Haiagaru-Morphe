@@ -68,8 +68,9 @@ public final class SiteBoardSettingsActivity extends Activity {
         threadTimeout.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.EXTEND_BAKUSAI_THREAD_TIMEOUT, true));
         rows.addView(threadTimeout);
         addBakusaiHelp(activity, rows,
-                "オンにすると、スレ本文の取得でChMateが応答を待つ上限を下の欄で指定できます。"
-                + "1〜600秒で設定でき、初期値は120秒です。オフでは通常の上限を使います。初期設定はオンです。");
+                "オンにすると、スレ本文の取得処理の上限を下の欄で指定できます。"
+                + "1〜600秒で設定でき、初期値は120秒です。タイムアウト結果を返す時間もChMate側に確保します。"
+                + "オフでは通常の上限を使います。初期設定はオンです。");
 
         EditText timeout = new EditText(activity);
         timeout.setId(View.generateViewId());
