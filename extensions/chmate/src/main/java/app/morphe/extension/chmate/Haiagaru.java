@@ -3951,6 +3951,15 @@ public final class Haiagaru {
         ThreadSearchOptions.add(search,activity);
         SharedPreferences preferences = preferences(activity);
         LiveSettings settingsLive = new LiveSettings(preferences, () -> {});
+        if (!"0.8.10.191 dev".equals(RuntimeVersion.get(activity))) {
+        Switch threadTextLimit=addSwitch(appearance,activity,text("スレ内の文字サイズの上限を50にする", "Allow thread text sizes up to 50"),
+                SettingsProfiles.rowValue(preferences,ThreadTextSizeLimit.KEY,true));
+        threadTextLimit.setTag(SettingLinkEntry.KEY_TAG,ThreadTextSizeLimit.KEY);
+        settingsLive.toggle(threadTextLimit,ThreadTextSizeLimit.KEY);
+        TextView threadTextLimitHelp=new TextView(activity);
+        threadTextLimitHelp.setText(text("本文とヘッダーの文字サイズを最大50まで選択できます。OFFでは標準の最大30です。", "Choose body and header text sizes up to 50. When off, the standard maximum is 30."));
+        appearance.addView(threadTextLimitHelp);
+        }
         Switch noteIndicators=addSwitch(lists,activity,"メモ済みレスの右下にアイコンを表示（タップで編集）",SettingsProfiles.prefs(activity).getBoolean(ResponseNoteIndicator.KEY,true));
         settingsLive.toggle(noteIndicators, ResponseNoteIndicator.KEY);
         Switch inheritDisplay=addSwitch(lists,activity,"レス順／ツリーを次に開くスレへ引き継ぐ",FeatureSwitches.enabled(ThreadDisplayInheritance.KEY,false));

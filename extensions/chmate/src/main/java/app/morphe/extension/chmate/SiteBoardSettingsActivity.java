@@ -94,6 +94,31 @@ public final class SiteBoardSettingsActivity extends Activity {
                 "オンにすると、全ページの取得を待たず、取得できたレスを元の番号順に表示します。"
                 + "プレビューにはNG判定前のレスが表示されます。取得が終わると通常のスレ表示に切り替わります。初期設定はオフです。");
 
+        addBakusaiToggle(activity, rows, gateway, live, SiteBoardGateway.CACHE_BAKUSAI_THREAD_PAGES,
+                "爆サイの取得済みページを一時保存", true);
+        addBakusaiHelp(activity, rows,
+                "取得できた複数ページ目をすぐ保存し、失敗後の再取得で5分間再利用します。"
+                + "スレの最初のページは毎回取得し直します。保存容量は最大24MBです。初期設定はオンです。");
+
+        LiveSettings.Toggle notifyFetch = new LiveSettings.Toggle(activity);
+        notifyFetch.setText("爆サイのスレ本文取得を通知");
+        notifyFetch.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.NOTIFY_BAKUSAI_THREAD_FETCH, true));
+        rows.addView(notifyFetch);
+        notifyFetch.setOnCheckedChangeListener((button, checked) -> {
+            if (checked && Build.VERSION.SDK_INT >= 33
+                    && activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 0x4847);
+        });
+        live.toggle(notifyFetch, SiteBoardGateway.NOTIFY_BAKUSAI_THREAD_FETCH);
+        addBakusaiHelp(activity, rows,
+                "オンにすると、取得中と取得完了または失敗を通知します。Androidの通知権限が必要です。初期設定はオンです。");
+
+        addBakusaiToggle(activity, rows, gateway, live, SiteBoardGateway.BACKGROUND_BAKUSAI_THREAD_FETCH,
+                "爆サイのスレ本文取得をバックグラウンドで継続", false);
+        addBakusaiHelp(activity, rows,
+                "オンにすると、画面を離れても複数ページの取得をフォアグラウンドサービスで継続します。"
+                + "Androidが実行中の通知を表示します。取得期限は上のタイムアウト設定に従います。初期設定はオフです。");
+
         LiveSettings.Toggle pace = new LiveSettings.Toggle(activity);
         pace.setText("爆サイのスレ一覧の取得間隔を空ける");
         pace.setChecked(gateway.prefs.getBoolean(SiteBoardGateway.PACE_BAKUSAI_LIST, SiteBoardGateway.BAKUSAI_LIST_PACING_DEFAULT));
