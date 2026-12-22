@@ -1051,8 +1051,10 @@ public final class SiteBoardGateway {
         long budget = BAKUSAI_PAGINATION_BUDGET_MS;
         if (prefs.getBoolean(EXTEND_BAKUSAI_THREAD_TIMEOUT, true)) {
             long timeout = configuredBakusaiThreadTimeoutSeconds() * 1000L;
-            // Reserve part of the read window for the last upstream page.
-            budget = timeout - Math.min(timeout / 4, EXTENDED_BAKUSAI_UPSTREAM_READ_TIMEOUT_MS);
+            // The progress deadline starts before the first page is fetched. Keep every
+            // subsequent page inside that same end-to-end window instead of giving the
+            // pagination pass a fresh timeout.
+            budget = progress == null ? timeout : progress.remainingTimeoutMillis();
         }
         long deadline = android.os.SystemClock.elapsedRealtime() + budget;
         return BakusaiPagination.thread(board,id,html,url->{
@@ -1413,7 +1415,13 @@ public final class SiteBoardGateway {
                     int readTimeout = extend ? EXTENDED_BAKUSAI_UPSTREAM_READ_TIMEOUT_MS
                             : DEFAULT_UPSTREAM_READ_TIMEOUT_MS;
                     if (extend && !listing) {
-                        readTimeout = Math.min(readTimeout, configuredBakusaiThreadTimeoutSeconds() * 1000);
+                        long remaining = progress == null
+                                ? configuredBakusaiThreadTimeoutSeconds() * 1000L
+                                : progress.remainingTimeoutMillis();
+                        if (remaining <= 0) {
+                            throw new SocketTimeoutException("爆サイのスレ本文の取得がタイムアウトしました");
+                        }
+                        readTimeout = (int) Math.min(Integer.MAX_VALUE, remaining);
                     }
                     Response response;
                     try {

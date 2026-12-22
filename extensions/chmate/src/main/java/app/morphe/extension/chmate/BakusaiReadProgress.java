@@ -49,6 +49,12 @@ final class BakusaiReadProgress implements AutoCloseable {
         path = boardList ? "/" + board + "/" : "/test/read.cgi/" + board + "/" + thread + "/";
         original = Uri.parse(originalUrl);
     }
+
+    long remainingTimeoutMillis() {
+        if (timeoutDeadline == 0) return 0;
+        return Math.max(0, timeoutDeadline - SystemClock.elapsedRealtime());
+    }
+
     private volatile long waitUntil;
     private volatile int pendingPages;
     private volatile boolean closed;
