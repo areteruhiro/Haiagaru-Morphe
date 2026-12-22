@@ -478,7 +478,7 @@ public final class Haiagaru {
                             if (startupJobsStarted.get()) AppTrafficUsage.sampleSoon(activity);
                             MediaUploadHosts.resumed(activity);
                             View decor=activity.getWindow().peekDecorView();
-                            if(decor!=null&&shouldHideAds())hideRememberedAdViews(decor);
+                            if(decor!=null&&shouldHideAds())requestAdScan(decor, AdScan.REMEMBERED);
                             NativeToolTabs.resumed(activity);
                             ExternalBoardAuth.resumed(activity);
                             NativeRestore191.onActivityResumed(activity);
@@ -1680,8 +1680,7 @@ public final class Haiagaru {
     }
 
     public static CharSequence replace5chDomain(CharSequence original) {
-        if (original == null || !isChtoioEnabled()) return original;
-        if (!original.toString().contains("5ch.net")) return original;
+        if (original == null || TextUtils.indexOf(original, "5ch.net") < 0 || !isChtoioEnabled()) return original;
 
         return TextUtils.replace(
                 original,
@@ -3480,12 +3479,12 @@ public final class Haiagaru {
     /** Reproduces the original version-code >= 494 HomeFragment banner discovery. */
     public static void hideHomeBanner(View root) {
         if (!(root instanceof ViewGroup) || !shouldHideAds()) return;
+        requestAdScan(root, AdScan.HOME);
+    }
 
+    private static boolean scanHomeBanner(View root) {
         ViewGroup rootGroup = (ViewGroup) root;
-        if (hideRememberedAdViews(rootGroup)) {
-            scheduleKnownAdChecks(rootGroup);
-            return;
-        }
+        if (hideRememberedAdViews(rootGroup)) return true;
 
         ViewGroup container = rootGroup.getChildCount() > 0
                 && rootGroup.getChildAt(0) instanceof ViewGroup
@@ -3500,39 +3499,35 @@ public final class Haiagaru {
                 if (frameLayoutHit == 2) {
                     rememberAdClass(child);
                     hideAdView(child);
-                    scheduleKnownAdChecks(rootGroup);
-                    return;
+                    return true;
                 }
             }
         }
 
-        hideRememberedAdViews(rootGroup);
-        scheduleKnownAdChecks(rootGroup);
+        return false;
     }
 
     /** Only the identified 191 ad view is safe to hide across arbitrary Fragments. */
     public static void hideLegacyBanner(View root) {
         if (!(root instanceof ViewGroup) || !shouldHideAds()) return;
-        hideKnownLegacyAds(root);
-        root.post(() -> hideKnownLegacyAds(root));
-        root.postDelayed(() -> hideKnownLegacyAds(root), 300);
-        root.postDelayed(() -> hideKnownLegacyAds(root), 1000);
-        root.postDelayed(() -> hideKnownLegacyAds(root), 2500);
+        requestAdScan(root, AdScan.LEGACY);
     }
 
-    private static void hideKnownLegacyAds(View view) {
+    private static boolean hideKnownLegacyAds(View view) {
         // Search options also occupy a FrameLayout subclass. Neither child order
         // nor an adClass persisted by the old positional heuristic identifies ads.
         if (AD_CLASS_191.equals(view.getClass().getName())) {
             hideAdView(view);
-            return;
+            return true;
         }
+        boolean found = false;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                hideKnownLegacyAds(group.getChildAt(i));
+                found |= hideKnownLegacyAds(group.getChildAt(i));
             }
         }
+        return found;
     }
 
     public static void removeMonaKey() {
@@ -5929,11 +5924,33 @@ public final class Haiagaru {
         return hidden;
     }
 
-    private static void scheduleKnownAdChecks(View root) {
-        root.post(() -> hideRememberedAdViews(root));
-        root.postDelayed(() -> hideRememberedAdViews(root), 300);
-        root.postDelayed(() -> hideRememberedAdViews(root), 1000);
-        root.postDelayed(() -> hideRememberedAdViews(root), 2500);
+    // Fragment creation and Activity resume can both request a scan for the same view.
+    // Run after the frame, coalesce requests, and stop retrying once the ad is found.
+    private static final WeakHashMap<View, AdScan> AD_SCANS = new WeakHashMap<>();
+    private static void requestAdScan(View root, int kind) {
+        AdScan scan = AD_SCANS.get(root);
+        if (scan != null) { scan.pending |= kind; return; }
+        scan = new AdScan(root, kind);
+        AD_SCANS.put(root, scan);
+        AdScan scheduled = scan;
+        root.postOnAnimation(() -> STARTUP_MAIN.post(scheduled));
+    }
+    private static final class AdScan implements Runnable {
+        static final int HOME = 1, LEGACY = 2, REMEMBERED = 4;
+        private final WeakReference<View> root;
+        private final long[] delays = {300, 700, 1500};
+        private int pending, attempt;
+        AdScan(View root, int kind) { this.root = new WeakReference<>(root); pending = kind; }
+        @Override public void run() {
+            View view = root.get();
+            if (view == null) return;
+            if (!view.isAttachedToWindow() || !shouldHideAds()) { AD_SCANS.remove(view); return; }
+            if ((pending & HOME) != 0 && scanHomeBanner(view)) pending &= ~HOME;
+            if ((pending & LEGACY) != 0 && hideKnownLegacyAds(view)) pending &= ~LEGACY;
+            if ((pending & REMEMBERED) != 0) { hideRememberedAdViews(view); pending &= ~REMEMBERED; }
+            if (pending != 0 && attempt < delays.length) STARTUP_MAIN.postDelayed(this, delays[attempt++]);
+            else AD_SCANS.remove(view);
+        }
     }
 
     private static String configuredAdClass(SharedPreferences preferences) {

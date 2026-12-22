@@ -54,7 +54,6 @@ private fun BytecodePatchContext.patchToolbarIcons(version: String) {
         "0.8.10.242 dev" -> "Lo/zzcI;"
         else -> return
     }
-    val owner = mutableClassDefBy(type)
     // Replace resource lookups only in native toolbar consumers. Keep the original
     // receiver/ID registers and return type; unrelated labels retain native text.
     var labels=0
@@ -89,6 +88,11 @@ private fun BytecodePatchContext.patchToolbarIcons(version: String) {
     }
     check(labels>0){"Native toolbar label lookup not found: $version"}
     println("Direct board toolbar labels: $version -> $labels resource lookups")
+    patchToolbarDrawableFastPath(version, type)
+}
+
+internal fun BytecodePatchContext.patchToolbarDrawableFastPath(version: String, type: String) {
+    val owner = mutableClassDefBy(type)
     // Visibility belongs entirely to ChMate's per-toolbar checkboxes.
     // Only customize drawables; never rewrite selected flags or gate the renderer.
     val method = owner.methods.single {
@@ -96,12 +100,21 @@ private fun BytecodePatchContext.patchToolbarIcons(version: String) {
             it.returnType == "Landroid/graphics/drawable/Drawable;"
     }
     check(method.implementation!!.registerCount <= 16) { "Toolbar drawable registers changed: $version" }
+    // The first constructor argument is the action ID. Read its native field directly
+    // rather than reflecting over every toolbar button during each draw.
+    val actionField = when (version) {
+        "0.8.10.226 dev" -> "b"
+        else -> "c"
+    }
+    check(owner.fields.any { it.name == actionField && it.type == "I" })
     method.implementation!!.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_OBJECT }
         .toList().asReversed().forEach { (index, instruction) ->
             val result = (instruction as OneRegisterInstruction).registerA
             check(result != method.implementation!!.registerCount - 3) { "Toolbar result overwrites receiver: $version" }
+            val scratch = (0..1).first { it != result && it != method.implementation!!.registerCount - 3 }
             method.addInstructions(index, """
-                invoke-static {p0, v$result}, Lapp/morphe/extension/chmate/ToolbarIcons;->replaceNative(Ljava/lang/Object;Landroid/graphics/drawable/Drawable;)Landroid/graphics/drawable/Drawable;
+                iget v$scratch, p0, $type->$actionField:I
+                invoke-static {v$scratch, v$result}, Lapp/morphe/extension/chmate/ToolbarIcons;->replaceNative(ILandroid/graphics/drawable/Drawable;)Landroid/graphics/drawable/Drawable;
                 move-result-object v$result
             """.trimIndent())
         }
