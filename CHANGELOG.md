@@ -1,3 +1,21 @@
+# Haiagaru v1.85.0-dev.8 (2026-12-23)
+
+### 修正
+
+### 修正
+- 爆サイのスレ一覧を設定件数までページ順に取得し、30件で止まる問題を修正。
+- 検索更新時にHOMEが一瞬表示される経路を修正。
+- 242版のスレ順の両方向でキーワード順を利用可能に。
+- HOMEの非表示判定、Cookie取得の待機、一覧の不要な通知とアニメーションを見直し、クラッシュとANRの経路に対処。
+- 191／226／242版に対応。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.85.0-dev.7 (2026-12-22)
 
 ### 修正
