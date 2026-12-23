@@ -12,6 +12,13 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 internal fun BytecodePatchContext.patchHomeRefreshKeywords(version:String){
     if(version!="0.8.10.242 dev")return
+    val choiceType="Ljp/syoboi/a2chMate/ui/home/HomeViewModel\$r8lambdawJ5MHcSJed_CjC7r4OWD0UxyJsQ;"
+    val choice=mutableClassDefBy(choiceType).methods.single { it.name=="invokeSuspend" }
+    choice.addInstructions(0,"""
+        iget v0, p0, $choiceType->${'$'}sortId:I
+        iget v1, p0, $choiceType->${'$'}sortIndex:I
+        invoke-static {v0, v1}, Lapp/morphe/extension/chmate/HomeTabSort;->modernChoice(II)V
+    """.trimIndent())
     val method=mutableClassDefBy("Lo/ModuleInstallRequestBuilder;").methods.single {
         it.name=="d"&&it.parameterTypes==listOf("I","I","Lo/ApiApiOptionsHasAccountOptions;",
             "Lo/SI31;","Ljava/util/List;","Ljava/util/List;")&&it.returnType=="Lo/SafeParcelableClass;"

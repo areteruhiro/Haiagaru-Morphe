@@ -78,14 +78,19 @@ public final class HomeTabSort {
         Selection state=MODERN.get(sorter);
         if(state==null){state=new Selection();MODERN.put(sorter,state);}
         if(state.mode!=mode){
-            if(tab(state.mode))save("242",state.mode,state.effective);
-            state.mode=mode;state.input=index;state.effective=read("242",mode,index);
-        }else if(state.input!=index){
-            // A different input within the same tab is a native sort selection.
-            state.input=index;state.effective=index;
+            state.effective=read("242",mode,state.mode==0?index:0);
+            state.mode=mode;
         }
+        // Native tab reselection and refresh can supply a different shared
+        // index. Only the explicit sort picker is allowed to change our choice.
+        state.effective=read("242",mode,state.effective);
         save("242",mode,state.effective);
         return state.effective;
+    }
+
+    public static synchronized void modernChoice(int rawMode,int index){
+        int mode=Math.abs(rawMode);
+        if(tab(mode)&&index>=0&&index<16)save("242",mode,index);
     }
     private HomeTabSort(){}
 }

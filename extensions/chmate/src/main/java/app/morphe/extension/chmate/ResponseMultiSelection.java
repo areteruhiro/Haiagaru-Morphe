@@ -14,7 +14,7 @@ import java.util.*;
 public final class ResponseMultiSelection {
     static final String COPY_POPUP="responseCopyHaiagaruPopup";
     static final int SELECT=0x4847382;
-    private static final int COPY=0x4847383,NG=0x4847384,TOOLS=0x4847385,SAVE=0x4847386,SEARCH=0x4847387,HIDE_HERE=0x4847388;
+    private static final int COPY=0x4847383,NG=0x4847384,TOOLS=0x4847385,SAVE=0x4847386,SEARCH=0x4847387;
     private static final Map<Activity,Session> SESSIONS=new WeakHashMap<>();
     private static final Map<MenuItem,Runnable> ACTIONS=new WeakHashMap<>();
     private static final ThreadLocal<Boolean> NATIVE_TOOLS=new ThreadLocal<>();
@@ -49,8 +49,6 @@ public final class ResponseMultiSelection {
         if(!(menuObject instanceof Menu)||response==null||board==null)return;
         try{MultiResponseNg.Target t=target(owner,board);if(t==null)return;Menu menu=(Menu)menuObject;
             add(menu,SELECT,"選択",()->selectResponse(t,response));
-            int number=ExtraQuickFilters.number(response);
-            if(number>0)add(menu,HIDE_HERE,"このスレで非表示",()->MultiResponseNg.hideResponse(t,number));
             Session s=SESSIONS.get(t.activity);
             Runnable copy=()->{
                 Session current=SESSIONS.get(t.activity);
@@ -77,8 +75,6 @@ public final class ResponseMultiSelection {
     static void appendSheet(Object builder,Object response,Object board)throws Exception{
         MultiResponseNg.Target t=target(null,board);if(t==null)return;
         if(ResponseMenuSettings.visible(SELECT))ResponseArchive.appendSheetAction(builder,"選択",ResponseMenuSettings.selectionIcon(t.activity),()->selectResponse(t,response));
-        int number=ExtraQuickFilters.number(response);
-        if(number>0)ResponseArchive.appendSheetAction(builder,"このスレで非表示",android.R.drawable.ic_menu_close_clear_cancel,()->MultiResponseNg.hideResponse(t,number));
         if(SESSIONS.containsKey(t.activity)||useHaiagaruCopyPopup(t.activity))ResponseArchive.appendSheetAction(builder,"コピー・選択",android.R.drawable.ic_menu_edit,()->{
             Session s=SESSIONS.get(t.activity);if(s!=null&&s.target.url.equals(t.url))copy(t,s.selected());
             else try{MultiResponseNg.Plan p=new MultiResponseNg.Plan(response);p.selected=true;copy(t,new ArrayList<>(Arrays.asList(p)));}catch(Exception e){report(t.activity,e);}

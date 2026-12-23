@@ -150,38 +150,15 @@ public final class MultiResponseNg {
             if(after.get(category).size()>Haiagaru.getNgRegistrationLimit())throw new IllegalStateException(category+" のNG上限を超えます");
         }
         Method numberWriter=null;
-        if(!numbers.isEmpty())numberWriter=numberWriter(target);
+        if(!numbers.isEmpty()){for(Method m:target.index.getClass().getDeclaredMethods())if(m.getReturnType()==void.class&&Arrays.equals(m.getParameterTypes(),new Class<?>[]{int[].class,int.class,int.class})){
+            if(numberWriter!=null)throw new IllegalStateException("レス番号の登録先が複数あります");numberWriter=m;
+        }if(numberWriter==null)throw new IllegalStateException("レス番号の登録先を確認できません");numberWriter.setAccessible(true);}
         ArrayList<String> completed=new ArrayList<>();
         try{
             for(String key:stores.keySet())if(counts.getOrDefault(key,0)>0){stores.get(key).replace(before.get(key),after.get(key));completed.add(key);}
             if(numberWriter!=null){for(int number:numbers)numberWriter.invoke(target.index,new int[]{number},0,8);counts.put("レス番号",numbers.size());}
         }catch(Exception error){throw new IllegalStateException("登録を中断しました。保存済み："+completed+"。残りは再選択してください。",error);}
         return counts;
-    }
-
-    private static Method numberWriter(Target target)throws Exception {
-        Method writer=null;
-        for(Method method:target.index.getClass().getDeclaredMethods())
-            if(method.getReturnType()==void.class&&Arrays.equals(method.getParameterTypes(),new Class<?>[]{int[].class,int.class,int.class})){
-                if(writer!=null)throw new IllegalStateException("レス番号の登録先が複数あります");
-                writer=method;
-            }
-        if(writer==null)throw new IllegalStateException("レス番号の登録先を確認できません");
-        writer.setAccessible(true);return writer;
-    }
-
-    static void hideResponse(Target target,int number){
-        if(number<=0)return;
-        new HaiagaruDialog.Builder(target.activity).setTitle("このスレで非表示")
-            .setMessage(">>"+number+" をこのスレだけで非表示にしますか？")
-            .setNegativeButton("キャンセル",null).setPositiveButton("非表示",(dialog,which)->{
-                try{
-                    target.current();
-                    numberWriter(target).invoke(target.index,new int[]{number},0,8);
-                    ExtraQuickFilters.rebuild(target.adapter);
-                    Toast.makeText(target.activity,">>"+number+" を非表示にしました",Toast.LENGTH_SHORT).show();
-                }catch(Exception error){error(target.activity,error);}
-            }).show();
     }
     private static void error(Activity a,Exception e){android.util.Log.w("Haiagaru","Multiple response NG",e);Toast.makeText(a,e.getMessage()==null?"NG登録画面を開けませんでした":e.getMessage(),1).show();}
     private MultiResponseNg(){}
