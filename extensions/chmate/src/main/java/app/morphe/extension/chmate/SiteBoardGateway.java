@@ -862,7 +862,25 @@ public final class SiteBoardGateway {
                 return SiteNativeData.subject(newsTopics(), true);
             }
             prefs.edit().remove("yamiBoard:" + key).apply();
-            snapshot = BakusaiCatalogue.read(board, listing, read.previous, listLimit(key));
+            int limit = listLimit(key);
+            snapshot = BakusaiCatalogue.read(board, listing, read.previous, limit);
+            // A catalogue page commonly contains only 30 threads. Fetch the remaining
+            // pages here so loading does not depend on a particular list's scroll callbacks.
+            Set<String> visited = new HashSet<>();
+            visited.add(url);
+            while (snapshot.next != null && snapshot.topics.size() < limit && visited.add(snapshot.next)) {
+                if (!boardEnabled(key)) break;
+                progress.remaining((limit - snapshot.topics.size() + 29) / 30);
+                try {
+                    Document next = Jsoup.parse(page(snapshot.next, progress), board.indexUrl());
+                    snapshot = BakusaiCatalogue.read(board, next, snapshot, limit);
+                } catch (IOException unavailable) {
+                    // Preserve the pages already obtained and allow a later retry.
+                    progress.listFailed();
+                    break;
+                }
+            }
+            progress.remaining(0);
             SiteThreadMetadata.listing(Haiagaru.applicationContextForExtension(), this, key, snapshot.topics);
             return SiteNativeData.subject(snapshot.topics);
         } catch (IOException unavailable) {

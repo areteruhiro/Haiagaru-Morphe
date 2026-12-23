@@ -1699,6 +1699,15 @@ public final class Haiagaru {
 
     public static String rewrite5chUrl(String original) {
         if (original == null) return null;
+        // This hook runs for every native row URL. Most URLs cannot be rewritten.
+        int scheme = original.indexOf("://");
+        if (scheme < 0) return original;
+        int end = original.indexOf('/', scheme + 3);
+        if (end < 0) end = original.length();
+        if (end - scheme > 260) return original;
+        String authority = original.substring(scheme + 3, end).toLowerCase(java.util.Locale.ROOT);
+        if (!authority.contains("5ch.") && !authority.endsWith(".2ch.net")
+                && !authority.equals("talk.jp")) return original;
         String rewritten = rewriteLegacyTalkBoardResource(original);
         if (!isChtoioEnabled()) return rewritten;
         rewritten = ArchiveThreadLinks.secure(rewritten.replace("5ch.net", "5ch.io"));

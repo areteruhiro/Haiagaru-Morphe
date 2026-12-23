@@ -146,7 +146,8 @@ public final class HomeThreadOrder {
         mode=logicalMode(mode);
         expandedForDisplay.remove();
         Context context=Haiagaru.applicationContextForExtension();
-        ProjectionBatch reusable=batch!=null&&mode==102&&source!=null&&context!=null&&!searchActive()?batch:null;
+        ProjectionBatch reusable=batch!=null&&mode==102&&source!=null&&context!=null
+                &&!GlobalSearchHome.hasQueryRows(source,null)?batch:null;
         Map<String,?> settings=null;
         boolean folding=false;
         if(reusable!=null){
@@ -217,14 +218,6 @@ public final class HomeThreadOrder {
             if(id==null||seen.add(id))clean.add(row);
         }
         return clean;
-    }
-
-    private static boolean searchActive(){
-        for(Activity activity:GlobalSearchHome.activitiesForLabels()){
-            if(activity!=null&&!activity.isFinishing()
-                    &&GlobalSearchHome.hasSearchText(activity.getWindow().getDecorView()))return true;
-        }
-        return false;
     }
 
     static List<?> presented(int mode){
@@ -303,7 +296,8 @@ public final class HomeThreadOrder {
             result.addAll(group);return result;
         }
         source = uniqueRows(source, keys);
-        if(batch==null&&searchActive())return source;
+        // Search results are handled at the HOME projection boundary. Do not walk
+        // every open activity's view tree while sorting an ordinary HOME list.
         synchronized(latest){latest.put(mode,new ArrayList<>(source));}
         Map<String,Integer> ranks=ranks(mode);
         Set<String> pinned=prefs().getStringSet("pins:"+Math.abs(mode),Collections.emptySet());JSONObject labels=visibleLabels(mode);

@@ -13,6 +13,20 @@ public final class HiddenDroppedThreads {
     private static volatile int legacyHistoryModeState;
     private static final Map<String,Boolean> nativeStatus=new LinkedHashMap<>();
     private static final List<Original> originals=new ArrayList<>();
+    private static final android.os.Handler MAIN=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Map<List<?>,FilterPass> passes=new IdentityHashMap<>();
+    private static boolean clearPosted;
+    private static final class FilterPass {
+        final List<?> identities,result;final int mode,flags;
+        FilterPass(List<?> source,List<?> result,int mode,int flags){
+            identities=new ArrayList<>(source);this.result=result;this.mode=mode;this.flags=flags;
+        }
+        boolean matches(List<?> source,int m,int f){
+            if(mode!=m||flags!=f||identities.size()!=source.size())return false;
+            Iterator<?> it=identities.iterator();for(Object row:source)if(row!=it.next())return false;
+            return true;
+        }
+    }
     private static final class Original {
         final java.lang.ref.WeakReference<Object> wrapper;final int mode;List<?> source;
         Original(Object w,List<?> s,int m){wrapper=new java.lang.ref.WeakReference<>(w);source=s;mode=m;}
@@ -157,6 +171,16 @@ public final class HiddenDroppedThreads {
     }
     static List<?> filter(List<?> source,int mode,boolean active){
         if(source==null||!target(mode)||!active)return source;
+        if(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper())return filterRows(source,mode);
+        int flags=Math.abs(mode)==104?(option(SENT)?1:0)|(option(DRAFTS)?2:0):0;
+        FilterPass pass=passes.get(source);
+        if(pass!=null&&pass.matches(source,mode,flags))return pass.result;
+        List<?> result=filterRows(source,mode);
+        if(passes.size()<16)passes.put(source,new FilterPass(source,result,mode,flags));
+        if(!clearPosted){clearPosted=true;MAIN.post(()->{passes.clear();clearPosted=false;});}
+        return result;
+    }
+    private static List<?> filterRows(List<?> source,int mode){
         try{
             Context context=Haiagaru.applicationContextForExtension();
             boolean posted = Math.abs(mode) == 104;

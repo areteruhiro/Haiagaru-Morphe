@@ -34,7 +34,7 @@ final class BakusaiCatalogue {
             topics.putIfAbsent(topic.id, topic);
         }
         String next = null;
-        if (number < 15 && topics.size() < limit && topics.size() > before) {
+        if (number < 100 && topics.size() < limit && topics.size() > before) {
             for (Element anchor : document.select("a[href*=/thr_tl/][href*=p=]")) {
                 String url = anchor.absUrl("href");
                 try {

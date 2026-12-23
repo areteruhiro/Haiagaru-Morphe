@@ -106,6 +106,60 @@ public final class GlobalSearchHome {
             return true;
         }
     }
+
+    /** Read the query belonging to this HOME, including on split screen. UI thread only. */
+    static String visibleQuery(Object fragment) {
+        if (fragment == null || Looper.myLooper() != Looper.getMainLooper()) return null;
+        Activity activity = Haiagaru.toolbarActivity(fragment);
+        if (activity == null) return null;
+        String query = filterText(homeToolbar(fragment, activity));
+        return query == null || query.trim().isEmpty() ? null : query;
+    }
+
+    /** Search action rows carry the native query even when HOME has other rows. */
+    static boolean hasQueryRows(List<?> rows, String query) {
+        Context context = Haiagaru.applicationContextForExtension();
+        if (rows == null || context == null) return false;
+        try {
+            Type t = type(context);
+            for (Object row : rows) {
+                if (!t.row.isInstance(row)) continue;
+                Object value = t.queryField.get(row);
+                if (!(value instanceof String) || ((String)value).trim().isEmpty()
+                        || query != null && !query.equals(value)) continue;
+                String kind = ((Enum<?>) t.enumField.get(row)).name();
+                if ("LOCAL".equals(kind) || "FF2CH".equals(kind)) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    static String queryInRows(List<?> rows) {
+        Context context=Haiagaru.applicationContextForExtension();
+        if(rows==null||context==null)return null;
+        try {
+            Type t=type(context);
+            for(Object row:rows)if(t.row.isInstance(row)){
+                String kind=((Enum<?>)t.enumField.get(row)).name();
+                Object query=t.queryField.get(row);
+                if(("LOCAL".equals(kind)||"FF2CH".equals(kind)) && query instanceof String
+                        && !((String)query).trim().isEmpty())return (String)query;
+            }
+        }catch(Exception ignored){}
+        return null;
+    }
+
+    static boolean isVisibleQuery(String query) {
+        if(query==null||Looper.myLooper()!=Looper.getMainLooper())return false;
+        for(WeakReference<Object> ref:new ArrayList<>(HOMES)){
+            Object home=ref.get();
+            try {
+                if(home!=null && Boolean.TRUE.equals(home.getClass().getMethod("isResumed").invoke(home))
+                        && query.equals(visibleQuery(home)))return true;
+            }catch(ReflectiveOperationException ignored){}
+        }
+        return false;
+    }
     public static List<?> rows(List<?> input){
         Context c=Haiagaru.applicationContextForExtension();
         if(input==null||c==null)return input;
