@@ -1,3 +1,18 @@
+# Haiagaru v1.85.0-dev.9 (2026-12-23)
+
+### 修正
+
+- afi.clickのVIP専用メニューとVIP・5ch・PINK複合メニューを取り込み、案内リンクと重複を除外。カテゴリを保持。
+- 242版で未読スレを更新した際にキーワード順が★順に変わる経路を修正。並び順ごとにキーワードを保持し、設定変更も反映。
+- 191／226／242版へのパッチ適用を確認。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.85.0-dev.8 (2026-12-23)
 
 ### 修正
