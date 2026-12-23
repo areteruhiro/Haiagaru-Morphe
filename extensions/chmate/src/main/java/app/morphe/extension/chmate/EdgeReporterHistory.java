@@ -217,7 +217,8 @@ public final class EdgeReporterHistory {
                 || !"THREAD".equals(((Enum<?>) type).name()) || !EdgeReporterId.isBoard(board)) return false;
         final String resolvedTitle = resolveTitle(board, title);
         String suffix = EdgeReporterId.suffix(resolvedTitle);
-        if (suffix == null || activity.isFinishing()) return false;
+        boolean kenmo = KenmoArchiveSearch.board(board) != null && ReporterSearchUi.enabled();
+        if (suffix == null && !kenmo || activity.isFinishing()) return false;
         final Method entry;
         try {
             String version=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName;
@@ -236,15 +237,19 @@ public final class EdgeReporterHistory {
             Log.w("HaiagaruReporter", "NG editor unavailable", error);
             return false;
         }
-        boolean partial = "edge:liveedge".equals(EdgeReporterId.scope(board)) && suffix.matches("\\[[A-Za-z0-9+/.]{8}★\\]");
-        List<String> choices = reporterActions(reporterButton(board) + "  " + suffix, partial);
+        boolean partial = suffix != null && "edge:liveedge".equals(EdgeReporterId.scope(board)) && suffix.matches("\\[[A-Za-z0-9+/.]{8}★\\]");
+        List<String> choices = suffix == null ? new ArrayList<>()
+                : reporterActions(reporterButton(board) + "  " + suffix, partial);
+        if (kenmo) choices.add(KenmoArchiveSearch.ACTION);
+        int kenmoIndex = choices.indexOf(KenmoArchiveSearch.ACTION);
         int searchIndex = choices.indexOf(ReporterSearchUi.ACTION);
         choices.add("スレタイでNG");
         new HaiagaruDialog.Builder(activity).setTitle("NGThreadに追加")
                 .setItems(choices.toArray(new String[0]), (dialog, which) -> {
-                    if (which == 0 || partial && (which == 1 || which == 2)) {
+                    if (suffix != null && (which == 0 || partial && (which == 1 || which == 2))) {
                         confirm(activity, suffix, board, resolvedTitle, which, () -> {}); return;
                     }
+                    if (which == kenmoIndex) { KenmoArchiveSearch.show(activity, board, resolvedTitle, suffix); return; }
                     if (which == searchIndex) { ReporterSearchUi.show(activity,suffix.substring(1,suffix.length()-2)); return; }
                     try {
                         OPENING.set(true);
@@ -273,11 +278,19 @@ public final class EdgeReporterHistory {
             Object board = NativeFields.find(fragment.getClass(),"f").get(fragment);
             if (!EdgeReporterId.isBoard(board)) return;
             EditText input = findInput(root);
-            if (input == null || editorSuffix(board,input.getText().toString()) == null
-                    || !(input.getParent() instanceof ViewGroup)) return;
+            if (input == null || !(input.getParent() instanceof ViewGroup)) return;
             ViewGroup parent = (ViewGroup) input.getParent();
             String suffix = editorSuffix(board,input.getText().toString());
             Activity activity = (Activity) fragment.getClass().getMethod("getActivity").invoke(fragment);
+            boolean kenmo = KenmoArchiveSearch.board(board) != null && ReporterSearchUi.enabled();
+            if (kenmo) {
+                Button search = new Button(root.getContext());
+                search.setText(KenmoArchiveSearch.ACTION);
+                search.setOnClickListener(v -> KenmoArchiveSearch.show(activity, board,
+                        resolveTitle(board,input.getText().toString()), suffix));
+                parent.addView(search,parent.indexOfChild(input)+1);
+            }
+            if (suffix == null) return;
             boolean partial = "edge:liveedge".equals(EdgeReporterId.scope(board)) && suffix.matches("\\[[A-Za-z0-9+/.]{8}★\\]");
             List<String> labels = reporterActions(reporterButton(board), partial);
             int searchIndex = labels.indexOf(ReporterSearchUi.ACTION);
@@ -290,7 +303,7 @@ public final class EdgeReporterHistory {
                         try{fragment.getClass().getMethod("dismiss").invoke(fragment);}catch(ReflectiveOperationException ignored){}
                     });
                 });
-                parent.addView(button,parent.indexOfChild(input)+1+i);
+                parent.addView(button,parent.indexOfChild(input)+1+i+(kenmo?1:0));
             }
         } catch (ReflectiveOperationException error) {
             Log.w("HaiagaruReporter", "Unable to add reporter shortcut", error);

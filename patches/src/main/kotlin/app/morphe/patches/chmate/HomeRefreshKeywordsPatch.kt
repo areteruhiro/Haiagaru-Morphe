@@ -23,6 +23,16 @@ internal fun BytecodePatchContext.patchHomeRefreshKeywords(version:String){
         move-object/from16 v2, p6
         invoke-static {v0, v1, v2}, Lapp/morphe/extension/chmate/HomeRefreshKeywords;->observe(Ljava/lang/Object;ILjava/util/List;)V
     """.trimIndent())
+    // Preserve the native sort index for each HOME tab when another tab opens.
+    // v0..v2 are locals at method entry; p0/p1/p2 are sorter, tab ID and index.
+    method.addInstructions(0,"""
+        move-object/from16 v0, p0
+        move/from16 v1, p1
+        move/from16 v2, p2
+        invoke-static {v0, v1, v2}, Lapp/morphe/extension/chmate/HomeTabSort;->modern(Ljava/lang/Object;II)I
+        move-result v0
+        move/16 p2, v0
+    """.trimIndent())
     // The settings flow carries the filtered keyword list, including null when
     // the user removes the last keyword. Record it even if sorting is skipped.
     val settings=mutableClassDefBy("Ljp/syoboi/a2chMate/ui/home/HomeViewModel\$5\$1;").methods.single {

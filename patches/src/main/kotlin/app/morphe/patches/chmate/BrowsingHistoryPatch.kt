@@ -83,8 +83,11 @@ internal fun BytecodePatchContext.patchGroupedBrowsingHistory(version: String) {
             ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList())))
         val invoke = if(original.accessFlags and 2 != 0) "invoke-direct/range" else "invoke-virtual/range"
         wrapper.addInstructions(0, """
+            invoke-static {p0, p1, p2}, Lapp/morphe/extension/chmate/HomeTabSort;->legacyEnter(Ljava/lang/Object;IZ)Z
+            move-result p2
             invoke-static/range {p0 .. p1}, $HISTORY->prepareLegacy(Ljava/lang/Object;I)V
             $invoke {p0 .. p2}, $renamed
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/HomeTabSort;->legacyExit(Ljava/lang/Object;I)V
             invoke-static/range {p0 .. p1}, $HISTORY->applyLegacy(Ljava/lang/Object;I)V
             return-void
         """.trimIndent())

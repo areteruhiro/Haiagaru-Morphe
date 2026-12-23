@@ -312,7 +312,7 @@ final class UpdateHistory {
             case FUTABA: addSite(content, activity, "futaba"); break;
             case ANIMAN: addSite(content, activity, "animanch"); break;
             case REPORTER_SEARCH:
-                toggle(content, activity, FeatureSwitches.prefs(activity), ReporterSearchUi.ACTION,
+                toggle(content, activity, FeatureSwitches.prefs(activity), ReporterSearchUi.SETTING,
                         ReporterSearchUi.ENABLED, true, null); break;
             case REPORTER_MENU:
                 toggle(content, activity, FeatureSwitches.prefs(activity), "エッヂ・オルグ板の記者IDをレスメニューに表示",

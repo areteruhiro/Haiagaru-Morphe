@@ -49,14 +49,37 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferences.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
-        // Set match-parent before attaching or composing. activity-compose creates
-        // a wrap-content root, which API 26 measures as 0x0 on the first pass.
+        // Keep a native recovery control available while Compose initializes.
+        val host = android.widget.FrameLayout(this)
         val content = ComposeView(this).apply {
-            layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT)
-            setContent { HaiagaruUi.Theme { screen.Content() } }
+            layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
         }
-        setContentView(content)
+        val recovery = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setBackgroundColor(HaiagaruUi.toolTabHeaderColors(this@HaiagaruSettingsActivity)[0])
+        }
+        recovery.addView(android.widget.TextView(this).apply { text = "設定を読み込み中…" })
+        recovery.addView(android.widget.Button(this).apply {
+            text = "ChMate UIで設定を開く"
+            setOnClickListener {
+                SettingsAppearance.useChMate(this@HaiagaruSettingsActivity)
+                startActivity(NativeToolTabs.settingsIntent(this@HaiagaruSettingsActivity))
+                finish()
+            }
+        })
+        host.addView(content)
+        host.addView(recovery, android.widget.FrameLayout.LayoutParams(-1, -1))
+        content.setContent {
+            HaiagaruUi.Theme { screen.Content() }
+            SideEffect {
+                content.post {
+                    if (content.width > 0 && content.height > 0 && content.hasComposition)
+                        host.removeView(recovery)
+                }
+            }
+        }
+        setContentView(host)
         gestures = HaiagaruSettingsGestures(this, window.decorView,
             { onBackPressedDispatcher.onBackPressed() }, { screen.top() }, { screen.bottom() }).also { it.setCloseAction { finish() } }
         if (savedInstanceState == null) window.decorView.post {

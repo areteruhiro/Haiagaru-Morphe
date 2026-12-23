@@ -3365,7 +3365,12 @@ public final class Haiagaru {
         for (int depth = 0; depth < 4 && current.getParent() instanceof ViewGroup; depth++) {
             ViewGroup container = (ViewGroup) current.getParent();
             if (AdContainerSafety.isScreenHost(container.getClass(), container.getId())) return;
+            // An ad may be the only measured child while the rest of the
+            // screen is still being attached. Never collapse a screen-sized
+            // ancestor or a generic framework container.
             String name = container.getClass().getName();
+            if (container.getHeight() <= 0 || container.getHeight() > dp(container.getContext(), 200)
+                    || name.startsWith("android.") || name.startsWith("androidx.")) return;
             if (name.contains("RecyclerView") || name.contains("AbsListView")
                     || name.contains("ScrollView")) {
                 return;
@@ -3470,7 +3475,9 @@ public final class Haiagaru {
             // A previously measured ad may remain GONE while its wrapper is expanded on resume.
             if(measured)try{collapseAdContainer(view,true);}catch(RuntimeException error){Log.w(LOG_TAG,"Unable to collapse resumed ad container",error);}
             lastStamp=layoutStamp(view);
-            return before==lastStamp;
+            // Never cancel the window's draw. Several ad SDKs restore layout
+            // parameters during traversal; cancelling here can starve all frames.
+            return true;
         }
         private static long layoutStamp(View view){
             long stamp=1;
@@ -3503,28 +3510,10 @@ public final class Haiagaru {
     }
 
     private static boolean scanHomeBanner(View root) {
-        ViewGroup rootGroup = (ViewGroup) root;
-        if (hideRememberedAdViews(rootGroup)) return true;
-
-        ViewGroup container = rootGroup.getChildCount() > 0
-                && rootGroup.getChildAt(0) instanceof ViewGroup
-                ? (ViewGroup) rootGroup.getChildAt(0)
-                : rootGroup;
-
-        int frameLayoutHit = 0;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            View child = container.getChildAt(i);
-            if (child instanceof FrameLayout) {
-                frameLayoutHit++;
-                if (frameLayoutHit == 2) {
-                    rememberAdClass(child);
-                    hideAdView(child);
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        // Child order changes as fragments, toolbars and restored state attach.
+        // A FrameLayout's position cannot identify an ad. Only match the
+        // version's known ad class (or an explicitly configured class).
+        return hideRememberedAdViews(root);
     }
 
     /** Only the identified 191 ad view is safe to hide across arbitrary Fragments. */
@@ -4163,7 +4152,7 @@ public final class Haiagaru {
         Switch edgeReporterBoardList=addSwitch(search,activity,
                 text(EdgeReporterOptions.BOARD_LABEL,"Edge reporter IDs: board thread list"),EdgeReporterOptions.board());
         Switch reporterSearchEnabled = addSwitch(search, activity,
-                ReporterSearchUi.ACTION + "を有効にする", ReporterSearchUi.enabled());
+                ReporterSearchUi.SETTING, ReporterSearchUi.enabled());
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterId, EdgeReporterOptions.MENU);
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterBoardList, EdgeReporterOptions.BOARD);
         Button reporterSearch = new Button(activity);
@@ -4616,7 +4605,15 @@ public final class Haiagaru {
 
         live.toggle(removeMonaKey,"removeMonaKey");live.string(cookieClass,"cookieClass");
         live.string(monaKeyFile,"prefMonaKeyFile");live.string(monaKeyName,"prefMonaKeyName");
-        live.string(adClass,"adClass");live.toggle(chtoio,"chtoio");
+        live.string(adClass,"adClass");
+        adClass.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                preferences.edit().putBoolean("adClassExplicit",true).apply();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        live.toggle(chtoio,"chtoio");
         live.toggle(forceHttps,"forceHttps",()->HttpsTransport.setEnabled(forceHttps.isChecked()));
         live.toggle(update191ProgressSetting,"optimize191UpdateProgress");
         live.toggle(update191ConnectSetting,"fast191UpdateConnect");
@@ -5915,12 +5912,6 @@ public final class Haiagaru {
                 : configured;
     }
 
-    private static void rememberAdClass(View view) {
-        Context context = view.getContext();
-        if (context == null) return;
-        preferences(context).edit().putString("adClass", view.getClass().getName()).apply();
-    }
-
     private static boolean hideRememberedAdViews(View view) {
         SharedPreferences preferences = preferencesOrNull();
         String savedClass = preferences == null
@@ -5975,18 +5966,15 @@ public final class Haiagaru {
 
     private static String configuredAdClass(SharedPreferences preferences) {
         String savedClass = preferences.getString("adClass", null);
-        if (savedClass == null || savedClass.trim().isEmpty()) return defaultAdClass();
-
-        // A downgrade/upgrade keeps SharedPreferences. Migrate only our built-in
-        // obfuscated defaults; an explicitly entered custom class is preserved verbatim.
-        if ((AD_CLASS_191.equals(savedClass)
-                || AD_CLASS_241.equals(savedClass)
-                || AD_CLASS_242.equals(savedClass)
-                || AD_CLASS_243.equals(savedClass))
-                && !classExists(savedClass)) {
-            return defaultAdClass();
-        }
-        return savedClass;
+        // Older builds also wrote this preference automatically based on child
+        // position. Such values may identify the entire screen. Ignore them
+        // unless the user explicitly edited the class setting.
+        if (savedClass == null || savedClass.trim().isEmpty()
+                || !preferences.getBoolean("adClassExplicit", false)) return defaultAdClass();
+        savedClass = savedClass.trim();
+        if (savedClass.startsWith("android.") || savedClass.startsWith("androidx.")
+                || savedClass.equals("com.android.internal.policy.DecorView")) return defaultAdClass();
+        return classExists(savedClass) ? savedClass : defaultAdClass();
     }
 
     private static boolean supportsLegacyChMatePlus(Context context) {
