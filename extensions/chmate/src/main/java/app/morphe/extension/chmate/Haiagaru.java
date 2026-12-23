@@ -4121,6 +4121,12 @@ public final class Haiagaru {
         Switch hideDroppedThreadsSwitch=addSwitch(lists,activity,
                 "未読・履歴・スレのタブでDAT落ちスレを非表示（ログは削除しない）",
                 SettingsProfiles.rowValue(preferences, HiddenDroppedThreads.KEY, false));
+        Switch threadVisibility=addSwitch(lists,activity,UnreadThreadVisibility.SETTING,UnreadThreadVisibility.enabled());
+        new LiveSettings(FeatureSwitches.prefs(activity), BrowsingHistory::refreshThreadVisibility)
+                .toggle(threadVisibility,UnreadThreadVisibility.ENABLED);
+        Switch tabSortMemory=addSwitch(lists,activity,HomeTabSort.SETTING,HomeTabSort.enabled());
+        new LiveSettings(FeatureSwitches.prefs(activity), () -> {})
+                .toggle(tabSortMemory,HomeTabSort.ENABLED);
         Switch deleteReadLongPress = addSwitch(behavior, activity,
                 text("更新ボタン長押しで既読スレを削除", "Delete read threads by long-pressing Refresh"),
                 SettingsProfiles.rowValue(preferences, DeleteReadThreads.LONG_PRESS_KEY, true));
@@ -4153,6 +4159,12 @@ public final class Haiagaru {
                 text(EdgeReporterOptions.BOARD_LABEL,"Edge reporter IDs: board thread list"),EdgeReporterOptions.board());
         Switch reporterSearchEnabled = addSwitch(search, activity,
                 ReporterSearchUi.SETTING, ReporterSearchUi.enabled());
+        Switch kenmoTitle=addSwitch(search,activity,KenmoArchiveSearch.TITLE_SETTING,KenmoArchiveSearch.titleEnabled());
+        Switch kenmoId=addSwitch(search,activity,KenmoArchiveSearch.ID_SETTING,KenmoArchiveSearch.idEnabled());
+        kenmoTitle.setTag(SettingsSection.KEYWORDS_TAG,ReporterSearchUi.SEARCH_WORDS);
+        kenmoId.setTag(SettingsSection.KEYWORDS_TAG,ReporterSearchUi.SEARCH_WORDS);
+        new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(kenmoTitle,KenmoArchiveSearch.TITLE_ENABLED);
+        new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(kenmoId,KenmoArchiveSearch.ID_ENABLED);
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterId, EdgeReporterOptions.MENU);
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(edgeReporterBoardList, EdgeReporterOptions.BOARD);
         Button reporterSearch = new Button(activity);

@@ -11,6 +11,9 @@ import java.util.Map;
 
 /** A user-selected thread stays in ChMate's store but is omitted from HOME's Unread projection. */
 final class UnreadThreadVisibility {
+    static final String ENABLED="threadScreenVisibilityEnabled";
+    static final String SETTING="スレを一覧から非表示にする機能";
+    static boolean enabled(){return FeatureSwitches.enabled(ENABLED,true);}
     private static final int UNREAD = 101;
     private static final String PREFS = "haiagaru.unread-thread-visibility";
 
@@ -19,6 +22,7 @@ final class UnreadThreadVisibility {
     }
 
     static Runnable screenAction(Activity activity, Object info, String url, String title) {
+        if(!enabled())return null;
         try {
             String row = RefreshTargets.menuKey(activity, info);
             if (row == null) return null;
@@ -79,6 +83,7 @@ final class UnreadThreadVisibility {
     }
 
     static List<?> filter(List<?> rows, int mode) {
+        if(!enabled())return rows;
         String scope = scope(mode);
         if (scope == null || rows == null || rows.isEmpty()) return rows;
         boolean posted = "posted:".equals(scope);

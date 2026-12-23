@@ -7,6 +7,9 @@ import java.util.WeakHashMap;
 
 /** Remember the native HOME sort index separately for each tab. */
 public final class HomeTabSort {
+    static final String ENABLED="homeTabSortMemoryEnabled";
+    static final String SETTING="HOMEの各タブで並び順を記憶する";
+    static boolean enabled(){return FeatureSwitches.enabled(ENABLED,true);}
     private static final class Selection {
         int mode, input, effective;
     }
@@ -32,6 +35,7 @@ public final class HomeTabSort {
 
     /** Called at the legacy tab entry, before ChMate optionally cycles the sort. */
     public static synchronized boolean legacyEnter(Object fragment,int rawMode,boolean toggle){
+        if(!enabled())return toggle;
         int mode=Math.abs(rawMode);
         if(fragment==null||!tab(mode))return toggle;
         Selection state=LEGACY.get(fragment);
@@ -50,6 +54,7 @@ public final class HomeTabSort {
         }catch(Exception e){Log.w("Haiagaru","Unable to restore HOME sort",e);return toggle;}
     }
     public static synchronized void legacyExit(Object fragment,int rawMode){
+        if(!enabled())return;
         int mode=Math.abs(rawMode);
         if(fragment==null||!tab(mode))return;
         try{
@@ -73,6 +78,7 @@ public final class HomeTabSort {
 
     /** The modern sorter takes the tab ID and the native sort index separately. */
     public static synchronized int modern(Object sorter,int rawMode,int index){
+        if(!enabled())return index;
         int mode=Math.abs(rawMode);
         if(sorter==null||!tab(mode)||index<0||index>=16)return index;
         Selection state=MODERN.get(sorter);
@@ -89,6 +95,7 @@ public final class HomeTabSort {
     }
 
     public static synchronized void modernChoice(int rawMode,int index){
+        if(!enabled())return;
         int mode=Math.abs(rawMode);
         if(tab(mode)&&index>=0&&index<16)save("242",mode,index);
     }
