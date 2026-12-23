@@ -1,3 +1,20 @@
+# Haiagaru v1.85.0-dev.10 (2026-12-23)
+
+### 修正
+
+- 未読タブなどへ戻る際に、各タブで最後に選んだ並び順を復元します。
+- したらば等の画面が広告領域と誤判定されて黒・白になる問題を修正します。
+- 設定とローカルバックアップの画面表示を改善します。
+- オルグの過去ログ検索を追加します。
+- 191／226／242版に対応します。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.85.0-dev.9 (2026-12-23)
 
 ### 修正
