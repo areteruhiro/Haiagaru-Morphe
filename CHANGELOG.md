@@ -1,3 +1,17 @@
+# Haiagaru v1.85.0-dev.11 (2026-12-23)
+
+### 修正
+
+- 242版のレスメニューに「このスレで非表示」を追加しました。
+- 選択したレスだけをスレ内で非表示にします。191／226版にも同じ操作を追加しました。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.85.0-dev.10 (2026-12-23)
 
 ### 修正
