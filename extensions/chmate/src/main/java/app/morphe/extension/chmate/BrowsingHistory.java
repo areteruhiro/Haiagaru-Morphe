@@ -274,11 +274,13 @@ public final class BrowsingHistory {
         input=withoutArchivedThreads(GlobalSearchHome.rows(input),mode,legacy);
         if(HiddenDroppedThreads.historyMode(mode))input=withoutRecentlyDeleted(input);
         input=HiddenDroppedThreads.filter(input,mode);
+        // HOME search can publish thread rows too. Apply the same per-list
+        // visibility scope before taking the search ordering shortcut.
+        input=UnreadThreadVisibility.filter(input, mode);
         if (search) return HomeThreadOrder.applyModernSearch(input, mode);
-        input = UnreadThreadVisibility.filter(input, mode);
-        // Native HOME IDs: 101 = unread, 103 = browsing history, 104 = posted.
+        // Native HOME IDs: 100 = browsing history, 101 = unread, 104 = posted.
         // Never override unread sorting (including its native board-sort option).
-        if (input == null || Math.abs(mode) != 103 || !enabled()) return HomeThreadOrder.apply(input,mode,batch);
+        if (input == null || !HiddenDroppedThreads.historyMode(mode) || !enabled()) return HomeThreadOrder.apply(input,mode,batch);
         try {
             BrowsingHistoryOrder.Access<Object> access = new BrowsingHistoryOrder.Access<Object>() {
                 @Override public String board(Object row) throws Exception {

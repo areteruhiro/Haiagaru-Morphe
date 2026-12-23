@@ -8,9 +8,7 @@ import java.util.*;
 public final class HiddenDroppedThreads {
     static final String KEY="hideDroppedHomeThreads";
     static final String DRAFTS="hideDroppedDrafts",SENT="hideDroppedSent";
-    // Legacy 191/226 HOME uses mode 100 for browsing history. 242+ uses
-    // 100 for the all/favorites screen and 103 for browsing history.
-    private static volatile int legacyHistoryModeState;
+    // All supported HOME implementations use 100 for browsing history.
     private static final Map<String,Boolean> nativeStatus=new LinkedHashMap<>();
     private static final List<Original> originals=new ArrayList<>();
     private static final android.os.Handler MAIN=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -34,16 +32,7 @@ public final class HiddenDroppedThreads {
     static boolean option(String key){Context c=Haiagaru.applicationContextForExtension();return c!=null&&c.getSharedPreferences(WacchoiSearchOptions.PREFS,0).getBoolean(key,false);}
     static boolean enabled(){return option(KEY);}
     static boolean anyEnabled(){return enabled()||option(DRAFTS)||option(SENT);}
-    private static boolean legacyHistoryMode100(){
-        int state=legacyHistoryModeState;if(state!=0)return state==1;
-        Context context=Haiagaru.applicationContextForExtension();if(context==null)return false;
-        try{
-            String version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
-            boolean legacy=version!=null&&(version.startsWith("0.8.10.191")||version.startsWith("0.8.10.226"));
-            synchronized(HiddenDroppedThreads.class){if(legacyHistoryModeState==0)legacyHistoryModeState=legacy?1:2;return legacyHistoryModeState==1;}
-        }catch(Exception ignored){return false;}
-    }
-    static boolean historyMode(int mode){int id=Math.abs(mode);return id==103||(id==100&&legacyHistoryMode100());}
+    static boolean historyMode(int mode){return Math.abs(mode)==100;}
     static boolean active(int mode){return Math.abs(mode)==104?option(DRAFTS)||option(SENT):enabled();}
     static boolean target(int mode){int id=Math.abs(mode);return id==101||id==102||id==104||historyMode(mode);}
     static Object postData(Object row)throws Exception{

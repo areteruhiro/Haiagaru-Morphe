@@ -834,7 +834,7 @@ public final class HomeThreadOrder {
     }
 
     private static void labelTargets(Activity activity,int origin,String name){
-        int[] modes={103,104,102,101};
+        int[] modes={100,104,102,101};
         String[] titles={"閲覧履歴","書き込み履歴","スレ","未読"};
         String setting="labelTargets:"+origin+":"+name;
         Set<String> selected=new HashSet<>(prefs().getStringSet(setting,Collections.singleton(Integer.toString(origin))));

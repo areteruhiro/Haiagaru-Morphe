@@ -1636,6 +1636,56 @@ public final class Haiagaru {
     }
 
     /** Adjust only a fully fitting list, after ChMate restores its scroll anchor. */
+    public static void installLegacyShortThreadAlignment(View root) {
+        if (root == null) return;
+        if (root instanceof android.view.ViewGroup) {
+            boolean recycler = false;
+            for (Class<?> type = root.getClass(); type != null; type = type.getSuperclass()) {
+                if ("androidx.recyclerview.widget.RecyclerView".equals(type.getName())) {
+                    recycler = true; break;
+                }
+            }
+            if (recycler) {
+                android.view.ViewGroup list = (android.view.ViewGroup) root;
+                android.view.ViewTreeObserver.OnPreDrawListener listener = () -> {
+                    SharedPreferences settings = preferencesOrNull();
+                    if (settings != null && settings.getBoolean("topAlignShortThreads", false))
+                        alignShortList(list);
+                    return true;
+                };
+                root.getViewTreeObserver().addOnPreDrawListener(listener);
+                root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View view) {}
+                    @Override public void onViewDetachedFromWindow(View view) {
+                        if (view.getViewTreeObserver().isAlive())
+                            view.getViewTreeObserver().removeOnPreDrawListener(listener);
+                        view.removeOnAttachStateChangeListener(this);
+                    }
+                });
+                return;
+            }
+            android.view.ViewGroup group = (android.view.ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++)
+                installLegacyShortThreadAlignment(group.getChildAt(i));
+        }
+    }
+
+    private static void alignShortList(android.view.ViewGroup list) {
+        if (list == null || list.getChildCount() == 0 || list.canScrollVertically(-1)
+                || list.canScrollVertically(1)) return;
+        int top = Integer.MAX_VALUE, bottom = Integer.MIN_VALUE;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            top = Math.min(top, child.getTop());
+            bottom = Math.max(bottom, child.getBottom());
+        }
+        int available = list.getHeight() - list.getPaddingTop() - list.getPaddingBottom();
+        if (top <= list.getPaddingTop() || bottom - top > available) return;
+        int offset = list.getPaddingTop() - top;
+        for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).offsetTopAndBottom(offset);
+        list.invalidate();
+    }
+
     public static void alignShortThreadAfterLayout(Object layoutManager) {
         SharedPreferences settings = preferencesOrNull();
         if (settings == null || !settings.getBoolean("topAlignShortThreads", false)
@@ -1648,20 +1698,7 @@ public final class Haiagaru {
                             || !"androidx.recyclerview.widget.RecyclerView".equals(field.getType().getName())) continue;
                     field.setAccessible(true);
                     android.view.ViewGroup list = (android.view.ViewGroup) field.get(layoutManager);
-                    if (list == null || list.getChildCount() == 0 || list.canScrollVertically(-1)
-                            || list.canScrollVertically(1)) return;
-                    int top = Integer.MAX_VALUE;
-                    int bottom = Integer.MIN_VALUE;
-                    for (int i = 0; i < list.getChildCount(); i++) {
-                        android.view.View child = list.getChildAt(i);
-                        top = Math.min(top, child.getTop());
-                        bottom = Math.max(bottom, child.getBottom());
-                    }
-                    int available = list.getHeight() - list.getPaddingTop() - list.getPaddingBottom();
-                    if (top <= list.getPaddingTop() || bottom - top > available) return;
-                    int offset = list.getPaddingTop() - top;
-                    for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).offsetTopAndBottom(offset);
-                    list.invalidate();
+                    alignShortList(list);
                     return;
                 }
             }
@@ -4032,7 +4069,7 @@ public final class Haiagaru {
         behavior.addView(readingRecoveryHelp);
         live.toggle(readingRecovery, ReadingPosition.ENABLED);
         Switch topAlignShortThreads = null;
-        if (supportsModernThreadList(activity)) {
+        if (supportsThreadListAlignment(activity)) {
             topAlignShortThreads = addSwitch(
                     appearance, activity,
                     text("レスが少ないスレを上詰めで表示", "Align short threads to the top"),
@@ -4047,8 +4084,8 @@ public final class Haiagaru {
                                 "Use 191/226-style long-press auto-scroll"),
                         legacyAutoReloadEnabled()), LegacyAutoReload.KEY);
                 TextView modeHelp = new TextView(activity);
-                modeHelp.setText(text("オンでは末尾までスクロールしてから間隔を空けて更新します。この設定・通知音・スクロールしない設定の3つをオフにすると、242標準の長押し動作に戻ります。",
-                        "When on, scrolls to the bottom and waits before refreshing. Turn off this switch, the notification sound and keep-position switches to use 242's standard long-press behavior."));
+                modeHelp.setText(text("オンでは191／226と同じく、スクロール中も更新タイマーを動かします。この設定・通知音・スクロールしない設定の3つをオフにすると、242標準の長押し動作に戻ります。",
+                        "When on, the refresh timer runs while scrolling, as in 191/226. Turn off this switch, the notification sound and keep-position switches to use 242's standard long-press behavior."));
                 reload.addView(modeHelp);
                 live.toggle(addSwitch(reload, activity,
                         text("自動リロードの新着時にスクロールしない",
@@ -4060,8 +4097,8 @@ public final class Haiagaru {
                     Integer.toString(autoReloadIntervalSeconds()));
             autoReloadIntervalField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             TextView autoReloadHelp = new TextView(activity);
-            autoReloadHelp.setText(text("自動スクロールを長押しで開始／停止。現在位置からスクロールし、末尾で待って更新します。新着がない場合は間隔が延びます。板の更新制限を優先し、画面を離れると停止します。",
-                    "Long-press auto-scroll to start/stop. Scrolls from the current position, then waits at the bottom before reloading. Empty updates increase the interval. Board limits are respected; leaving the screen stops it."));
+            autoReloadHelp.setText(text("自動スクロールを長押しで開始／停止。スクロール中も前回の取得時刻から間隔を計り、更新します。新着がない更新が続くと間隔が延びます。画面を離れると停止します。",
+                    "Long-press auto-scroll to start/stop. The refresh timer runs from the last completed load, including while scrolling. Repeated empty updates increase the interval. Leaving the screen stops it."));
             reload.addView(autoReloadHelp);
             addAutoReloadSoundSettings(reload,activity,preferences,live);
         }
@@ -4285,7 +4322,7 @@ public final class Haiagaru {
                 text("投稿上限・残り文字数・行数・1行上限と超過部分を表示", "Show posting limits, remaining length and excess text"),
                 SettingsProfiles.rowValue(preferences, PostEditorLimits.KEY, true));
         live.toggle(postingLimits,PostEditorLimits.KEY);
-        if ("0.8.10.242 dev".equals(RuntimeVersion.get(activity))) {
+        if (Arrays.asList("0.8.10.191 dev", "0.8.10.226 dev", "0.8.10.242 dev").contains(RuntimeVersion.get(activity))) {
             live.toggle(addSwitch(layout, activity, HIDE_DEVICE_INFO_ONLY_WARNING_LABEL,
                     SettingsProfiles.rowValue(preferences, HIDE_DEVICE_INFO_ONLY_WARNING, true)),
                     HIDE_DEVICE_INFO_ONLY_WARNING);
@@ -4824,7 +4861,8 @@ public final class Haiagaru {
         Switch imageRotationButton = null;
         try {
             String version = chMateVersion;
-            if ("0.8.10.191 dev".equals(version) || "0.8.10.226 dev".equals(version)) {
+            if ("0.8.10.191 dev".equals(version) || "0.8.10.226 dev".equals(version)
+                    || "0.8.10.242 dev".equals(version)) {
                 imageRotationButton = addSwitch(layout, activity,
                         text("画像ビューアの回転操作", "Image viewer rotation"),
                         SettingsProfiles.rowValue(preferences, "imageViewerRotationButton", true));
@@ -4833,7 +4871,9 @@ public final class Haiagaru {
                                 "Put image rotation in overflow menu (off: show on screen)"),
                         SettingsProfiles.rowValue(preferences, ImageViewerRotationButton.MENU_KEY, true));
                 live.toggle(rotationInMenu, ImageViewerRotationButton.MENU_KEY);
-            } else if ("0.8.10.242 dev".equals(version)) {
+            }
+            if ("0.8.10.191 dev".equals(version) || "0.8.10.226 dev".equals(version)
+                    || "0.8.10.242 dev".equals(version)) {
                 Switch hideBottomActions = addSwitch(layout, activity,
                         ImageViewerRotationButton.HIDE_BOTTOM_ACTIONS_LABEL,
                         SettingsProfiles.rowValue(preferences, ImageViewerRotationButton.HIDE_BOTTOM_ACTIONS, false));
@@ -6007,12 +6047,13 @@ public final class Haiagaru {
         }
     }
 
-    private static boolean supportsModernThreadList(Context context) {
+    private static boolean supportsThreadListAlignment(Context context) {
         if (context == null) return false;
         try {
             String version = context.getPackageManager()
                     .getPackageInfo(context.getPackageName(), 0).versionName;
-            return "0.8.10.241".equals(version)
+            return "0.8.10.191 dev".equals(version) || "0.8.10.226 dev".equals(version)
+                    || "0.8.10.241".equals(version)
                     || "0.8.10.242 dev".equals(version)
                     || "0.8.10.243 dev".equals(version);
         } catch (Throwable error) {

@@ -45,13 +45,20 @@ public final class HomeTabSort {
             Object nativeState=legacyState(fragment);
             String field=legacyField(fragment), version=legacyVersion(fragment);
             int current=NativeFields.find(nativeState.getClass(),field).getInt(nativeState);
-            if(tab(state.mode))save(version,state.mode,current);
+            // The tab click can already have reset the native index. The
+            // previous index was saved by legacyExit before that reset.
             int next=read(version,mode,state.mode==0?current:0);
             NativeFields.find(nativeState.getClass(),field).setInt(nativeState,next);
             state.mode=mode;
             // A tab change must not be interpreted as tapping the active tab again.
             return false;
         }catch(Exception e){Log.w("Haiagaru","Unable to restore HOME sort",e);return toggle;}
+    }
+    public static int legacyTabIncrement(int current,int step){
+        return enabled()?current:current+step;
+    }
+    public static boolean legacyTabToggle(boolean nativeToggle){
+        return enabled()?false:nativeToggle;
     }
     public static synchronized void legacyExit(Object fragment,int rawMode){
         if(!enabled())return;

@@ -2557,6 +2557,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchSettingsSearchAliases(packageMetadata.versionName)
         patchLargeImageAlignment(packageMetadata.versionName)
         patchLegacyAutoReload(packageMetadata.versionName)
+        patchNativeAutoReloadMinimum(packageMetadata.versionName)
         patchAutoScrollControlColors(packageMetadata.versionName)
         patchXVideoAttachmentProjection()
         patchHissiExternalIntentBoundaries()
@@ -3952,6 +3953,30 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.patchXVideoAttachmentP
  * neither the forced sort nor the forced jump-to-bottom collector runs. */
 private fun BytecodePatchContext.patchPostEditorTextSize(version: String) {
     patchPostingIpWarning(version)
+    if (version == "0.8.10.191 dev" || version == "0.8.10.226 dev") {
+        val owner = if (version == "0.8.10.191 dev") "Lo/p9ExternalSyntheticLambda6;"
+            else "Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment;"
+        val warningId = if (version == "0.8.10.191 dev") 0x7f120195 else 0x7f100164
+        val sites = mutableClassDefBy(owner).methods.flatMap { method ->
+            if (method.returnType != "Z") emptyList() else
+                method.implementation?.instructions?.withIndex()?.filter {
+                    (it.value as? NarrowLiteralInstruction)?.narrowLiteral == warningId
+                }?.map { method to it }?.toList().orEmpty()
+        }
+        val (validator, site) = sites.single()
+        val scratch = (site.value as OneRegisterInstruction).registerA
+        check(site.value.opcode == Opcode.CONST && scratch < 16)
+        // Only bypass the device-info warning after the native empty-body checks.
+        validator.addInstructionsWithLabels(site.index, """
+            invoke-static {}, $EXTENSION->hideDeviceInfoOnlyWarning()Z
+            move-result v$scratch
+            if-eqz v$scratch, :native_device_info_warning_legacy
+            const/4 v$scratch, 0x1
+            return v$scratch
+            :native_device_info_warning_legacy
+            nop
+        """.trimIndent())
+    }
     if (version == "0.8.10.242 dev") {
         val editor = mutableClassDefBy("Ljp/syoboi/a2chMate/feature/resedit/ResEditFragment;")
         val validator = editor.methods.single {
@@ -4301,6 +4326,42 @@ private fun BytecodePatchContext.patchAutoScrollControlColors(version: String) {
     println("$version auto-scroll controls: native primary theme color (2 icons)")
 }
 
+/** Apply the same minimum interval setting to the native 191/226 timers. */
+private fun BytecodePatchContext.patchNativeAutoReloadMinimum(version: String) {
+    val old = version.contains("191")
+    if (!old && !version.contains("226")) return
+    val extension = "Lapp/morphe/extension/chmate/LegacyAutoReload;"
+    if (old) {
+        val timer = mutableClassDefBy("Lo/loadThirdPartyMediatedAd;").methods.single {
+            it.name == "c" && it.parameterTypes.map(CharSequence::toString) == listOf("J") && it.returnType == "V"
+        }
+        timer.addInstructionsWithLabels(0, """
+            invoke-static/range {p1 .. p2}, $extension->nativeMinimumMillis(J)J
+            move-result-wide p1
+        """.trimIndent())
+    } else {
+        val fragment = mutableClassDefBy("Ljp/syoboi/a2chMate/ui/reslist/ResListFragment;")
+        val start = fragment.methods.single {
+            it.name == "E" && it.parameterTypes.isEmpty() && it.returnType == "V"
+        }
+        val body = start.implementation!!.instructions.toList()
+        val stores = body.mapIndexedNotNull { index, instruction ->
+            val ref = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+            if (instruction.opcode == Opcode.IPUT_WIDE && ref?.definingClass == "Lo/accessgetAndroidLevel;"
+                && ref.name == "d") index else null
+        }
+        check(stores.size == 1 && stores.single() > 0)
+        val index = stores.single()
+        check(body[index - 1].opcode == Opcode.MOVE_RESULT_WIDE
+            && (body[index - 1] as OneRegisterInstruction).registerA == 0
+            && (body[index] as TwoRegisterInstruction).registerA == 0)
+        start.addInstructionsWithLabels(index, """
+            invoke-static {v0, v1}, $extension->nativeMinimumMillis(J)J
+            move-result-wide v0
+        """.trimIndent())
+    }
+}
+
 private fun BytecodePatchContext.patchLegacyAutoReload(version: String) {
     val v241 = when (version) {
         "0.8.10.241" -> true
@@ -4427,7 +4488,7 @@ private fun BytecodePatchContext.patchLegacyAutoReload(version: String) {
     }
     eventMethod.addInstructionsWithLabels(0,
         "invoke-static {p0, p1}, $extension->event(Ljava/lang/Object;Ljava/lang/Object;)V")
-    println("$version 226-style auto reload: current position, preserved sort, configurable bottom wait")
+    println("$version auto reload: native scrolling and timed refresh")
 }
 
 private fun BytecodePatchContext.patchLargeImageAlignment(version: String) {
@@ -4579,6 +4640,16 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.patchImageViewerBottom
 private fun app.morphe.patcher.patch.BytecodePatchContext.patchImageViewerRotationButton(
     versionName: String,
 ) {
+    if (versionName == "0.8.10.242 dev") {
+        val viewer = mutableClassDefBy("Lo/VN10;")
+        val created = viewer.methods.single {
+            it.name == "onViewCreated" && it.parameterTypes == listOf("Landroid/view/View;", "Landroid/os/Bundle;")
+        }
+        created.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/ImageViewerRotationButton;->installModern(Ljava/lang/Object;Landroid/view/View;)V
+        """.trimIndent())
+        return
+    }
     val targetImageView = when (versionName) {
         "0.8.10.191 dev" -> "o.qhbExternalSyntheticLambda0"
         "0.8.10.226 dev" -> "o.TTVideoLandingPageActivity4"
@@ -4985,6 +5056,17 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.patchTabletThreadHeade
 private fun app.morphe.patcher.patch.BytecodePatchContext.patchShortThreadTopAlignment(
     version: String,
 ) {
+    if (version == "0.8.10.191 dev" || version == "0.8.10.226 dev") {
+        val fragment = mutableClassDefBy(if (version == "0.8.10.191 dev") "Lo/pa;"
+            else "Ljp/syoboi/a2chMate/ui/reslist/ResListFragment;")
+        val created = fragment.methods.single {
+            it.name == "onViewCreated" && it.parameterTypes == listOf("Landroid/view/View;", "Landroid/os/Bundle;")
+        }
+        created.addInstructionsWithLabels(0, """
+            invoke-static/range {p1 .. p1}, $EXTENSION->installLegacyShortThreadAlignment(Landroid/view/View;)V
+        """.trimIndent())
+        return
+    }
     val layout = when (version) {
         "0.8.10.241" -> "b"
         "0.8.10.242 dev", "0.8.10.243 dev" -> "c"
