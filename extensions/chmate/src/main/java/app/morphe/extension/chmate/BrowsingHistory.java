@@ -77,7 +77,7 @@ public final class BrowsingHistory {
     private BrowsingHistory() { }
     static void initialize(Context value) { context = value.getApplicationContext(); }
     static boolean enabled() { return context != null && prefs().getBoolean("groupBrowsingHistoryByBoard", true); }
-    static int days() { return context == null ? 2 : Math.max(0, Math.min(36500, prefs().getInt("browsingHistoryDays", 2))); }
+    static int days() { return context == null ? 0 : Math.max(0, Math.min(36500, prefs().getInt("browsingHistoryDays", 0))); }
     private static SharedPreferences prefs() { return context.getSharedPreferences(PREFS, 0); }
     private static Field field(Object owner, String name) throws Exception {
         Field value = owner.getClass().getDeclaredField(name); value.setAccessible(true); return value;
@@ -302,8 +302,9 @@ public final class BrowsingHistory {
                 }
             };
             long cutoff = BrowsingHistoryOrder.cutoff(System.currentTimeMillis(), days(), TimeZone.getDefault());
-            List<?> ordered = legacy ? BrowsingHistoryOrder.arrange(input, access, cutoff)
-                    : groupWithinTimeHeadings(input, access, cutoff);
+            // Keep ChMate's native relative-time headings on 191/226 too. The
+            // flat legacy path used to drop those rows on every refresh.
+            List<?> ordered = groupWithinTimeHeadings(input, access, cutoff);
             return HomeThreadOrder.apply(ordered, mode);
         } catch (Exception error) {
             Log.w("Haiagaru", "Browsing history grouping left native list unchanged", error);

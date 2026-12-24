@@ -7,6 +7,7 @@ import android.os.Bundle
 /** Separate destinations share the validated backup backend. */
 class BackupSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        NativeThemeColors.applyActivityTheme(this)
         super.onCreate(savedInstanceState)
         val mega = intent.getBooleanExtra("mega", false)
         // The backup form already owns native controls and listeners. Render it

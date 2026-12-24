@@ -1,8 +1,8 @@
 // Exercise the actual native row identities used by the thread visibility menu and HOME.
 rpc.exports={test(){return new Promise((resolve,reject)=>Java.perform(()=>Java.scheduleOnMainThread(()=>{
- let prefs,settings,backup,oldEnabled,hadEnabled,key;try{
+ let prefs,settings,backup,oldEnabled,hadEnabled,key,localBackup;try{
   const app=Java.use('android.app.ActivityThread').currentApplication(),pkg=String(app.getPackageName());
-  if(!/^app\.haiagaru\.verify\.parityaudit(191|226|242)$/.test(pkg))throw Error('isolated package required');
+  if(!/^app\.haiagaru\.verify\.(parityaudit|bugfix)(191|226|242)$/.test(pkg))throw Error('isolated package required');
   const version=pkg.slice(-3),P='app.morphe.extension.chmate.',U=Java.use(P+'UnreadThreadVisibility'),R=Java.use(P+'RefreshTargets'),
     F=Java.use(P+'NativeFields'),Unsafe=Java.use('sun.misc.Unsafe');
   const uf=Unsafe.class.getDeclaredField('theUnsafe');uf.setAccessible(true);const unsafe=Java.cast(uf.get(null),Unsafe);
@@ -26,8 +26,34 @@ rpc.exports={test(){return new Promise((resolve,reject)=>Java.perform(()=>Java.s
   const keys=[key,'history:'+key,'threads:'+key];backup=keys.map(k=>[k,prefs.contains(k),String(prefs.getString(k,''))]);
   hadEnabled=settings.contains('threadScreenVisibilityEnabled');oldEnabled=settings.getBoolean('threadScreenVisibilityEnabled',true);
   settings.edit().putBoolean('threadScreenVisibilityEnabled',true).commit();
+  // Local boards may have no server (for example Android). The menu and
+  // the HOME projection must still use the same native BoardID.
+  const local=unsafe.allocateInstance(cls.forName('jp.syoboi.a2chMate.client.BBSUrlInfo',false,app.getClassLoader()));
+  field(local,names[1]).set(local,str.$new('android'));
+  field(local,names[2]).set(local,Long.valueOf('1790000001'));
+  if(version==='242')field(local,'h').setInt(local,1);
+  const localBoard=R.nativeBoard(local,version+' dev');
+  if(!localBoard)throw Error('local native board missing');
+  const localRow=unsafe.allocateInstance(cls.forName(type,false,app.getClassLoader()));
+  field(localRow,b).set(localRow,localBoard);field(localRow,id).setLong(localRow,1790000001);
+  const localKey=String(localBoard)+'\n1790000001';
+  if(String(keyMethod.invoke(null,Java.array('java.lang.Object',[localRow])))!==localKey)throw Error('local row identity mismatch');
+  let activity=null;
+  Java.choose('jp.syoboi.a2chMate.activity.HomeActivity',{onMatch(a){activity=Java.retain(a);},onComplete(){}});
+  if(!activity)throw Error('home activity missing');
+  const action=U.class.getDeclaredMethod('screenAction',Java.array('java.lang.Class',[
+    Java.use('android.app.Activity').class,Java.use('java.lang.Object').class,str.class,str.class]));
+  action.setAccessible(true);
+  if(!action.invoke(null,Java.array('java.lang.Object',[activity,local,null,str.$new('local audit')])))throw Error('local visibility action missing');
+  localBackup=[localKey,prefs.contains(localKey),String(prefs.getString(localKey,''))];
+  const localList=Java.use('java.util.ArrayList').$new();localList.add(localRow);
+  prefs.edit().putString(localKey,'audit').commit();
+  if(U.filter(localList,101).size()!==0)throw Error('local thread not hidden');
+  prefs.edit().remove(localKey).commit();
+  if(U.filter(localList,101).size()!==1)throw Error('local thread not restored');
   const list=Java.use('java.util.ArrayList').$new();list.add(row);const checks=[];
-  for(const [mode,prefix] of [[101,''],[100,'history:'],[102,'threads:']]){
+  const historyMode=version==='242'?103:100;
+  for(const [mode,prefix] of [[101,''],[historyMode,'history:'],[102,'threads:']]){
    prefs.edit().putString(prefix+key,'audit').commit();if(U.filter(list,mode).size()!==0)throw Error('not hidden in '+mode);
    prefs.edit().remove(prefix+key).commit();if(U.filter(list,mode).size()!==1)throw Error('not restored in '+mode);
    checks.push(mode);
@@ -47,7 +73,7 @@ rpc.exports={test(){return new Promise((resolve,reject)=>Java.perform(()=>Java.s
     Java.use('java.util.List').class,Java.use('java.lang.Integer').TYPE.value,batch,Java.use('java.lang.Boolean').TYPE.value]));
   transform.setAccessible(true);
   const Int=Java.use('java.lang.Integer'),Bool=Java.use('java.lang.Boolean'),List=Java.use('java.util.List');
-  for(const [mode,prefix] of [[101,''],[100,'history:'],[102,'threads:']]){
+  for(const [mode,prefix] of [[101,''],[historyMode,'history:'],[102,'threads:']]){
    prefs.edit().putString(prefix+key,'audit').commit();
    for(const legacy of [false,true]){
     const result=Java.cast(transform.invoke(null,Java.array('java.lang.Object',[source,Int.valueOf(mode),null,Bool.valueOf(legacy)])),List);
@@ -75,9 +101,10 @@ rpc.exports={test(){return new Promise((resolve,reject)=>Java.perform(()=>Java.s
    prefs.edit().remove(pk).commit();if(U.filter(postedList,104).size()!==1)throw Error('posted history not restored '+url);
   }
   for(const [pk,has,value] of postedKeys){if(has)prefs.edit().putString(pk,value).commit();else prefs.edit().remove(pk).commit();}
-  resolve({version,scopes:checks,postedScopes:postedKeys.length,searchProjectionChecks:checks.length*2,disabledRestores:true});
+  resolve({version,localBoard:true,scopes:checks,postedScopes:postedKeys.length,searchProjectionChecks:checks.length*2,disabledRestores:true});
  }catch(e){reject(Error(String(e.stack||e)));}finally{
   if(prefs&&backup){const edit=prefs.edit();for(const [k,has,value] of backup){if(has)edit.putString(k,value);else edit.remove(k);}edit.commit();}
+  if(prefs&&localBackup){const [k,has,value]=localBackup;const edit=prefs.edit();if(has)edit.putString(k,value);else edit.remove(k);edit.commit();}
   if(settings&&hadEnabled!==undefined){const edit=settings.edit();if(hadEnabled)edit.putBoolean('threadScreenVisibilityEnabled',oldEnabled);else edit.remove('threadScreenVisibilityEnabled');edit.commit();}
  }
 })));}};

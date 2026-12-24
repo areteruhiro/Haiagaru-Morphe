@@ -2156,6 +2156,7 @@ private val haiagaruBytecodePatch = bytecodePatch {
         patchNativeAaClassifier(packageMetadata.versionName)
         patchNativeUiTheme(packageMetadata.versionName)
         patchDeviceThemeSelection(packageMetadata.versionName)
+        patchComposeMotionDurationScale(packageMetadata.versionName)
         patchFavoriteThreads(packageMetadata.versionName)
         patchHomeRefreshKeywords(packageMetadata.versionName)
         patchNativeHomeStartup(packageMetadata.versionName)
@@ -6613,6 +6614,11 @@ val haiagaruPatch = resourcePatch(
                         setAndroidAttribute("host", "settings")
                     })
                 })
+            })
+            application.appendChild(document.createElement("activity").apply {
+                setAndroidAttribute("name", "app.morphe.extension.chmate.SettingsExportActivity")
+                setAndroidAttribute("exported", "false")
+                setAndroidAttribute("theme", "@android:style/Theme.Material.Light.NoActionBar")
             })
             application.appendChild(document.createElement("provider").apply {
                 setAndroidAttribute("name", "app.morphe.extension.chmate.SettingsShareProvider")

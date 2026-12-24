@@ -1,8 +1,10 @@
 package app.morphe.patches.chmate
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -100,4 +102,23 @@ internal fun BytecodePatchContext.patchDeviceThemeSelection(version: String) {
         }
     }
     check(found >= 2) { "$version native theme selection read sites changed" }
+}
+
+/** Skip Compose screen transitions that made HOME search feel laggy on 242. */
+internal fun BytecodePatchContext.patchComposeMotionDurationScale(version: String) {
+    if (version != "0.8.10.242 dev") return
+    val scale = mutableClassDefBy("Lo/onPostbackFailure;")
+    val getter = scale.methods.single {
+        it.name == "d" && it.parameterTypes.isEmpty() && it.returnType == "F"
+    }
+    val first = getter.implementation?.instructions?.firstOrNull()
+        ?: error("$version Compose motion scale getter is empty")
+    getter.addInstructionsWithLabels(0, """
+        invoke-static {}, Lapp/morphe/extension/chmate/FastUiAnimations;->enabled()Z
+        move-result v0
+        if-eqz v0, :native_scale
+        const/4 v0, 0x0
+        return v0
+    """.trimIndent(), ExternalLabel("native_scale", first))
+    println("$version Compose transition scale can be disabled from Haiagaru settings")
 }

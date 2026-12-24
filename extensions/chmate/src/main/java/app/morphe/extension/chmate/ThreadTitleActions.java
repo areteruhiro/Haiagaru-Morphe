@@ -27,6 +27,26 @@ public final class ThreadTitleActions {
         return null;
     }
 
+    private static Object nativeActionIcon(java.util.List<?> groups,Class<?> row,Field iconField)throws Exception{
+        java.util.ArrayDeque<Object> pendingGroups=new java.util.ArrayDeque<>();
+        java.util.IdentityHashMap<Object,Boolean> visited=new java.util.IdentityHashMap<>();
+        pendingGroups.add(groups);
+        while(!pendingGroups.isEmpty()){
+            Object current=pendingGroups.removeFirst();
+            if(visited.put(current,Boolean.TRUE)!=null)continue;
+            if(current instanceof Iterable){
+                for(Object item:(Iterable<?>)current){
+                    if(item==null)continue;
+                    if(row.isInstance(item)){
+                        Object icon=iconField.get(item);
+                        if(icon!=null)return icon;
+                    }else if(item instanceof Iterable)pendingGroups.addLast(item);
+                }
+            }
+        }
+        return null;
+    }
+
     /** Add the visibility action independently of optional title actions. */
     public static java.util.List<?> appendVisibility242(java.util.List<?> original){
         Object fragment=pending.get();if(fragment==null||original==null)return original;
@@ -44,10 +64,9 @@ public final class ThreadTitleActions {
             ClassLoader loader=fragment.getClass().getClassLoader();
             Class<?> row=loader.loadClass("o.zzbbs$RemoteActionCompatParcelizer");
             Class<?> fn=loader.loadClass("o.zzcbx");
-            Field iconField=NativeFields.find(row,"d");Object icon=null;
-            for(Object group:original)if(group instanceof java.util.List)
-                for(Object item:(java.util.List<?>)group)if(row.isInstance(item)){icon=iconField.get(item);if(icon!=null)break;}
-            if(icon==null)return original;
+            Field iconField=NativeFields.find(row,"d");
+            Object icon=nativeActionIcon(original,row,iconField);
+            if(icon==null){android.util.Log.w("Haiagaru","242 thread visibility action has no native icon source");return original;}
             Object unit=NativeFields.find(loader.loadClass("o.zzbwq"),"INSTANCE").get(null);
             Object callback=java.lang.reflect.Proxy.newProxyInstance(loader,new Class<?>[]{fn},(self,method,args)->{
                 switch(method.getName()){

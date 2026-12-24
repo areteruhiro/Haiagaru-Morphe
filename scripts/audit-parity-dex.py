@@ -25,6 +25,8 @@ VERSION_CHECKS = {"191": ("VerifyBakusaiReadTimeoutHooks", "VerifyUpdateConnecti
                   "226": ("VerifyAutoScrollColors", "VerifyBakusaiReadTimeoutHooks"),
                   "242": ("VerifyAutoScrollColors", "VerifyLegacyAutoReloadHooks", "VerifyBakusaiReadTimeoutHooks", "VerifyHomeRefreshHooks")}
 OPTIONAL_CHECKS = ("VerifyImgurHistory", "VerifyImgurPostingMenu", "VerifyImgurWebHooks", "VerifyVideoViewer")
+# These hooks belong to the optional video viewer patch.
+OPTIONAL_PAIRED_CHECKS = frozenset(("VerifyMediaCounterHooks", "VerifyMediaIntentFactoryHooks", "VerifyNativeMediaModelHook"))
 # a = applied APK, o = original APK, v = version, t = native owner type.
 PAIRED_CHECKS = {
     "VerifyCanonicalBackupHooks": ("voa", ("191", "226", "242")),
@@ -79,7 +81,7 @@ def main():
     if args.optional:
         checks += OPTIONAL_CHECKS
     if args.originals:
-        checks += tuple(PAIRED_CHECKS)
+        checks += tuple(name for name in PAIRED_CHECKS if args.optional or name not in OPTIONAL_PAIRED_CHECKS)
     if args.only:
         unknown = set(args.only) - set(checks)
         if unknown:

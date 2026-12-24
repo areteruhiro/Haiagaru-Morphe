@@ -49,7 +49,7 @@ internal fun BytecodePatchContext.patchGroupedBrowsingHistory(version: String) {
         }
         check(ctor.implementation!!.registerCount <= 16)
         // p2 is the layout type. p5, stored as AdapterData.b, is the HOME sort ID:
-        // 100 = browsing history, 101 = unread, 104 = posted history.
+        // 100 = browsing history on 191/226; 103 = history on 242; 101 = unread, 104 = posted.
         ctor.addInstructions(0, """
             invoke-static {p1, p5}, $HISTORY->transform(Ljava/util/List;I)Ljava/util/List;
             move-result-object p1

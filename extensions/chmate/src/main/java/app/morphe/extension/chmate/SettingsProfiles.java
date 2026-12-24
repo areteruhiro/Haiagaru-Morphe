@@ -12,6 +12,7 @@ import java.util.concurrent.*;
 /** A settings-only interchange format. Never serializes cookies, tokens, paths or history. */
 public final class SettingsProfiles {
     static final int OPEN=0x4849,MAX_BYTES=512*1024;
+    static final String MIME_TYPE="application/vnd.haiagaru.settings", FILE_NAME="Haiagaru-settings.haiagaru";
     /** A change marker without creating a settings-link target for external preferences. */
     static final int CHANGE_MARKER_TAG=0x7e0b0022;
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
@@ -477,8 +478,9 @@ public final class SettingsProfiles {
     }
     public static void shareChoices(Activity a) {
         new HaiagaruDialog.Builder(a).setTitle("今のHaiagaru設定を共有")
-                .setItems(new String[]{"設定ファイル（.haiagaru）", "すべての設定を設定リンクとして共有"}, (d, item) -> {
-                    if (item == 0) share(a);
+                .setItems(new String[]{"設定ファイルを保存（.haiagaru）", "設定ファイルを共有（.haiagaru）", "すべての設定を設定リンクとして共有"}, (d, item) -> {
+                    if (item == 0) SettingsExportActivity.chooseFile(a);
+                    else if (item == 1) share(a);
                     else shareLink(a);
                 }).setNegativeButton("キャンセル", null).show();
     }
@@ -505,17 +507,27 @@ public final class SettingsProfiles {
         }
     }
 
+    static byte[] exportBytes(Activity a) throws Exception {
+        catalog(a);
+        byte[] bytes=exportData(a).toString(2).getBytes("UTF-8");
+        if(bytes.length>MAX_BYTES)throw new IOException("設定ファイルは512KiBまでです");
+        return bytes;
+    }
+
     public static void share(Activity a){
-        try{catalog(a);byte[] bytes=exportData(a).toString(2).getBytes("UTF-8");
+        try{byte[] bytes=exportBytes(a);
             IO.execute(()->{try{
                 File dir=new File(a.getCacheDir(),"haiagaru-shares");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("保存先を作成できません");
-                File file=new File(dir,UUID.randomUUID()+".haiagaru");
+                String id=UUID.randomUUID().toString();
+                File file=new File(dir,id+".haiagaru");
                 try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}
-                Uri uri=Uri.parse("content://"+a.getPackageName()+".haiagaru.settings/"+file.getName());
+                // Some receivers use the URI's last segment instead of OpenableColumns.
+                Uri uri=new Uri.Builder().scheme("content").authority(a.getPackageName()+".haiagaru.settings")
+                        .appendPath(id).appendPath(FILE_NAME).build();
                 a.runOnUiThread(()->{if(a.isFinishing()||a.isDestroyed())return;
-                    Intent send=new Intent(Intent.ACTION_SEND).setType("application/vnd.haiagaru.settings").putExtra(Intent.EXTRA_STREAM,uri)
+                    Intent send=new Intent(Intent.ACTION_SEND).setType(MIME_TYPE).putExtra(Intent.EXTRA_STREAM,uri).putExtra(Intent.EXTRA_TITLE,FILE_NAME)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    send.setClipData(ClipData.newRawUri("Haiagaru設定",uri));
+                    send.setClipData(ClipData.newUri(a.getContentResolver(),"Haiagaru設定",uri));
                     a.startActivity(Intent.createChooser(send,"Haiagaru設定を共有"));
                 });
             }catch(Exception e){error(a,e);}});
