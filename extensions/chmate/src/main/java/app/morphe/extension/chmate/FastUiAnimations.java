@@ -8,5 +8,13 @@ public final class FastUiAnimations {
         return FeatureSwitches.enabled(KEY, true);
     }
 
+    /** Native fragments on older builds use View animations for the same transitions. */
+    public static android.view.animation.Animation animation() {
+        if (!enabled()) return null;
+        android.view.animation.Animation animation = new android.view.animation.Animation() {};
+        animation.setDuration(0);
+        return animation;
+    }
+
     private FastUiAnimations() { }
 }

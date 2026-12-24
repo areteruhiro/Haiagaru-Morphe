@@ -3998,8 +3998,8 @@ public final class Haiagaru {
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(fastUiAnimations, FastUiAnimations.KEY);
         TextView fastUiAnimationsHelp = new TextView(activity);
         fastUiAnimationsHelp.setText(text(
-                "オンにすると242版の検索欄などで、画面切替のアニメーションを待たずに表示します。初期オンです。191／226版では同じ設定を使えますが、対象のComposeアニメーションはありません。",
-                "When on, 242 shows screens such as HOME search without waiting for Compose transitions. On by default. The same setting is available on 191/226, which do not use these Compose transitions."));
+                "オンにするとHOME・スレ・検索の画面切替のアニメーションを省略します。191／226／242共通で初期オンです。オフで標準の遷移に戻します。",
+                "Skip HOME, thread and search screen transition animations on 191, 226 and 242. On by default. Turn off to restore native transitions."));
         fastUiAnimationsHelp.setTextSize(13);
         appearance.addView(fastUiAnimationsHelp);
         Switch threadTextLimit=addSwitch(appearance,activity,text("スレ内の文字サイズの上限を50にする", "Allow thread text sizes up to 50"),

@@ -44,7 +44,13 @@ public final class ThreadTitleActions {
                 }
             }
         }
-        return null;
+        // The native menu can be empty when optional actions are disabled.
+        // Use ChMate's built-in vector in that case, without requiring a menu row.
+        Class<?> vectors=row.getClassLoader().loadClass("o.doDumpMemInfo$write");
+        java.lang.reflect.Method factory=vectors.getDeclaredMethod("e");
+        factory.setAccessible(true);
+        Object icon=factory.invoke(null);
+        return iconField.getType().isInstance(icon)?icon:null;
     }
 
     /** Add the visibility action independently of optional title actions. */
@@ -297,6 +303,7 @@ public final class ThreadTitleActions {
                     for(Object item:(java.util.List<?>)group)if(row.isInstance(item)){icon=field.get(item);if(icon!=null)break;}
                     if(icon!=null)break;
                 }
+                if(icon==null)icon=nativeActionIcon(original,row,field);
                 if(icon==null)return original;
             }
             java.lang.reflect.Constructor<?> ctor=middle?row.getDeclaredConstructor(String.class,fn):
