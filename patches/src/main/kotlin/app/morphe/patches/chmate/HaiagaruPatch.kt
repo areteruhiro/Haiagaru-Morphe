@@ -210,6 +210,33 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         return v0
     """.trimIndent())
     owner.methods.add(touch)
+    if (version == "0.8.10.191 dev") {
+        // The legacy search selection callback scrolls the entire content root
+        // down by 56dp, leaving a blank strip and shifting the selection handles.
+        val selection = mutableClassDefBy("Lo/r8lambda5ER0vWif1B0hOjYGv2TYIZTWc30\$RemoteActionCompatParcelizer;")
+        for (name in listOf("onCreateActionMode", "onDestroyActionMode")) {
+            val original = selection.methods.single { it.name == name }
+            val replacement = MutableMethod(ImmutableMethod(selection.type, name, original.parameters,
+                original.returnType, original.accessFlags, original.annotations, original.hiddenApiRestrictions,
+                ImmutableMethodImplementation(if (name == "onCreateActionMode") 4 else 2, emptyList(), emptyList(), emptyList())))
+            replacement.addInstructions(0, if (name == "onCreateActionMode") "const/4 v0, 0x1\nreturn v0" else "return-void")
+            selection.methods.remove(original)
+            selection.methods.add(replacement)
+        }
+    }
+    // Native interception runs independently of GestureGuide. A pointer that
+    // started on an editable child must never reach that recognizer.
+    for (name in listOf("onInterceptTouchEvent", "onTouchEvent")) {
+        val method = owner.methods.single { it.name == name && it.parameterTypes == touchParameters && it.returnType == "Z" }
+        val first = method.implementation!!.instructions.first()
+        method.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p1}, Lapp/morphe/extension/chmate/GestureGuide;->editingTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z
+            move-result v0
+            if-eqz v0, :native_touch
+            const/4 v0, 0x0
+            return v0
+        """.trimIndent(), app.morphe.patcher.util.smali.ExternalLabel("native_touch", first))
+    }
     val complete = owner.methods.single {
         it.parameterTypes == listOf("I", "Landroid/graphics/PointF;", "Landroid/graphics/PointF;")
             && it.returnType == "V"
@@ -2489,6 +2516,8 @@ private val haiagaruBytecodePatch = bytecodePatch {
             }
             "0.8.10.242 dev" -> {
                 patchLegacyBeResponseBody("Lo/KeJ11;", "h")
+                patchDatTerminalUrl(packageMetadata.versionName)
+                patchHomeSearchInput242()
                 patchProgrammableNgModern("Lo/emptyToNull;", "c", "c")
                 patchPreIoHissiMenu("Lo/kUGNk2;", "c", "Lo/KeJ11;", "Lo/kUGNk2\$ComponentActivity;")
                 patchSetTextCalls()

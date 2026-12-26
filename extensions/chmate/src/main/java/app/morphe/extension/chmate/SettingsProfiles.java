@@ -32,6 +32,7 @@ public final class SettingsProfiles {
         ensureBaselineSnapshots(activity);
     }
     private static void registerDefaults(Activity activity) {
+        booleanKey(FastUiAnimations.KEY);defaultValue(FastUiAnimations.KEY,true);
         numberKey("previewFileLimitMb",0,1024);defaultValue("previewFileLimitMb",0);
         numberKey("responseNoteIndicatorSize",50,250);defaultValue("responseNoteIndicatorSize",100);
         numberKey("autoReloadInterval",10,1800);defaultValue("autoReloadInterval",10);
@@ -387,6 +388,7 @@ public final class SettingsProfiles {
         String selected = BASELINE_RECOMMENDED.equals(profile) || BASELINE_ADS_ONLY.equals(profile)
                 ? profile : BASELINE_FACTORY;
         ensureBaselineSnapshots(context);
+        ROW_VALUES.clear();
         baselinePrefs(context).edit().putString(BASELINE_ACTIVE, selected).apply();
     }
 
@@ -464,9 +466,19 @@ public final class SettingsProfiles {
         }
         if(accepted.isEmpty())throw new JSONException("読み込める設定がありません");return accepted;
     }
+    static Map<String,Object> presetChanges(boolean adsOnly) {
+        Map<String,Object> changes = new LinkedHashMap<>();
+        // Remove saved overrides so the owning feature supplies its factory default.
+        for (String key : RULES.keySet())
+            if (!NativeTabGroups.DATA.equals(key)) changes.put(key, JSONObject.NULL);
+        changes.putAll(minimalValues(adsOnly));
+        return changes;
+    }
+
     static boolean apply(Context c,Map<String,Object> values){
         SharedPreferences.Editor e=prefs(c).edit();for(Map.Entry<String,Object> v:values.entrySet()){
-            if(v.getValue() instanceof Boolean)e.putBoolean(v.getKey(),(Boolean)v.getValue());
+            if(v.getValue()==JSONObject.NULL)e.remove(v.getKey());
+            else if(v.getValue() instanceof Boolean)e.putBoolean(v.getKey(),(Boolean)v.getValue());
             else if(v.getValue() instanceof Integer)e.putInt(v.getKey(),(Integer)v.getValue());
             else if(v.getValue() instanceof String)e.putString(v.getKey(),(String)v.getValue());
         }boolean saved=e.commit();
@@ -596,9 +608,10 @@ public final class SettingsProfiles {
     static Map<String,Object> adsOnlyValues(){
         Map<String,Object> out=new LinkedHashMap<>();
         for(Map.Entry<String,Rule> entry:RULES.entrySet())
-            if(entry.getValue().accepts(false))out.put(entry.getKey(),false);
+            if(entry.getValue().accepts(false) && !FastUiAnimations.KEY.equals(entry.getKey()))out.put(entry.getKey(),false);
         out.put("hideAd",true);
         out.put("chtoio",true);
+        out.put(FastUiAnimations.KEY,true);
         out.put("settingsOptionLinksEnabled",true);
         out.put(Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING,true);
         out.put("urlVideoFetchMode",3);
@@ -612,13 +625,16 @@ public final class SettingsProfiles {
     static Map<String,Object> minimalValues(){return minimalValues(false);}
     static Map<String,Object> minimalValues(boolean adsOnly){
         if(adsOnly)return adsOnlyValues();
-        Map<String,Object> out=new LinkedHashMap<>();for(Map.Entry<String,Rule> e:RULES.entrySet())if(e.getValue().accepts(false))out.put(e.getKey(),false);
+        Map<String,Object> out=new LinkedHashMap<>();
+        for (String key : new String[]{"popularReplyPopup","popularReplyDirect","siteCardsEnabled",
+                "xPostPreviewEnabled"}) out.put(key,false);
         for(String key:new String[]{"edgeReporterId","edgeReporterBoardList","dedicatedViewerEnabled","kyodemoEnhancedViewer","automaticDat",
                 "hideAd","chtoio","videoViewerEnabled","videoYoutubeEnabled","urlImageFetchEnabled","videoFrameThumbnailsEnabled","wacchoiSearchEnabled","showEdgeSearch",
                 UpdateConnectionHeaders.KEY,"fast191UpdateConnect","optimize191UpdateProgress",
                 "settingsOptionLinksEnabled",ReporterSearchUi.ENABLED,ChMateMultiGesture.ENABLE_KEY,
                 Haiagaru.HIDE_DEVICE_INFO_ONLY_WARNING})out.put(key,true);
         ExpertSettings.enableOptimizations(out);
+        out.put(FastUiAnimations.KEY,true);
         out.put(PosterIdChainNg.PERFORMANCE_KEY,true);
         out.put("urlVideoFetchMode",0);
         out.put(GifAutoFetchPolicy.KEY,6);

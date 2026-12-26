@@ -3994,7 +3994,7 @@ public final class Haiagaru {
         LiveSettings settingsLive = new LiveSettings(preferences, () -> {});
         Switch fastUiAnimations = addSwitch(appearance, activity,
                 text("画面切替のアニメーションを省略", "Skip screen transition animations"),
-                FastUiAnimations.enabled());
+                SettingsProfiles.rowValue(preferences, FastUiAnimations.KEY, true));
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(fastUiAnimations, FastUiAnimations.KEY);
         TextView fastUiAnimationsHelp = new TextView(activity);
         fastUiAnimationsHelp.setText(text(

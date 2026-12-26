@@ -8,6 +8,10 @@ public final class FastUiAnimations {
         return FeatureSwitches.enabled(KEY, true);
     }
 
+    public static float finiteScale(float original) {
+        return enabled() ? 0f : original;
+    }
+
     /** Native fragments on older builds use View animations for the same transitions. */
     public static android.view.animation.Animation animation() {
         if (!enabled()) return null;
