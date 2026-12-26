@@ -27,6 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -45,6 +47,7 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
         screen.refresh()
     }
     private var gestures: HaiagaruSettingsGestures? = null
+    private var editingSearch = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,6 +130,10 @@ class HaiagaruSettingsActivity : HaiagaruComposeActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Compose consumes the pointer only after Activity.dispatchTouchEvent.
+        // Reserve a search-field touch through its entire drag/selection sequence.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) editingSearch = screen.searchContains(event)
+        if (editingSearch) return super.dispatchTouchEvent(event)
         val router = gestures
         if (router != null) {
             val intercepted = router.isIntercepted
@@ -147,6 +154,10 @@ internal class SettingsScreenController(
     private val intent: Intent,
     private val embedded: Boolean,
 ) {
+    private var searchBounds: Rect? = null
+    fun searchContains(event: MotionEvent): Boolean =
+        searchBounds?.contains(Offset(event.x, event.y)) == true
+
     private var revision by mutableIntStateOf(0)
     @Volatile private var preferencesChanged = false
     fun hasPreferenceChanges(): Boolean = preferencesChanged
@@ -357,7 +368,8 @@ internal class SettingsScreenController(
                     SettingsSearchField(searchQuery, {
                     if (selected >= 0) categoryQuery = it.take(160) else query = it.take(160)
                 }, if (selected >= 0) (if (english) "Search this category" else "このカテゴリ内を検索")
-                    else if (english) "Find a setting" else "設定を検索") }
+                    else if (english) "Find a setting" else "設定を検索",
+                    onPositioned = { searchBounds = it }) }
                 LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (selected < 0 && query.isBlank()) {
