@@ -1,6 +1,6 @@
 {
   "created_at": "2026-12-26T07:59:06",
-  "description": "# Haiagaru v1.85.0-dev.18 (2026-12-26)\n\n### 修正\n\n191に加え226・242も、検索欄の文字選択時に画面全体を下へずらす処理を無効化し、標準の選択操作を利用する。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "description": "# Haiagaru v1.85.0-dev.18 (2026-12-26)\n\n### 修正\n\n- 191・226・242で検索欄の文字を長押ししても画面上部に空欄が生じないように修正。選択範囲の変更やコピー時のジェスチャー誤認も抑制。\n- 242のHOME・板一覧・スレ一覧・レス一覧の検索入力を軽量化し、古い検索結果によって入力文字が巻き戻る問題を修正。\n- 242でレス本文の末尾にあるURLの「s」が欠落する問題を修正。\n- 「画面切替のアニメーションを省略」は初期値およびプリセットでオン。検索中のアニメーションは維持。\n- プリセット適用時の設定の初期化と、初期値からの変更を示す＊の表示を修正。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
   "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.85.0-dev.18/patches-1.85.0-dev.18.mpp",
   "signature_download_url": "",
   "version": "1.85.0-dev.18"
