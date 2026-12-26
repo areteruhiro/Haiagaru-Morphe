@@ -210,10 +210,15 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         return v0
     """.trimIndent())
     owner.methods.add(touch)
-    if (version == "0.8.10.191 dev") {
+    run {
         // The legacy search selection callback scrolls the entire content root
         // down by 56dp, leaving a blank strip and shifting the selection handles.
-        val selection = mutableClassDefBy("Lo/r8lambda5ER0vWif1B0hOjYGv2TYIZTWc30\$RemoteActionCompatParcelizer;")
+        val selection = mutableClassDefBy(when (version) {
+            "0.8.10.191 dev" -> "Lo/r8lambda5ER0vWif1B0hOjYGv2TYIZTWc30\$RemoteActionCompatParcelizer;"
+            "0.8.10.226 dev" -> "Lo/PAGConstantPAGPAConsentType\$write;"
+            "0.8.10.242 dev" -> "Lo/zzbhy\$read;"
+            else -> error("Unsupported search selection version: $version")
+        })
         for (name in listOf("onCreateActionMode", "onDestroyActionMode")) {
             val original = selection.methods.single { it.name == name }
             val replacement = MutableMethod(ImmutableMethod(selection.type, name, original.parameters,
