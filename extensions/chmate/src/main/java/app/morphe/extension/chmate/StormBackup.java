@@ -167,7 +167,7 @@ final class StormBackup implements Closeable {
         } catch (io.realm.exceptions.RealmError error) {
             throw new IOException("したらばStormのデータベース形式を開けません。対応するバックアップか確認してください", error);
         } catch (LinkageError error) {
-            throw new IOException("したらばStorm復元用ライブラリを読み込めません", error);
+            throw new IOException("Stormバックアップの復元には追加ライブラリが必要です。MorpheのHaiagaru設定でhaiagaru-storm-realm-runtime.zipを選び、再パッチしてください", error);
         } finally {
             // The private temporary copy may have Realm lock/management sidecars.
             File parent = copy.getParentFile();

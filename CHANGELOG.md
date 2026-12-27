@@ -1,3 +1,16 @@
+# Haiagaru v1.86.0-dev.4 (2026-12-27)
+
+### 軽量化
+
+Storm復元用RealmライブラリをMPP本体から分離し、必要な場合に追加ZIPを選ぶ形式にしました。追加ZIPは4 ABIのライブラリをXZ圧縮して収録し、適用時にSHA-256を照合して展開します。未選択でも他のHaiagaru機能は利用できます。MPP本体は17.97MBから8.63MBへ約9.34MB小さくなり、追加ZIPは9.34MBです。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.86.0-dev.3 (2026-12-27)
 
 ### 改善

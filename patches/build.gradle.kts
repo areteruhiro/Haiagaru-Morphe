@@ -41,10 +41,7 @@ val compressStormRealmRuntime = tasks.register<Exec>("compressStormRealmRuntime"
 
 tasks.named<ProcessResources>("processResources") {
     exclude("chmate/emoji/NotoColorEmoji.ttf", "chmate/tflite-226/**/*.so")
-    dependsOn(":extensions:chmate:composeResources", compressStormRealmRuntime)
-    from(compressedStormRealmRuntime) {
-        into("chmate/storm")
-    }
+    dependsOn(":extensions:chmate:composeResources")
     from(project(":extensions:chmate").layout.buildDirectory.file("compose-resources/haiagaru-ui-res.apk")) {
         into("chmate/compose")
     }
@@ -55,6 +52,15 @@ tasks.named<ProcessResources>("processResources") {
         include("**/LICENSE", "NOTICE.md")
         into("chmate/image-vpn/licenses/image-stack")
     }
+}
+
+val optionalStormRealmRuntime = tasks.register<Zip>("optionalStormRealmRuntime") {
+    dependsOn(compressStormRealmRuntime)
+    from(compressedStormRealmRuntime)
+    archiveFileName.set("haiagaru-storm-realm-runtime.zip")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("optional-assets"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
 
 // Downloadable optional data stays outside the MPP. The release CI publishes it separately.
@@ -95,4 +101,4 @@ val optionalImageVpnV2 = tasks.register<Zip>("optionalImageVpnV2") {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
-tasks.named("buildAndroid") { dependsOn(optionalImageNg, optionalImageVpn, optionalImageVpnV2) }
+tasks.named("buildAndroid") { dependsOn(optionalImageNg, optionalImageVpn, optionalImageVpnV2, optionalStormRealmRuntime) }
