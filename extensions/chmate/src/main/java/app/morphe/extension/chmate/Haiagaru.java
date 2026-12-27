@@ -3777,10 +3777,6 @@ public final class Haiagaru {
         live.toggle(hideAd, "hideAd");
         LightweightSetup.controls(activity, recovery);
         HomeDisplayRecovery.addSettings(recovery, activity);
-        Button resetSettings=new Button(activity);
-        resetSettings.setText(text("Haiagaruの設定を初期設定に戻す","Reset Haiagaru settings to defaults"));
-        resetSettings.setOnClickListener(v->SettingsProfiles.confirmReset(activity));
-        recovery.addView(resetSettings);
         return layout;
     }
 
@@ -3802,7 +3798,12 @@ public final class Haiagaru {
         layout.addView(settingsLanguageDescription, rowParams(activity));
 
         settingsLanguage.setTag(SettingLinkEntry.KEY_TAG, "settingsLanguage");
-        live.choice(settingsLanguage, () -> preferences.edit().putString("settingsLanguage", SettingsLanguage.value(settingsLanguage.getSelectedItemPosition())).apply());
+        SettingsProfiles.observeRowSetting("settingsLanguage",SettingsLanguage.value(initialSettingsLanguage),"ja");
+        live.choice(settingsLanguage, () -> {
+            String selected=SettingsLanguage.value(settingsLanguage.getSelectedItemPosition());
+            preferences.edit().putString("settingsLanguage",selected).apply();
+            SettingsProfiles.observeRowValue("settingsLanguage",selected);
+        });
         return layout;
     }
 
@@ -4418,6 +4419,7 @@ public final class Haiagaru {
         EditText customPostSize = addTextField(customPostSizeRow, activity,
                 text("任意の文字サイズ（1〜200sp、小数可）", "Custom text size (1–200sp, decimals allowed)"),
                 Float.toString(initialPostSize == 0 ? 16 : initialPostSize));
+        customPostSize.setTag(SettingLinkEntry.KEY_TAG,"postEditorCustomTextSizeSp");
         customPostSize.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         customPostSizeRow.setVisibility(PostEditorSizeValue.choice(initialPostSize) == 28 ? View.VISIBLE : View.GONE);
@@ -4971,6 +4973,8 @@ public final class Haiagaru {
         videoPreviewCount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         EditText videoPreviewDuration = addTextField(layout, activity,
                 "分割プレビューの対象時間（分:秒）", PreviewDuration.format(videoPreviewMinimumSeconds()));
+        videoPreviewDuration.setTag(SettingLinkEntry.KEY_TAG,"videoPreviewMinimumSeconds");
+        SettingsProfiles.observeRowSetting("videoPreviewMinimumSeconds",videoPreviewMinimumSeconds(),60);
         videoPreviewDuration.setSingleLine(true);
         videoPreviewDuration.setInputType(android.text.InputType.TYPE_CLASS_DATETIME
                 | android.text.InputType.TYPE_DATETIME_VARIATION_TIME);
@@ -4985,7 +4989,8 @@ public final class Haiagaru {
 
         live.toggle(imageVpnEnabledSetting,"imageVpnEnabled",()->ImageVpnController.setEnabled(imageVpnEnabledSetting.isChecked()));
         live.toggle(imageRotationButtonSetting,"imageViewerRotationButton");
-        live.toggle(videoViewer,"videoViewerEnabled");
+        if (VideoViewerActivity.installed(activity)) live.toggle(videoViewer,"videoViewerEnabled");
+        else videoViewer.setTag(SettingsProfiles.CHANGE_MARKER_TAG,Boolean.FALSE);
         live.choice(mediaAutoFetch,"urlVideoFetchMode");
         gifAutoFetch.setTag(SettingLinkEntry.KEY_TAG, GifAutoFetchPolicy.KEY);
         live.choice(gifAutoFetch,()->{
@@ -5001,6 +5006,7 @@ public final class Haiagaru {
          try{int seconds=PreviewDuration.parse(value(videoPreviewDuration));
          videoPreviewDuration.setError(null);
          preferences.edit().putInt("videoPreviewMinimumSeconds",seconds).apply();
+         SettingsProfiles.observeRowValue("videoPreviewMinimumSeconds",seconds);
          }catch(IllegalArgumentException e){videoPreviewDuration.setError("分:秒で入力（例 1:30、分は0〜1440・秒は0〜59）");}
         };
         LiveSettings.watch(videoPreviewDuration,saveDuration);
@@ -5037,6 +5043,8 @@ public final class Haiagaru {
         EditText siteCardLimit = addTextField(siteDetails, activity,
                 text("1レスあたりのリンクカード上限（1〜20件）", "Maximum link cards per response (1–20)"),
                 Integer.toString(siteCardMaxPerResponse()));
+        siteCardLimit.setTag(SettingLinkEntry.KEY_TAG,SiteCards.MAX_PER_RESPONSE_KEY);
+        SettingsProfiles.observeRowSetting(SiteCards.MAX_PER_RESPONSE_KEY,siteCardMaxPerResponse(),2);
         siteCardLimit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         LiveSettings.watch(siteCardLimit, () -> {
             try {
@@ -5044,6 +5052,7 @@ public final class Haiagaru {
                 if (value < 1 || value > 20) throw new NumberFormatException();
                 siteCardLimit.setError(null);
                 preferences.edit().putInt(SiteCards.MAX_PER_RESPONSE_KEY, value).apply();
+                SettingsProfiles.observeRowValue(SiteCards.MAX_PER_RESPONSE_KEY,value);
                 SiteCards.changed();
             } catch (NumberFormatException invalid) {
                 siteCardLimit.setError("1〜20件");
@@ -5052,6 +5061,8 @@ public final class Haiagaru {
         EditText siteCardRetention = addTextField(siteDetails, activity,
                 text("リンクカード情報の保持時間（1〜168時間）", "Link card metadata retention (1–168 hours)"),
                 Integer.toString(siteCardCacheHours()));
+        siteCardRetention.setTag(SettingLinkEntry.KEY_TAG,SiteCards.CACHE_HOURS_KEY);
+        SettingsProfiles.observeRowSetting(SiteCards.CACHE_HOURS_KEY,siteCardCacheHours(),24);
         siteCardRetention.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         LiveSettings.watch(siteCardRetention, () -> {
             try {
@@ -5059,6 +5070,7 @@ public final class Haiagaru {
                 if (value < 1 || value > 168) throw new NumberFormatException();
                 siteCardRetention.setError(null);
                 preferences.edit().putInt(SiteCards.CACHE_HOURS_KEY, value).apply();
+                SettingsProfiles.observeRowValue(SiteCards.CACHE_HOURS_KEY,value);
                 SiteCards.changed();
             } catch (NumberFormatException invalid) {
                 siteCardRetention.setError("1〜168時間");
@@ -5432,6 +5444,8 @@ public final class Haiagaru {
         });
         ClipboardHistory.addSettings(layout, activity);
         PatrolErrorHistory.addSettings(layout, activity);
+        StormThreadGroups.addSettings(layout, activity);
+        StormOfflineLogs.addSettings(layout, activity);
         final int savedPostHistoryCount = chMatePreferences.getInt(
                 CHMATE_POST_DATA_LIST_COUNT_KEY, DEFAULT_CHMATE_POST_DATA_LIST_COUNT);
         Switch unlimitedPostHistory = addSwitch(layout, activity,
@@ -5439,8 +5453,7 @@ public final class Haiagaru {
                 savedPostHistoryCount == Integer.MAX_VALUE);
         final String unlimitedHistoryKey="unlimitedPostHistory";
         unlimitedPostHistory.setTag(SettingLinkEntry.KEY_TAG,unlimitedHistoryKey);
-        SettingsProfiles.defaultValue(unlimitedHistoryKey,false);
-        SettingsProfiles.observeRowSetting(unlimitedHistoryKey,unlimitedPostHistory.isChecked(),false);
+        unlimitedPostHistory.setTag(SettingsProfiles.CHANGE_MARKER_TAG,Boolean.FALSE);
         EditText postDataListCount = addTextField(
                 layout,
                 activity,
@@ -5499,7 +5512,6 @@ public final class Haiagaru {
          try {int count=unlimitedPostHistory.isChecked()?Integer.MAX_VALUE:Integer.parseInt(value(postDataListCount).trim());
          if(count<0||(count>10000&&count!=Integer.MAX_VALUE))throw new NumberFormatException();
          postDataListCount.setError(null);chMatePreferences.edit().putInt(CHMATE_POST_DATA_LIST_COUNT_KEY,count).apply();
-         SettingsProfiles.observeRowValue(unlimitedHistoryKey,unlimitedPostHistory.isChecked());
          }catch(NumberFormatException e){postDataListCount.setError("0〜10000");}
         };
         unlimitedPostHistory.setOnCheckedChangeListener((button,checked)->{postDataListCount.setEnabled(!checked);saveSent.run();});
