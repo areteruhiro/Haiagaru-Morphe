@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T05:22:49",
-  "description": "# Haiagaru v1.86.0-dev.1 (2026-12-27)\n\n### 追加機能\n\nしたらばStormのバックアップから、板・スレのお気に入り、既読位置、保存レス、検索・キーワードグループ、NG設定、複雑なスレッドグループ条件、DATログを復元できるようにしました。復元したスレとログはChMate標準一覧へ登録します。\n\n設定プリセットと初期化の対象を広げ、現在のプリセット名と変更印を揃えます。Siki同期でmachi.toのスレURLを扱えるようにし、同期バックアップへStormのオフラインログを含めます。投稿画面ではジェスチャーと文字入力・選択が競合しないようにします。\n\n191ではツリー表示切替の前後で表示中のレス番号と画面位置を保持し、同じレスへ戻します。未読・履歴のタブ別並び順保持は242相当の既存動作を使います。226はMorpheのエキスパート設定でのみ選択できる実験対象にします。\n\nWindowsでAndroid拡張とMPPをビルドしました。実機での191ツリー切替確認は未実施です。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.86.0-dev.1/patches-1.86.0-dev.1.mpp",
+  "created_at": "2026-12-27T05:42:40",
+  "description": "# Haiagaru v1.86.0-dev.2 (2026-12-27)\n\n### 修正\n\n新しいHOME／スレ画面を起動してから旧Activityを閉じる順に変更しました。タブ切替のアニメーション省略が有効な場合は、Activity間も0ms遷移にします。\n\nローカルMPPビルド成功。191の実機での画面確認は未実施。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.86.0-dev.2/patches-1.86.0-dev.2.mpp",
   "signature_download_url": "",
-  "version": "1.86.0-dev.1"
+  "version": "1.86.0-dev.2"
 }

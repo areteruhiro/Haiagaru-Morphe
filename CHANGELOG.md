@@ -1,3 +1,18 @@
+# Haiagaru v1.86.0-dev.2 (2026-12-27)
+
+### 修正
+
+新しいHOME／スレ画面を起動してから旧Activityを閉じる順に変更しました。タブ切替のアニメーション省略が有効な場合は、Activity間も0ms遷移にします。
+
+ローカルMPPビルド成功。191の実機での画面確認は未実施。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
 # Haiagaru v1.86.0-dev.1 (2026-12-27)
 
 ### 追加機能
