@@ -16,6 +16,7 @@ val stormRealmRuntime = configurations.create("stormRealmRuntime") { isTransitiv
 
 dependencies {
     add(stormRealmRuntime.name, "io.realm:realm-android-library:10.19.0@aar")
+    implementation("org.tukaani:xz:1.10")
     // Required due to smali, or build fails. Can be removed once smali is bumped.
     implementation(libs.guava)
 
@@ -25,11 +26,23 @@ dependencies {
     compileOnly(project(":patches:stub"))
 }
 
+val compressedStormRealmRuntime = layout.buildDirectory.dir("generated/storm-realm-compressed")
+val compressStormRealmRuntime = tasks.register<Exec>("compressStormRealmRuntime") {
+    val python = if (System.getProperty("os.name").lowercase().contains("win")) "python" else "python3"
+    inputs.file(stormRealmRuntime.singleFile)
+    outputs.dir(compressedStormRealmRuntime)
+    commandLine(
+        python,
+        rootProject.file("scripts/compress_realm_runtime.py"),
+        stormRealmRuntime.singleFile,
+        compressedStormRealmRuntime.get().asFile,
+    )
+}
+
 tasks.named<ProcessResources>("processResources") {
     exclude("chmate/emoji/NotoColorEmoji.ttf", "chmate/tflite-226/**/*.so")
-    dependsOn(":extensions:chmate:composeResources")
-    from({ zipTree(stormRealmRuntime.singleFile) }) {
-        include("jni/*/librealm-jni.so")
+    dependsOn(":extensions:chmate:composeResources", compressStormRealmRuntime)
+    from(compressedStormRealmRuntime) {
         into("chmate/storm")
     }
     from(project(":extensions:chmate").layout.buildDirectory.file("compose-resources/haiagaru-ui-res.apk")) {

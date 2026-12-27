@@ -42,6 +42,7 @@ import java.net.URI
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
+import org.tukaani.xz.XZInputStream
 
 private const val EXTENSION = "Lapp/morphe/extension/chmate/Haiagaru;"
 
@@ -5932,8 +5933,10 @@ val haiagaruPatch = resourcePatch(
             val target = get("lib/$abi/librealm-jni.so")
             check(!target.exists()) { "Realm runtime already present: $abi" }
             target.parentFile.mkdirs()
-            checkNotNull(EmojiFontResourceMarker::class.java.getResourceAsStream("/chmate/storm/jni/$abi/librealm-jni.so"))
-                .use { input -> target.outputStream().use(input::copyTo) }
+            checkNotNull(EmojiFontResourceMarker::class.java.getResourceAsStream("/chmate/storm/jni/$abi/librealm-jni.so.xz"))
+                .use { compressed ->
+                    XZInputStream(compressed).use { input -> target.outputStream().use(input::copyTo) }
+                }
         }
         val uiResources = get("assets/haiagaru-ui-res.apk")
         uiResources.parentFile.mkdirs()
