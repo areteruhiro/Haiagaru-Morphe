@@ -6010,7 +6010,7 @@ public final class Haiagaru {
     }
 
     // Fragment creation and Activity resume can both request a scan for the same view.
-    // Run after the frame, coalesce requests, and stop retrying once the ad is found.
+    // Hide known banners before the first frame. Retry late SDK attachment off the draw path.
     private static final WeakHashMap<View, AdScan> AD_SCANS = new WeakHashMap<>();
     private static void requestAdScan(View root, int kind) {
         AdScan scan = AD_SCANS.get(root);
@@ -6018,7 +6018,15 @@ public final class Haiagaru {
         scan = new AdScan(root, kind);
         AD_SCANS.put(root, scan);
         AdScan scheduled = scan;
-        root.postOnAnimation(() -> STARTUP_MAIN.post(scheduled));
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                scheduled.run();
+                // Hiding a measured banner can request a new layout. Draw only
+                // after that layout is ready. This listener runs just once.
+                return !root.isLayoutRequested();
+            }
+        });
     }
     private static final class AdScan implements Runnable {
         static final int HOME = 1, LEGACY = 2, REMEMBERED = 4;
