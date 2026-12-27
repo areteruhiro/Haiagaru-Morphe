@@ -1027,7 +1027,9 @@ internal val chMateCompatibility = Compatibility(
         ),
         AppTarget(
             version = "0.8.10.226 dev",
-            minSdk = 23
+            isExperimental = true,
+            minSdk = 23,
+            description = "非推奨の互換対象。通常の一覧では隠し、Morpheのエキスパート設定で表示します。"
         ),
         AppTarget(
             version = "0.8.10.242 dev",
@@ -5925,6 +5927,13 @@ val haiagaruPatch = resourcePatch(
             "true", "1", "yes", "on" -> true
             "false", "0", "no", "off" -> false
             else -> throw PatchException("imageNgTfliteFixは true / false を指定してください")
+        }
+        for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+            val target = get("lib/$abi/librealm-jni.so")
+            check(!target.exists()) { "Realm runtime already present: $abi" }
+            target.parentFile.mkdirs()
+            checkNotNull(EmojiFontResourceMarker::class.java.getResourceAsStream("/chmate/storm/jni/$abi/librealm-jni.so"))
+                .use { input -> target.outputStream().use(input::copyTo) }
         }
         val uiResources = get("assets/haiagaru-ui-res.apk")
         uiResources.parentFile.mkdirs()

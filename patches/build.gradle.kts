@@ -12,7 +12,10 @@ patches {
     }
 }
 
+val stormRealmRuntime = configurations.create("stormRealmRuntime") { isTransitive = false }
+
 dependencies {
+    add(stormRealmRuntime.name, "io.realm:realm-android-library:10.19.0@aar")
     // Required due to smali, or build fails. Can be removed once smali is bumped.
     implementation(libs.guava)
 
@@ -25,6 +28,10 @@ dependencies {
 tasks.named<ProcessResources>("processResources") {
     exclude("chmate/emoji/NotoColorEmoji.ttf", "chmate/tflite-226/**/*.so")
     dependsOn(":extensions:chmate:composeResources")
+    from({ zipTree(stormRealmRuntime.singleFile) }) {
+        include("jni/*/librealm-jni.so")
+        into("chmate/storm")
+    }
     from(project(":extensions:chmate").layout.buildDirectory.file("compose-resources/haiagaru-ui-res.apk")) {
         into("chmate/compose")
     }
