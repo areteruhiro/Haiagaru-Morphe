@@ -1,5 +1,18 @@
 # Haiagaru v1.86.0-dev.3 (2026-12-27)
 
+### 改善
+
+- Realmライブラリを圧縮してMPPを軽量化
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+
+# Haiagaru v1.86.0-dev.3 (2026-12-27)
+
 ### 軽量化
 
 Storm復元用RealmライブラリをMPP内でXZ圧縮し、適用時に展開するようにしました。4種類のCPUアーキテクチャ対応を保ったまま、MPPは21.45MBから17.97MBへ約3.48MB（16.2%）小さくなります。展開後の全ライブラリが元データと一致することを確認しました。
