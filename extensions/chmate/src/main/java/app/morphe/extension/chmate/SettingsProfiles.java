@@ -245,6 +245,7 @@ public final class SettingsProfiles {
         numberKey("hissiViewerTextZoom",100,130);defaultValue("hissiViewerTextZoom",100);
         booleanKey(PopularReplies.CUSTOM_THRESHOLD);defaultValue(PopularReplies.CUSTOM_THRESHOLD,false);
         booleanKey(PostEditorLimits.KEY);defaultValue(PostEditorLimits.KEY,true);
+        booleanKey(PostEditorLimits.HIGHLIGHT);defaultValue(PostEditorLimits.HIGHLIGHT,true);
         booleanKey(LegacyAutoReload.KEY);defaultValue(LegacyAutoReload.KEY,true);
         booleanKey(LegacyAutoReload.SOUND);
         RULES.put(LegacyAutoReload.SOUND_URI,v->v instanceof String&&((String)v).length()<=1024
