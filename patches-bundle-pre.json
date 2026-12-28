@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-28T09:25:26",
-  "description": "# Haiagaru v1.87.0-dev.1 (2026-12-28)\n\n### 追加機能\n\n- 191の標準画像アップロード履歴に「ビューアで表示」を追加しました。選択した画像から、履歴の並び順に沿って前後の画像を閲覧できます。\n- Webリンクカードの長押しメニューに「サムネイルのURLをコピー」を追加しました。\n- 取得済みのエッヂスレを検索する際、CP932で保存されたDATをUTF-8として読み込んで文字化けする問題を修正しました。\n- httpを省略したImgurのMP4リンクで、同じ動画のサムネイルが重複する原因となるURL表記の差を解消しました。\n- GIFとMP4、生成サムネイルが混在するとき、レス本文のURLの順番に沿って表示するよう修正しました。\n\n191・226・242すべてでビルド、パッチ適用、実機上の検索・メディア順序・リンクカードのコピー操作を確認しました。191の画像履歴からビューアへ正しい画像一覧と選択位置が渡ることを確認しました。動画の実際の再生とビューア内のスワイプ操作は未検証です。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.87.0-dev.1/patches-1.87.0-dev.1.mpp",
+  "created_at": "2026-12-28T11:23:20",
+  "description": "# Haiagaru v1.87.0-dev.2 (2026-12-28)\n\n### 追加機能\n\n- 191・226・242の標準画像アップロード履歴で、サムネイル全体をタップすると画像ビューアを開けるようにしました。履歴の並び順に沿って前後の画像を閲覧できます。\n- 画像URL側をタップすると書き込み画面へURLを返す操作を利用できます。191では長押しメニューを引き続き使用できます。\n- 画像アップロード履歴の初期値を新しい順（降順）に変更し、選択した昇順・降順を保存して次回起動時も使用します。\n\n191・226・242のビルド、パッチ適用、サムネイルからビューアへの遷移、並び順の変更と再起動後の保持を確認しました。242のURL選択後に書き込み欄へ反映されるところまでの確認は未実施です。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.87.0-dev.2/patches-1.87.0-dev.2.mpp",
   "signature_download_url": "",
-  "version": "1.87.0-dev.1"
+  "version": "1.87.0-dev.2"
 }
