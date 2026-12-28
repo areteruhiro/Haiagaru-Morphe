@@ -29,6 +29,22 @@ internal fun BytecodePatchContext.patchNativeUploadHistory(version: String) {
             if-eqz v0, :native
             return v0
         """.trimIndent(), ExternalLabel("native", select.implementation!!.instructions.first()))
+        val longPress = mutableClassDefBy("Lo/onRewardedInterstitialAdHidden${'$'}4;")
+            .methods.single { it.name == "onItemLongClick" }
+        val menuInflate = longPress.implementation!!.instructions.withIndex().single {
+            val ref = (it.value as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.definingClass == "Landroid/view/MenuInflater;" && ref.name == "inflate"
+        }
+        check((menuInflate.value as FiveRegisterInstruction).registerE == 2)
+        longPress.addInstruction(menuInflate.index + 1,
+            "invoke-static/range {p1 .. p1}, $HISTORY->addImageMenu(Landroid/view/Menu;)V")
+        val contextSelect = fragment.methods.single { it.name == "onContextItemSelected" }
+        contextSelect.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p1}, $HISTORY->viewImage(Ljava/lang/Object;Landroid/view/MenuItem;)Z
+            move-result v0
+            if-eqz v0, :native_context
+            return v0
+        """.trimIndent(), ExternalLabel("native_context", contextSelect.implementation!!.instructions.first()))
         val notify = mutableClassDefBy("Lo/onRewardedInterstitialAdClicked;").methods.single { it.name == "notifyDataSetChanged" }
         notify.implementation!!.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }.reversed().forEach { (i, _) ->
             notify.addInstruction(i, "invoke-static/range {p0 .. p0}, $HISTORY->sortAdapter(Ljava/lang/Object;)V")

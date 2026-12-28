@@ -22,6 +22,38 @@ public final class NativeUploadHistory {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     private static final ThreadLocal<String> TITLE = new ThreadLocal<>();
+    private static final int VIEW_IMAGE = 0x7e484904;
+    public static void addImageMenu(Menu menu) {
+        if (menu.findItem(VIEW_IMAGE) == null) menu.add(0, VIEW_IMAGE, 0, "ビューアで表示");
+    }
+
+    /** Use the actual adapter order and clicked position, including reverse sort. */
+    public static boolean viewImage(Object owner, MenuItem item) {
+        if (item.getItemId() != VIEW_IMAGE) return false;
+        Activity activity = Haiagaru.toolbarActivity(owner);
+        if (activity == null) return true;
+        try {
+            android.widget.AdapterView.AdapterContextMenuInfo info =
+                    (android.widget.AdapterView.AdapterContextMenuInfo)item.getMenuInfo();
+            BaseAdapter adapter = (BaseAdapter)get(owner, "e");
+            ArrayList<String> links = new ArrayList<>();
+            int selected = -1;
+            for (int i = 0; i < adapter.getCount(); i++) {
+                String link = PreviewUrls.normalize(string(adapter.getItem(i), "link"));
+                if (!MediaGallery.supported(link)) continue;
+                if (i == info.position) selected = links.size();
+                links.add(link);
+            }
+            if (selected >= 0) {
+                activity.startActivity(new android.content.Intent().setClassName(activity,
+                        "jp.syoboi.a2chMate.activity.ImagesViewer2Activity")
+                        .putStringArrayListExtra("links", links).putExtra("index", selected)
+                        .putExtra("forwardTabletHome", false));
+            } else Toast.makeText(activity, "表示できる画像がありません", Toast.LENGTH_SHORT).show();
+        } catch (Exception error) { report(error); }
+        return true;
+    }
+
     private NativeUploadHistory() { }
 
     private static boolean newest() {
