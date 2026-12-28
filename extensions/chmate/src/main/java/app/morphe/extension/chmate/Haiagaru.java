@@ -4330,9 +4330,10 @@ public final class Haiagaru {
                 SettingsProfiles.rowValue(preferences, "threadCommandsEnabled", true));
         live.toggle(threadCommands, "threadCommandsEnabled");
         Switch postingLimits=addSwitch(layout,activity,
-                text("投稿上限・残り文字数・行数・1行上限と超過部分を表示", "Show posting limits, remaining length and excess text"),
+                text("投稿上限・残り文字数・行数・1行上限を表示", "Show posting limits and remaining length"),
                 SettingsProfiles.rowValue(preferences, PostEditorLimits.KEY, true));
         live.toggle(postingLimits,PostEditorLimits.KEY);
+        live.toggle(addSwitch(layout,activity,text("投稿上限を超えた入力を赤色で表示", "Highlight text beyond posting limits"),SettingsProfiles.rowValue(preferences,PostEditorLimits.HIGHLIGHT,true)),PostEditorLimits.HIGHLIGHT);
         if (Arrays.asList("0.8.10.191 dev", "0.8.10.226 dev", "0.8.10.242 dev").contains(RuntimeVersion.get(activity))) {
             live.toggle(addSwitch(layout, activity, HIDE_DEVICE_INFO_ONLY_WARNING_LABEL,
                     SettingsProfiles.rowValue(preferences, HIDE_DEVICE_INFO_ONLY_WARNING, true)),
@@ -4342,8 +4343,8 @@ public final class Haiagaru {
             layout.addView(deviceInfoWarningHelp);
         }
         TextView postingLimitsHelp=new TextView(activity);
-        postingLimitsHelp.setText(text("板設定からスレタイ・本文・行数・1行の上限を取得し、超えた部分を赤色で表示します。1行は改行までとして判定します。バイト制限の板はバイト数で判定します。取得できない上限は「上限未取得」と表示します。カウンターの長押しで再取得できます。OFFで上限表示と赤色表示を解除し、入力内容は保持します。",
-                "Reads board limits and highlights excess text in red. Byte-limited boards use their posting byte count. Missing limits stay unknown. Long-press a counter to refresh. Turning this off removes counters and highlights while retaining the draft."));
+        postingLimitsHelp.setText(text("板設定からスレタイ・本文・行数・1行の上限を取得し、超えた部分を赤色で表示します。1行は改行までとして判定します。バイト制限の板はバイト数で判定します。使用量/上限を1行で表示します（字＝文字、B＝バイト、?＝上限未取得）。狭い画面では横にスクロールできます。カウンターの長押しで再取得でき、上限表示と赤色表示はそれぞれ切り替えられます。",
+                "Reads board limits and highlights excess text in red. Byte-limited boards use their posting byte count. The single-line counters show used/maximum (B = bytes, ? = unknown). Scroll horizontally on narrow screens. Long-press to refresh. Counters and red highlights can be switched independently."));
         layout.addView(postingLimitsHelp);
         Switch threadNames=addSwitch(layout,activity,
                 text("名前欄をスレごとに保存する", "Remember posting names per thread"),
@@ -5212,7 +5213,7 @@ public final class Haiagaru {
         Switch autoNgRedIds = addSwitch(layout, activity, "全スレで赤いIDのレスを自動であぼーん表示にする",
                 SettingsProfiles.rowValue(preferences, RedIdAutoNg.KEY, false));
         TextView autoNgRedIdsDescription = new TextView(activity);
-        autoNgRedIdsDescription.setText("オンにすると、開くすべてのスレで動作します。投稿数は各スレ内で判定し、ChMateで赤色（8件以上）のIDのレスを非表示にします。あるスレで赤くなったIDも、別のスレで8件未満ならこの機能では隠しません。初期OFF。通常のNGIDには登録しません。除外IDは全スレ共通です。変更後はスレを開き直してください。");
+        autoNgRedIdsDescription.setText("オンにすると、開くすべてのスレで動作します。投稿数は各スレ内で判定し、ChMateで赤色（8件以上）のIDのレスを自動NGにします。自分の書き込みマークがあるレスはこの機能の対象外です。あるスレで赤くなったIDも、別のスレで8件未満ならこの機能では隠しません。初期OFF。通常のNGIDには登録しません。除外IDは全スレ共通で、スレ単位の除外も指定できます。変更後はスレを開き直してください。");
         autoNgRedIdsDescription.setTextSize(13);
         layout.addView(autoNgRedIdsDescription, rowParams(activity));
         live.toggle(autoNgRedIds, RedIdAutoNg.KEY);
