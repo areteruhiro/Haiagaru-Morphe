@@ -25,6 +25,7 @@
 
 - [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
 - [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+- [Ko-fi（開発支援）](https://ko-fi.com/areteruhiro)
 
 # Haiagaru v1.87.0-dev.2 (2026-12-28)
 
