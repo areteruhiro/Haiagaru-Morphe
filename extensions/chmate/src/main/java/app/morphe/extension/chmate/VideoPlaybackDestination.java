@@ -81,7 +81,7 @@ public final class VideoPlaybackDestination {
             }, null);
         });
         TextView help = new TextView(activity);
-        help.setText("端末の設定と従来の再生先を保持します。既定・指定・毎回選択では動画ファイルを動画アプリへ直接渡します。選択済みのアプリが使えない場合は選択画面を表示します。画像・GIFの切替は独立して利用できます。YouTubeは専用ビューアを選んだときのみアプリ内再生に対応します。");
+        help.setText("端末の設定と従来の再生先を保持します。動画URLを開けないアプリには動画を一時取得して渡します（最大128MB・60秒）。選択済みのアプリが使えない場合は選択画面を表示します。画像・GIFの切替は独立して利用できます。YouTubeは専用ビューアを選んだときのみアプリ内再生に対応します。");
         root.addView(help);
     }
 
@@ -106,12 +106,19 @@ public final class VideoPlaybackDestination {
         intent.setClass(context, ExternalVideoPlaybackActivity.class);
     }
 
-    /** Deduplicate apps and discard web-only handlers and the system download manager. */
+    private static Intent localProbe(Context context, Intent request) {
+        String path = request.getData().getPath();
+        String extension = path == null || !path.contains(".") ? ".mp4" : path.substring(path.lastIndexOf('.'));
+        Uri uri = Uri.parse("content://" + context.getPackageName() + ".haiagaru.video-cache/sample" + extension);
+        return new Intent(Intent.ACTION_VIEW).setDataAndType(uri, request.getType());
+    }
+
+    /** Include content-only viewers, while preserving the direct streaming path when available. */
     static Map<String, ResolveInfo> players(Context context, Intent request) {
         PackageManager manager = context.getPackageManager();
         Map<String, ResolveInfo> result = new LinkedHashMap<>();
         Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/"));
-        Intent local = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://" + context.getPackageName() + ".haiagaru.video-cache/sample.mp4"), "video/mp4");
+        Intent local = localProbe(context, request);
         java.util.Set<String> browsers = new java.util.HashSet<>(), localPlayers = new java.util.HashSet<>();
         for (ResolveInfo info : manager.queryIntentActivities(web, PackageManager.MATCH_DEFAULT_ONLY))
             if (info.activityInfo != null) browsers.add(info.activityInfo.packageName);
@@ -124,7 +131,27 @@ public final class VideoPlaybackDestination {
                     || (browsers.contains(name) && !localPlayers.contains(name))) continue;
             result.putIfAbsent(name, info);
         }
+        for (ResolveInfo info : manager.queryIntentActivities(local, PackageManager.MATCH_DEFAULT_ONLY)) {
+            if (info.activityInfo == null || !info.activityInfo.exported) continue;
+            String name = info.activityInfo.packageName;
+            if (name.equals(context.getPackageName()) || name.equals("com.android.providers.downloads.ui")) continue;
+            result.putIfAbsent(name, info);
+        }
         return result;
+    }
+
+    static ResolveInfo handler(Context context, Intent request, String name) {
+        Intent target = new Intent(request).setPackage(name);
+        for (ResolveInfo info : context.getPackageManager().queryIntentActivities(target, PackageManager.MATCH_DEFAULT_ONLY))
+            if (info.activityInfo != null && info.activityInfo.exported) return info;
+        return null;
+    }
+
+    static boolean open(Activity activity, Intent request, String name) {
+        ResolveInfo info = handler(activity, request, name);
+        if (info == null) return false;
+        activity.startActivity(new Intent(request).setComponent(new ComponentName(name, info.activityInfo.name)));
+        return true;
     }
 
     private interface Selected { void select(String name); }
@@ -157,9 +184,13 @@ public final class VideoPlaybackDestination {
         }
         Selected open = chosen -> {
             try {
-                ResolveInfo component = apps.get(chosen);
-                Intent target = new Intent(request).setComponent(new ComponentName(chosen, component.activityInfo.name));
-                activity.startActivity(target);
+                if (!open(activity, request, chosen)) {
+                    if (activity instanceof ExternalVideoPlaybackActivity && DirectVideoUrls.supported(request.getDataString())) {
+                        ((ExternalVideoPlaybackActivity)activity).downloadFor(chosen);
+                        return;
+                    }
+                    Toast.makeText(activity, "選択した動画アプリで開けませんでした", Toast.LENGTH_LONG).show();
+                }
             }
             catch (RuntimeException unavailable) { Toast.makeText(activity, "選択した動画アプリで開けませんでした", Toast.LENGTH_LONG).show(); }
             activity.finish();
