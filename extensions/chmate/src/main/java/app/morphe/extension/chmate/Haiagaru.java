@@ -5213,7 +5213,7 @@ public final class Haiagaru {
         Switch autoNgRedIds = addSwitch(layout, activity, "全スレで赤いIDのレスを自動であぼーん表示にする",
                 SettingsProfiles.rowValue(preferences, RedIdAutoNg.KEY, false));
         TextView autoNgRedIdsDescription = new TextView(activity);
-        autoNgRedIdsDescription.setText("オンにすると、開くすべてのスレで動作します。投稿数は各スレ内で判定し、ChMateで赤色（8件以上）のIDのレスを自動NGにします。自分の書き込みマークがあるレスはこの機能の対象外です。あるスレで赤くなったIDも、別のスレで8件未満ならこの機能では隠しません。初期OFF。通常のNGIDには登録しません。除外IDは全スレ共通で、スレ単位の除外も指定できます。変更後はスレを開き直してください。");
+        autoNgRedIdsDescription.setText("オンにすると、開くすべてのスレで動作します。投稿数は各スレ内で判定し、ChMateで赤色（8件以上）のIDのレスを自動NGにします。自分の書き込みマークがあるレスはこの機能の対象外です。あるスレで赤くなったIDも、別のスレで8件未満ならこの機能では隠しません。初期OFF。通常のNGIDには登録しません。除外IDは全スレ共通で、スレ単位の除外も指定できます。設定を保存すると開いているスレにも反映します。");
         autoNgRedIdsDescription.setTextSize(13);
         layout.addView(autoNgRedIdsDescription, rowParams(activity));
         live.toggle(autoNgRedIds, RedIdAutoNg.KEY);

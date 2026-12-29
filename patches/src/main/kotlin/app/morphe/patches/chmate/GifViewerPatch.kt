@@ -19,6 +19,7 @@ internal val gifViewerRoutingPatch = bytecodePatch {
     dependsOn(haiagaruPatch)
     execute {
         patchContinuousThreadMedia(packageMetadata.versionName)
+        patchThreadImageListOrigin(packageMetadata.versionName)
         val owner = mutableClassDefBy("Ljp/syoboi/a2chMate/activity/ImagesViewer2Activity;")
         // Capture the source Activity at its native thumbnail factory, before a new
         // viewer takes focus. A wrapper keeps every native argument and instruction.
@@ -127,5 +128,57 @@ internal val gifViewerRoutingPatch = bytecodePatch {
             if-eqz p1, :native_images
             return-void
         """.trimIndent(), ExternalLabel("native_images", instructions[superIndex + 1]))
+    }
+}
+
+/** Native image-list factories run while the source response pane is still available. */
+private fun app.morphe.patcher.patch.BytecodePatchContext.patchThreadImageListOrigin(version: String) {
+    if (version != "0.8.10.191 dev" && version != "0.8.10.242 dev") return
+    val activity = mutableClassDefBy("Ljp/syoboi/a2chMate/activity/ImageListActivity;")
+    val owner = if (version == "0.8.10.191 dev") activity else
+        mutableClassDefBy("Ljp/syoboi/a2chMate/activity/ImageListActivity\$ComponentActivity;")
+    val factory = owner.methods.single {
+        it.returnType == "Landroid/content/Intent;" &&
+            it.parameterTypes == listOf("Landroid/content/Context;", "Ljava/util/ArrayList;", "I")
+    }
+    val delegate = MutableMethod(ImmutableMethod(owner.type, "haiagaruNativeImageListIntent", factory.parameters,
+        factory.returnType, factory.accessFlags, factory.annotations, factory.hiddenApiRestrictions, factory.implementation))
+    owner.methods.remove(factory)
+    owner.methods.add(delegate)
+    owner.methods.add(MutableMethod(ImmutableMethod(owner.type, factory.name, factory.parameters,
+        factory.returnType, factory.accessFlags, factory.annotations, factory.hiddenApiRestrictions,
+        ImmutableMethodImplementation(4, emptyList(), emptyList(), emptyList()))).apply {
+        addInstructions(0, """
+            invoke-static {p0, p1, p2}, $delegate
+            move-result-object v0
+            invoke-static {v0, p0}, Lapp/morphe/extension/chmate/MediaViewerNavigation;->prepareImageListIntent(Landroid/content/Intent;Landroid/content/Context;)V
+            return-object v0
+        """.trimIndent())
+    })
+    if (version == "0.8.10.191 dev") {
+        val launch = activity.methods.single {
+            it.parameterTypes == listOf("Landroid/app/Activity;", "Landroid/view/View;", "Ljava/util/ArrayList;", "I", "I") && it.returnType == "V"
+        }
+        val site = launch.implementation!!.instructions.withIndex().single { (_, instruction) ->
+            val ref = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.parameterTypes == listOf("Landroid/app/Activity;", "Landroid/content/Intent;", "I", "Landroid/os/Bundle;") && ref.returnType == "V"
+        }
+        val call = site.value as FiveRegisterInstruction
+        val delegateCall = (site.value as ReferenceInstruction).reference
+        launch.replaceInstruction(site.index,
+            "invoke-static {v${call.registerD}, v${call.registerC}}, Lapp/morphe/extension/chmate/MediaViewerNavigation;->prepareImageListIntent(Landroid/content/Intent;Landroid/content/Context;)V")
+        launch.addInstructions(site.index + 1,
+            "invoke-static {v${call.registerC}, v${call.registerD}, v${call.registerE}, v${call.registerF}}, $delegateCall")
+    } else {
+        val show = activity.methods.single {
+            it.parameterTypes == listOf("Ljava/util/ArrayList;", "I", "Landroid/graphics/Rect;", "Ljava/util/ArrayList;") && it.returnType == "V"
+        }
+        val first = show.implementation!!.instructions.first()
+        show.addInstructionsWithLabels(0, """
+            invoke-static {p0, p1, p2}, Lapp/morphe/extension/chmate/MediaViewerNavigation;->openImageListMedia(Landroid/app/Activity;Ljava/util/ArrayList;I)Z
+            move-result v0
+            if-eqz v0, :native_image_list
+            return-void
+        """.trimIndent(), ExternalLabel("native_image_list", first))
     }
 }

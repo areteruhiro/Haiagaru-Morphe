@@ -150,7 +150,9 @@ public final class GifViewerActivity extends HaiagaruComposeActivity {
         menu.getMenu().add(0, 5, 4, "画面を回転");
         menu.getMenu().add(0, 6, 5, "ビューアの操作設定");
         menu.getMenu().add(0, 7, 6, "拡大をリセット");
+        MediaViewerNavigation.addJumpMenu(this,menu.getMenu());
         menu.setOnMenuItemClickListener(item -> {
+            if(MediaViewerNavigation.handleJumpMenu(this,item))return true;
             switch (item.getItemId()) {
                 case 1: forceReload=true;load();forceReload=false;return true;
                 case 2:

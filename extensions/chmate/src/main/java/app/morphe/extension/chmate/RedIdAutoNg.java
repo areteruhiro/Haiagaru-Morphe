@@ -16,6 +16,9 @@ public final class RedIdAutoNg {
     static final String EXCLUSIONS = "autoNgRedIdExclusions";
     static final String THREAD_EXCLUSIONS = "autoNgRedIdThreadExclusions";
     private static volatile SharedPreferences preferences;
+    private static final SharedPreferences.OnSharedPreferenceChangeListener CHANGES=(prefs,key)->{
+        if(KEY.equals(key)||EXCLUSIONS.equals(key)||THREAD_EXCLUSIONS.equals(key))ExtraQuickFilters.refreshRedIdRows();
+    };
     private static final Map<Object, ThreadScope> SCOPES = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final Set<Object> REVEALED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     /** Native 242 row construction bypasses hidden NG filtering when this flag is set. */
@@ -110,13 +113,20 @@ public final class RedIdAutoNg {
             if(!ids.add(id)){Toast.makeText(activity,"このIDは自動NGの除外リストに登録済みです",Toast.LENGTH_SHORT).show();return;}
             String updated=android.text.TextUtils.join("\n",ids);RedIdExclusions.parse(updated);
             if(!prefs(activity).edit().putString(EXCLUSIONS,updated).commit())throw new IllegalStateException("除外IDを保存できませんでした");
-            Toast.makeText(activity,"自動NGの除外IDに追加しました。スレを開き直すと反映されます",Toast.LENGTH_LONG).show();
+            Toast.makeText(activity,"自動NGの除外IDに追加しました",Toast.LENGTH_LONG).show();
         }catch(IllegalArgumentException|IllegalStateException error){Toast.makeText(activity,error.getMessage(),Toast.LENGTH_LONG).show();}
     }
 
     private static SharedPreferences prefs(Context context) {
         SharedPreferences value=preferences;
-        if(value==null)preferences=value=context.getSharedPreferences(WacchoiSearchOptions.PREFS,0);
+        if(value==null)synchronized(RedIdAutoNg.class){
+            value=preferences;
+            if(value==null){
+                value=context.getSharedPreferences(WacchoiSearchOptions.PREFS,0);
+                value.registerOnSharedPreferenceChangeListener(CHANGES);
+                preferences=value;
+            }
+        }
         return value;
     }
     private static synchronized boolean excluded(Context context, String id) {
@@ -144,7 +154,7 @@ public final class RedIdAutoNg {
     private static void showThreadExclusions(Activity activity) {
         LinearLayout form = new LinearLayout(activity); form.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(activity);
-        help.setText("赤いIDの自動NGを適用しないスレのURLを1行に1件入力してください。5ch形式・したらば対応（最大500件）。保存後はスレを開き直してください。");
+        help.setText("赤いIDの自動NGを適用しないスレのURLを1行に1件入力してください。5ch形式・したらば対応（最大500件）。保存後、開いているスレにも反映します。");
         form.addView(help);
         EditText input = new EditText(activity); input.setMinLines(4); input.setMaxLines(10);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -168,7 +178,7 @@ public final class RedIdAutoNg {
         int padding = Math.round(16 * activity.getResources().getDisplayMetrics().density);
         form.setPadding(padding, padding, padding, padding);
         TextView help = new TextView(activity);
-        help.setText("除外するIDを1行に1件入力してください（ID:付きも可、最大500件）。除外リストは全スレ共通で、IDの完全一致に適用します。IDメニューの「自動NGの除外IDに追加」からも登録できます。行を消すと除外を解除します。保存後はスレを開き直してください。\n\nこの除外は赤いIDの自動非表示に適用されます。通常のNG設定による非表示は別に判定します。");
+        help.setText("除外するIDを1行に1件入力してください（ID:付きも可、最大500件）。除外リストは全スレ共通で、IDの完全一致に適用します。IDメニューの「自動NGの除外IDに追加」からも登録できます。行を消すと除外を解除します。保存後、開いているスレにも反映します。\n\nこの除外は赤いIDの自動あぼーんに適用されます。通常のNG設定による非表示は別に判定します。");
         form.addView(help);
         EditText input = new EditText(activity); input.setMinLines(4); input.setMaxLines(10);
         input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
