@@ -39,7 +39,7 @@ public final class GifViewerActivity extends HaiagaruComposeActivity {
 
     /** Called after the native image activity's super.onCreate, before it loads images. */
     public static boolean redirectNative(Activity activity) {
-        if (!Haiagaru.videoViewerEnabled()) return false;
+        if (!Haiagaru.mediaViewerAvailable()) return false;
         MediaViewerNavigation.nativeOpening(activity);
         Intent incoming = activity.getIntent();
         if (incoming == null) return false;
@@ -57,7 +57,7 @@ public final class GifViewerActivity extends HaiagaruComposeActivity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         Uri uri = getIntent().getData();
-        if (!Haiagaru.videoViewerEnabled() || uri == null || !supported(uri.toString())) { finish(); return; }
+        if (!Haiagaru.mediaViewerAvailable() || uri == null || !supported(uri.toString())) { finish(); return; }
         url = PreviewUrls.normalize(uri.toString());
         playing=VideoViewerSettings.prefs(this).getBoolean(VideoViewerSettings.GIF_AUTOPLAY,true);
         if (state != null) { playing = state.getBoolean("playing", true); pendingSave = state.getBoolean("save", false); }

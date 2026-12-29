@@ -4010,6 +4010,7 @@ public final class Haiagaru {
         TextView threadTextLimitHelp=new TextView(activity);
         threadTextLimitHelp.setText(text("本文とヘッダーの文字サイズを最大50まで選択できます。OFFではChMate標準の上限を使用します。", "Choose body and header text sizes up to 50. When off, use the ChMate default limit."));
         appearance.addView(threadTextLimitHelp);
+        ThreadHeaderSize.addSettings(appearance, activity);
         Switch noteIndicators=addSwitch(lists,activity,"メモ済みレスの右下にアイコンを表示（タップで編集）",SettingsProfiles.prefs(activity).getBoolean(ResponseNoteIndicator.KEY,true));
         settingsLive.toggle(noteIndicators, ResponseNoteIndicator.KEY);
         Switch inheritDisplay=addSwitch(lists,activity,"レス順／ツリーを次に開くスレへ引き継ぐ",FeatureSwitches.enabled(ThreadDisplayInheritance.KEY,false));
@@ -4906,8 +4907,8 @@ public final class Haiagaru {
         if (!VideoViewerActivity.installed(activity)) {
             videoViewer.setChecked(false);
             videoViewer.setEnabled(false);
-            videoViewer.setText(text("動画専用ビューア（パッチ適用時に選択してください）",
-                    "Dedicated video viewer (select the patch when patching)"));
+            videoViewer.setText(text("動画専用ビューア（利用できません）",
+                    "Dedicated video viewer (unavailable)"));
         }
         LinearLayout safety=SettingsSection.add(layout,"セーフティ","Image NG、画像の検出、モノクロ・モザイク",true);
         addImageSafetySettings(safety, activity, preferences, live, chMateVersion);
@@ -6496,8 +6497,13 @@ public final class Haiagaru {
     }
 
     public static boolean videoViewerEnabled() {
+        Context context=applicationContext;
+        return mediaViewerAvailable()&&preferences(context).getBoolean("videoViewerEnabled",true);
+    }
+
+    public static boolean mediaViewerAvailable() {
         Context context = applicationContext;
-        if (!VideoViewerActivity.installed(context) || !preferences(context).getBoolean("videoViewerEnabled", true)) return false;
+        if (!VideoViewerActivity.installed(context)) return false;
         try {
             String version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
             return "0.8.10.191 dev".equals(version) || "0.8.10.226 dev".equals(version)

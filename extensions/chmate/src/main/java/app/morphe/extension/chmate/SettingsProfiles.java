@@ -37,6 +37,7 @@ public final class SettingsProfiles {
         numberKey("previewFileLimitMb",0,1024);defaultValue("previewFileLimitMb",0);
         numberKey("responseNoteIndicatorSize",50,250);defaultValue("responseNoteIndicatorSize",100);
         numberKey("autoReloadInterval",10,1800);defaultValue("autoReloadInterval",10);
+        numberKey(ThreadHeaderSize.KEY,0,36);defaultValue(ThreadHeaderSize.KEY,0);
         numberKey("ngRegistrationLimit",0,100000);defaultValue("ngRegistrationLimit",300);
         numberKey("postedThreadDisplayCount",0,10000);
         try { defaultValue("postedThreadDisplayCount",PostedThreadCountValue.defaultForVersion(

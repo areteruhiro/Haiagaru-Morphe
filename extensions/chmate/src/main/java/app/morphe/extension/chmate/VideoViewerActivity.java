@@ -64,7 +64,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
         Context context = Haiagaru.applicationContextForExtension();
         if(ExternalVideoCache.prepare(context,intent))return;
-        if (context == null || !Haiagaru.videoViewerEnabled()) return;
+        if (context == null || !Haiagaru.mediaViewerAvailable()) return;
         Uri uri = intent.getData();
         if (uri == null) return;
         // Do not replace unrelated explicit destinations or pin to another installed app.

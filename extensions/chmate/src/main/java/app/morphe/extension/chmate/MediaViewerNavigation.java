@@ -32,7 +32,7 @@ public final class MediaViewerNavigation {
     }
     /** Expand before native's size/type decision, so its own viewer and first-page policy remain authoritative. */
     public static NativeSelection wholeThreadSelection(Activity activity,ArrayList<String> original,int index) {
-        if(activity==null||original==null||index<0||index>=original.size()||!Haiagaru.videoViewerEnabled()
+        if(activity==null||original==null||index<0||index>=original.size()||!Haiagaru.mediaViewerAvailable()
                 ||!VideoViewerSettings.prefs(activity).getBoolean(VideoViewerSettings.THREAD_MEDIA,false))return null;
         int mode=nativeViewerType(activity);if(mode!=1&&mode!=2)return null;
         // Tapping inside the continuous viewer keeps its current scope/page.
@@ -54,7 +54,7 @@ public final class MediaViewerNavigation {
     private static final WeakHashMap<Activity,WeakReference<Object>> MODELS=new WeakHashMap<>();
 
     static void rememberBody(TextView view,MotionEvent event) {
-        if(event.getActionMasked()!=MotionEvent.ACTION_UP||!Haiagaru.videoViewerEnabled()||!DirectBodySelection.isBody(view))return;
+        if(event.getActionMasked()!=MotionEvent.ACTION_UP||!Haiagaru.mediaViewerAvailable()||!DirectBodySelection.isBody(view))return;
         body=new WeakReference<>(view);touched=SystemClock.uptimeMillis();
     }
     static void prepare(Intent intent) {
@@ -72,7 +72,7 @@ public final class MediaViewerNavigation {
     }
     /** Invoked at ChMate's original thumbnail Intent factory, while its source pane is still visible. */
     public static void prepareNativeIntent(Intent intent,android.content.Context context) {
-        if(intent==null||context==null||!Haiagaru.videoViewerEnabled())return;
+        if(intent==null||context==null||!Haiagaru.mediaViewerAvailable())return;
         ArrayList<String> nativeLinks=intent.getStringArrayListExtra("links");int index=intent.getIntExtra("index",0);
         if(nativeLinks==null||index<0||index>=nativeLinks.size())return;
         if(VideoViewerSettings.prefs(context).getBoolean(VideoViewerSettings.THREAD_MEDIA,false)||nativeLinks.get(index).contains("/video-error-")){
@@ -93,7 +93,7 @@ public final class MediaViewerNavigation {
     }
     /** 242 normally opens an embedded image Fragment, bypassing the Activity Intent factory. */
     static boolean openThreadThumbnail(android.content.Context context,String selected){
-        if(context==null||!Haiagaru.videoViewerEnabled()||!VideoViewerSettings.prefs(context).getBoolean(VideoViewerSettings.THREAD_MEDIA,false))return false;
+        if(context==null||!Haiagaru.mediaViewerAvailable()||!VideoViewerSettings.prefs(context).getBoolean(VideoViewerSettings.THREAD_MEDIA,false))return false;
         int mode=nativeViewerType(context);if(mode==1||mode==2)return false;
         String video=XMediaAttachments.sourceVideo(selected);if(video!=null)selected=video;
         android.content.Context base=context;
@@ -135,7 +135,7 @@ public final class MediaViewerNavigation {
     /** 242's image-list overlay has no Activity Intent of its own. Use the full viewer for the thread-media path. */
     public static boolean openImageListMedia(Activity activity,ArrayList<String> links,int index){
         if(activity==null||links==null||index<0||index>=links.size()
-                ||!Haiagaru.videoViewerEnabled()||!VideoViewerSettings.prefs(activity).getBoolean(VideoViewerSettings.THREAD_MEDIA,false))return false;
+                ||!Haiagaru.mediaViewerAvailable()||!VideoViewerSettings.prefs(activity).getBoolean(VideoViewerSettings.THREAD_MEDIA,false))return false;
         Intent incoming=new Intent().setClassName(activity,"jp.syoboi.a2chMate.activity.ImagesViewer2Activity")
                 .putStringArrayListExtra("links",links).putExtra("index",index).putExtra("forwardTabletHome",false);
         prepareNativeIntent(incoming,activity);
@@ -405,8 +405,7 @@ public final class MediaViewerNavigation {
         if(action!=MotionEvent.ACTION_DOWN&&swipe==null)return false;
         boolean dedicated=activity instanceof VideoViewerActivity||activity instanceof GifViewerActivity;
         boolean doubleBack=dedicated&&VideoViewerSettings.prefs(activity).getBoolean(MediaViewerBackGesture.DOUBLE_BACK,false);
-        boolean paging=!NativeImagePaging.disabled(activity)&&Haiagaru.videoViewerEnabled()
-                &&VideoViewerSettings.prefs(activity).getBoolean("videoViewerEnabled",true)
+        boolean paging=!NativeImagePaging.disabled(activity)&&Haiagaru.mediaViewerAvailable()
                 &&VideoViewerSettings.prefs(activity).getBoolean(activity.getIntent().getBooleanExtra(THREAD_EXTRA,false)
                         ?VideoViewerSettings.THREAD_MEDIA:VideoViewerSettings.MEDIA_SWIPE,!activity.getIntent().getBooleanExtra(THREAD_EXTRA,false));
         if(!paging&&!doubleBack){

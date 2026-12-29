@@ -46,7 +46,10 @@ public final class VideoViewerSettings {
         if(settings.contains(GIF_NATIVE))return settings.getBoolean(GIF_NATIVE,false);
         return true;
     }
-    static boolean nativeVideo(Context context){return prefs(context).getBoolean(VIDEO_NATIVE,false);}
+    static boolean nativeVideo(Context context){
+        SharedPreferences settings=prefs(context);
+        return !settings.getBoolean("videoViewerEnabled",true)||settings.getBoolean(VIDEO_NATIVE,false);
+    }
     static void addSettingsButton(LinearLayout layout, Activity activity) {
         Button button = new Button(activity);
         button.setText("画像・GIF・動画ビューアの操作設定");
@@ -69,7 +72,7 @@ public final class VideoViewerSettings {
         nativeGif.setText("GIF専用ビューアを使う");nativeGif.setChecked(!nativeGif(activity));
         nativeGif.setTag(SettingLinkEntry.KEY_TAG,GIF_DEDICATED);body.addView(nativeGif);
         nativeGif.setOnCheckedChangeListener((button,on)->prefs.edit().putBoolean(GIF_DEDICATED,on).apply());
-        Switch nativeVideo=toggle(body,activity,"動画をHaiagaru専用ビューアで開かない",nativeVideo(activity));
+        Switch nativeVideo=toggle(body,activity,"動画をHaiagaru専用ビューアで開かない",prefs.getBoolean(VIDEO_NATIVE,false));
         Switch threadMedia=toggle(body,activity,"サムネイルから全レスの画像・GIF・動画へ移動",prefs.getBoolean(THREAD_MEDIA,false));
         Switch xGifAutoplay=toggle(body,activity,"X MP4 GIFを自動再生する（開いた後）",prefs.getBoolean(X_GIF_AUTOPLAY,true));
         Switch inlineWifi=toggle(body,activity,"スレ内GIFの自動再生はWi-Fi接続時のみ",prefs.getBoolean(INLINE_WIFI,false));
@@ -93,7 +96,7 @@ public final class VideoViewerSettings {
         body.addView(seconds);
         Switch youtube = toggle(body, activity, "YouTubeをアプリ内の公式プレーヤーで開く", youtubeEnabled(activity));
         TextView note = new TextView(activity);
-        note.setText("GIF専用ビューアを使う設定は初期OFFです。GIF・動画で専用ビューアを使わない場合はChMate標準の動作に戻します。YouTubeも動画側の設定に従います。全レスへの移動は読み込み済みレスのメディアが対象で、同じレス内への移動より優先します。ChMateの「画像→タップ時の動作」で連続表示ビューアを選ぶと、全レスのメディアを連続表示します。「常に1枚目から表示」も反映します。変更は次に開くメディアから反映します。長押し2倍速や再生バーなどは専用ビューアに適用します。上下操作をオンにした側ではChMateの縦ジェスチャーより優先します。"
+        note.setText("画像・GIF・動画ビューアの機能はHaiagaru本体に含まれます。動画を専用ビューアで開く設定をオフにしても画像の切り替えやレスへの移動は使えます。GIF専用ビューアを使う設定は初期OFFです。GIF・動画で専用ビューアを使わない場合はChMate標準の動作に戻します。YouTubeも動画側の設定に従います。全レスへの移動は読み込み済みレスのメディアが対象で、同じレス内への移動より優先します。ChMateの「画像→タップ時の動作」で連続表示ビューアを選ぶと、全レスのメディアを連続表示します。「常に1枚目から表示」も反映します。変更は次に開くメディアから反映します。長押し2倍速や再生バーなどは専用ビューアに適用します。上下操作をオンにした側ではChMateの縦ジェスチャーより優先します。"
                 + "明るさはこの画面内だけ、音量は端末のメディア音量を変更します。"
                 + "YouTubeは公式Webプレーヤーの操作を使います。広告・地域制限・埋め込み制限などは回避しません。");
         body.addView(note);
