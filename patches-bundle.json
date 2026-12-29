@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T01:14:20",
-  "description": "# Haiagaru v1.87.0-dev.3 (2026-12-29)\n\n### 修正\n\n# ⚠️ 0.8.10.226 dev の継続開発終了について\n\n**今後、0.8.10.226 dev 向けの新機能追加・バグ修正は行いません。**\n\n継続開発・動作確認の対象は **0.8.10.191 dev と 0.8.10.242 dev** の2版です。\n\n### 今回の変更点\n\n- 書き込み画面を開いて何も入力せずに閉じた際、空の下書きを保存しないようにしました。\n- 返信本文や新規スレのタイトルを入力した下書き、送信済みの書き込み履歴は保持します。\n- Haiagaru UIの設定検索欄に、入力した検索文字を消す「×」ボタンを追加しました。\n- ChMate UIの「表示・画面切り替え」などのカテゴリ見出しを、標準設定画面と同じテーマ色・表示形式に変更しました。\n- 赤IDの自動NGでレスそのものが消えてしまう242版の表示処理と、スレURLによる除外判定を改善しました。\n- 226版・242版の下書きデータで本文とタイトルを取り違えていた箇所を修正しました。\n\n191／242でパッチ適用、空の下書きと履歴の保持、検索文字のクリア、カテゴリ見出しの表示を実機確認しました。赤IDは検証データで各種判定を確認済みですが、報告された実スレでの再現確認は未実施です。226は共通処理の途中段階でのパッチ適用・下書きと赤IDの検証まで確認しています。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.87.0-dev.3/patches-1.87.0-dev.3.mpp",
+  "created_at": "2026-12-29T03:34:16",
+  "description": "# Haiagaru v1.87.0-dev.4 (2026-12-29)\n\n### 追加機能\n\n### 追加機能\n\n- 191／242の全レス画像・GIF・動画ビューアのメニューに「この画像のレスに移動」を追加しました。\n- ビューアで画像を切り替えた後も、現在表示している画像・GIF・動画が掲載されたレスへ移動します。\n- 画像ビューアから戻る際にChMateが復元する閲覧位置を考慮し、目的のレスを表示します。\n\n### バグ修正\n\n- 赤ID自動NGの除外スレ・除外IDを追加・削除した際、開いているスレの表示にも即時反映するようにしました。\n- 242では再描画済みのレスを更新する処理を追加し、設定変更直後に通常表示とあぼーん表示が混在する問題を修正しました。\n\n191／242でビルド・パッチ適用と、実スレの画像・GIF・動画から元のレスへの移動、画像切替後の移動、赤ID除外設定の追加・削除を実機確認しました。動画の再生完了までは未検証です。\n\n**226版への新機能追加・バグ修正は終了しています。継続開発は191／242を対象とします。**\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)\n- [Ko-fi（開発支援）](https://ko-fi.com/areteruhiro)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.87.0-dev.4/patches-1.87.0-dev.4.mpp",
   "signature_download_url": "",
-  "version": "1.87.0-dev.3"
+  "version": "1.87.0-dev.4"
 }
