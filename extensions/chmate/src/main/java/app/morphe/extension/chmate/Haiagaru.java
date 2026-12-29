@@ -475,6 +475,7 @@ public final class Haiagaru {
                             resumedActivity = new WeakReference<>(activity);
                             NativeThemeSync.resumed(activity);
                             scheduleStartupAfterDraw(activity, application);
+                            if (startupJobsStarted.get()) FavoriteRecovery.schedule(application);
                             if (startupJobsStarted.get()) AppTrafficUsage.sampleSoon(activity);
                             MediaUploadHosts.resumed(activity);
                             View decor=activity.getWindow().peekDecorView();
@@ -547,6 +548,7 @@ public final class Haiagaru {
             });
             runStartupJob("F9 rules update", () -> F9NgUpdates.maybeUpdate(application));
             runStartupJob("thread monitoring", () -> ThreadWatch.schedule(application));
+            runStartupJob("favorites recovery snapshot", () -> FavoriteRecovery.schedule(application));
         }, "Haiagaru-startup-jobs").start();
     }
 
@@ -4898,13 +4900,14 @@ public final class Haiagaru {
             }
         } catch (Exception error) { Log.w(LOG_TAG, "Rotation setting version check failed", error); }
         final Switch imageRotationButtonSetting = imageRotationButton;
-        Switch videoViewer = addSwitch(layout, activity,
+        Switch videoViewer = VideoPlaybackDestination.supported(activity) ? null : addSwitch(layout, activity,
                 text("動画を専用ビューアで開く（オフなら従来の動作）", "Open videos in dedicated viewer (off: original behavior)"),
                 SettingsProfiles.rowValue(preferences, "videoViewerEnabled", true));
+        if (VideoPlaybackDestination.supported(activity)) VideoPlaybackDestination.addSettings(layout, activity);
         Switch externalVideoCache=addSwitch(layout,activity,"外部プレイヤー用にimgpile動画を一時取得",SettingsProfiles.rowValue(preferences, ExternalVideoCache.KEY, true));
         live.toggle(externalVideoCache,ExternalVideoCache.KEY);
         TextView externalVideoHelp=new TextView(activity);externalVideoHelp.setText("専用ビューアを使わないとき、動画を取得してから端末の動画アプリへ渡します。最大128MB・60秒。一時ファイルは次回取得時に24時間経過分を整理します。");layout.addView(externalVideoHelp);
-        if (!VideoViewerActivity.installed(activity)) {
+        if (videoViewer != null && !VideoViewerActivity.installed(activity)) {
             videoViewer.setChecked(false);
             videoViewer.setEnabled(false);
             videoViewer.setText(text("動画専用ビューア（利用できません）",
@@ -4991,8 +4994,10 @@ public final class Haiagaru {
 
         live.toggle(imageVpnEnabledSetting,"imageVpnEnabled",()->ImageVpnController.setEnabled(imageVpnEnabledSetting.isChecked()));
         live.toggle(imageRotationButtonSetting,"imageViewerRotationButton");
-        if (VideoViewerActivity.installed(activity)) live.toggle(videoViewer,"videoViewerEnabled");
-        else videoViewer.setTag(SettingsProfiles.CHANGE_MARKER_TAG,Boolean.FALSE);
+        if (videoViewer != null) {
+            if (VideoViewerActivity.installed(activity)) live.toggle(videoViewer,"videoViewerEnabled");
+            else videoViewer.setTag(SettingsProfiles.CHANGE_MARKER_TAG,Boolean.FALSE);
+        }
         live.choice(mediaAutoFetch,"urlVideoFetchMode");
         gifAutoFetch.setTag(SettingLinkEntry.KEY_TAG, GifAutoFetchPolicy.KEY);
         live.choice(gifAutoFetch,()->{
@@ -5552,6 +5557,7 @@ public final class Haiagaru {
         syncBoards.setOnClickListener(view -> Sync2chBoards.show(activity));
         layout.addView(syncBoards, rowParams(activity));
         RestoredThreadCache.addSettings(layout, activity);
+        FavoriteRecovery.addSettings(layout, activity);
 
 
         return layout;
@@ -6498,7 +6504,9 @@ public final class Haiagaru {
 
     public static boolean videoViewerEnabled() {
         Context context=applicationContext;
-        return mediaViewerAvailable()&&preferences(context).getBoolean("videoViewerEnabled",true);
+        return mediaViewerAvailable() && (VideoPlaybackDestination.supported(context)
+                ? VideoPlaybackDestination.mode(context) == VideoPlaybackDestination.DEDICATED
+                : preferences(context).getBoolean("videoViewerEnabled",true));
     }
 
     public static boolean mediaViewerAvailable() {
