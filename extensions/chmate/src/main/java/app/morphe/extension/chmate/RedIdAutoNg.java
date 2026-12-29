@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.widget.*;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -222,6 +221,7 @@ public final class RedIdAutoNg {
             }
             synchronized (REVEALED) { if (REVEALED.contains(response)) return original; }
             ThreadScope scope = SCOPES.get(response);
+            if (scope == null && !prefs(context).getString(THREAD_EXCLUSIONS, "").trim().isEmpty()) return original;
             if (scope != null && (excludedThread(context, scope.url) || scope.own.contains(ExtraQuickFilters.number(response)))) return original;
             Object group = ResponseArchiveEntry.field(response, groupField);
             if (group == null || ((Number)ResponseArchiveEntry.field(group, countField)).intValue() < FREQUENT_POSTS) return original;
@@ -233,24 +233,5 @@ public final class RedIdAutoNg {
         } catch (Exception unsupported) { return original; }
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    static Map modernFlags(Object source, Map original) {
-        Context context=Haiagaru.applicationContextForExtension();
-        if(context==null||!prefs(context).getBoolean(KEY,false))return original;
-        try {
-            List<?> rows = PopularReplies.fullList(source);
-            Map result = null;
-            for (Object row : rows) {
-                int extra = merge(row, 0, context);
-                if (extra == 0) continue;
-                int number = ((Number)ResponseArchiveEntry.field(row, "o")).intValue();
-                if (number <= 0) continue;
-                if (result == null) result = original==null?new LinkedHashMap():new LinkedHashMap(original);
-                Object old = result.get(number);
-                result.put(number, (old instanceof Number ? ((Number)old).intValue() : 0) | extra);
-            }
-            return result == null ? original : result;
-        } catch (Exception unsupported) { return original; }
-    }
     private RedIdAutoNg() { }
 }
