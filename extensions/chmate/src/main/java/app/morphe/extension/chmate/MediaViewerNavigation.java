@@ -303,7 +303,11 @@ public final class MediaViewerNavigation {
         // new page or its expanded/reindexed native image list.
         intent.removeExtra("sharedElements");
         if(GifAutoFetchPolicy.supported(url)&&!VideoViewerSettings.nativeGif(activity))intent.setClass(activity,GifViewerActivity.class).setData(Uri.parse(url));
-        else if(DirectVideoUrls.supported(url)&&!VideoViewerSettings.nativeVideo(activity))intent.setClass(activity,VideoViewerActivity.class).setData(Uri.parse(url));
+        else if(DirectVideoUrls.supported(url)&&!VideoViewerSettings.nativeVideo(activity)) {
+            intent.setData(Uri.parse(url));
+            if (VideoPlaybackDestination.supported(activity) && VideoPlaybackDestination.external(activity)) VideoPlaybackDestination.route(intent, activity);
+            else intent.setClass(activity,VideoViewerActivity.class);
+        }
         else {
             intent.setClassName(activity,"jp.syoboi.a2chMate.activity.ImagesViewer2Activity");
             // The native pager eagerly loads neighbours. Give it only still images;
@@ -359,7 +363,10 @@ public final class MediaViewerNavigation {
             if(closeAtEdge)activity.finish();
             return closeAtEdge;
         }
-        activity.startActivity(destination(activity,links,next));activity.finish();activity.overridePendingTransition(0,0);return true;
+        Intent target=destination(activity,links,next);
+        activity.startActivity(target);
+        if(target.getComponent()==null||!ExternalVideoPlaybackActivity.class.getName().equals(target.getComponent().getClassName()))activity.finish();
+        activity.overridePendingTransition(0,0);return true;
     }
     private static final java.util.Map<Activity,MediaViewerBackGesture> STILL_BACK=new java.util.WeakHashMap<>();
     public static boolean onNativeTouch(Activity activity,MotionEvent event) {
