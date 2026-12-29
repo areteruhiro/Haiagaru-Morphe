@@ -6496,6 +6496,23 @@ val haiagaruPatch = resourcePatch(
             }
 
             val application = document.getElementsByTagName("application").item(0) as Element
+            if (packageMetadata.versionName in listOf("0.8.10.191 dev", "0.8.10.242 dev")) {
+                val queries = document.getElementsByTagName("queries").item(0) as? Element
+                    ?: document.createElement("queries").also { document.documentElement.insertBefore(it, application) }
+                for (scheme in listOf("http", "https", "content")) {
+                    queries.appendChild(document.createElement("intent").apply {
+                        appendChild(document.createElement("action").apply { setAndroidAttribute("name", "android.intent.action.VIEW") })
+                        appendChild(document.createElement("data").apply {
+                            setAndroidAttribute("scheme", scheme)
+                            setAndroidAttribute("mimeType", "video/*")
+                        })
+                    })
+                }
+                queries.appendChild(document.createElement("intent").apply {
+                    appendChild(document.createElement("action").apply { setAndroidAttribute("name", "android.intent.action.VIEW") })
+                    appendChild(document.createElement("data").apply { setAndroidAttribute("scheme", "https") })
+                })
+            }
             for (activity in listOf("VideoViewerActivity", "YouTubeViewerActivity", "GifViewerActivity")) {
                 application.appendChild(document.createElement("activity").apply {
                     setAttributeNS(ANDROID_XML_NAMESPACE, "android:name", "app.morphe.extension.chmate.$activity")
