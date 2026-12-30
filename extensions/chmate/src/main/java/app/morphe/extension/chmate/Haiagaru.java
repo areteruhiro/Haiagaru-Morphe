@@ -4903,7 +4903,7 @@ public final class Haiagaru {
         Switch videoViewer = VideoPlaybackDestination.supported(activity) ? null : addSwitch(layout, activity,
                 text("動画を専用ビューアで開く（オフなら従来の動作）", "Open videos in dedicated viewer (off: original behavior)"),
                 SettingsProfiles.rowValue(preferences, "videoViewerEnabled", true));
-        if (VideoPlaybackDestination.supported(activity)) VideoPlaybackDestination.addSettings(layout, activity);
+
         Switch externalVideoCache=addSwitch(layout,activity,"外部プレイヤー用にimgpile動画を一時取得",SettingsProfiles.rowValue(preferences, ExternalVideoCache.KEY, true));
         live.toggle(externalVideoCache,ExternalVideoCache.KEY);
         TextView externalVideoHelp=new TextView(activity);externalVideoHelp.setText("専用ビューアを使わないとき、動画を取得してから端末の動画アプリへ渡します。最大128MB・60秒。一時ファイルは次回取得時に24時間経過分を整理します。");layout.addView(externalVideoHelp);
