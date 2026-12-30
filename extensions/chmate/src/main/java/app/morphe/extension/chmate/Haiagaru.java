@@ -5102,6 +5102,14 @@ public final class Haiagaru {
         });
         Spinner fetchX=addSpinner(x,activity,"Xカードの自動取得",new String[]{"取得する","取得しない","Wi-Fi時のみ自動で取得"},MobileMediaPolicy.configured(MobileMediaPolicy.X));
         new LiveSettings(preferences,()->{}).choice(fetchX,MobileMediaPolicy.X);
+        Switch xMediaFallback = addSwitch(x, activity,
+                text("X画像・動画の代替取得（FxTwitter）", "Fallback for X images and videos (FxTwitter)"),
+                SettingsProfiles.rowValue(preferences, XPostMetadata.MEDIA_FALLBACK, true));
+        live.toggle(xMediaFallback, XPostMetadata.MEDIA_FALLBACK);
+        TextView xMediaFallbackNote = new TextView(activity);
+        xMediaFallbackNote.setText(text("X公式の画像・動画情報の取得に失敗した場合のみ、公開投稿IDをFxTwitterに送信します。画像と動画はXの配信サーバーから取得します。",
+                "Only when official X media metadata retrieval fails, the public post ID is sent to FxTwitter. Images and videos are loaded from X’s media servers."));
+        xMediaFallbackNote.setTextSize(13); x.addView(xMediaFallbackNote);
         Switch xPostPreview = addSwitch(x, activity,
                 text("X／Twitterの投稿内容をレス内に表示（追加通信あり）", "Show X/Twitter post text in responses (network access)"),
                 SettingsProfiles.rowValue(preferences, "xPostPreviewEnabled", false));

@@ -232,6 +232,7 @@ public final class SettingsProfiles {
             try{SiteCardExclusions.parse((String)v);return true;}catch(IllegalArgumentException invalid){return false;}});
         defaultValue(SiteCardExclusions.KEY,SiteCardExclusions.DEFAULT);
         booleanKey(XPostPreviewPosition.ENABLED);
+        booleanKey(XPostMetadata.MEDIA_FALLBACK);defaultValue(XPostMetadata.MEDIA_FALLBACK,true);
         defaultValue(XPostPreviewPosition.ENABLED,true);
         booleanKey(ReadingPosition.ENABLED);
         booleanKey(EmojiFontFallback.ENABLED);
