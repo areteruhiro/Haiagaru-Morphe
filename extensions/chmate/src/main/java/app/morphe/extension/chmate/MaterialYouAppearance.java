@@ -690,4 +690,3 @@ public final class MaterialYouAppearance {
         }
     }
 }
-

@@ -325,4 +325,3 @@ final class MaterialYouEditor {
     }
     private static void toast(Activity activity,String message){Toast.makeText(activity,message,Toast.LENGTH_SHORT).show();}
 }
-
