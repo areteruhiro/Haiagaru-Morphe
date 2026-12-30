@@ -1,3 +1,20 @@
+# Haiagaru v1.88.3-dev.1 (2026-12-30)
+
+### 修正
+
+- X公式の画像・動画情報取得がHTTP 403などで失敗した際、FxTwitterから公開投稿IDに対応するメディア情報を取得するようにしました。
+- 複数画像・GIF・動画と、それぞれのサムネイルをChMateの標準表示に反映します。画像・動画はXの配信サーバーから取得します。
+- Haiagaru設定の「X（Twitter）の投稿表示」に「X画像・動画の代替取得（FxTwitter）」を追加しました（初期値オン）。
+- 191／242の実機でそれぞれ12項目に合格しました。226は追加修正の対象外です。
+
+## 寄付による開発支援
+
+開発の継続を支援していただける場合は、以下から寄付を受け付けています。
+
+- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)
+- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)
+- [Ko-fi（開発支援）](https://ko-fi.com/areteruhiro)
+
 # Haiagaru v1.88.2 (2026-12-29)
 
 ### 修正
