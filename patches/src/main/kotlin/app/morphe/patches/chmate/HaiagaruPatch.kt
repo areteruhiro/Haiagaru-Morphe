@@ -5945,6 +5945,12 @@ val haiagaruPatch = resourcePatch(
         allowedExtensions = listOf("zip", "apk"),
     )
 
+    val materialThemeFile = filePathOption(
+        key = "materialThemeFile", default = "", title = "Material You テーマ編集（任意）",
+        description = "haiagaru-material-you.zipを展開せず選択してください。191／242対応。",
+        allowedExtensions = listOf("zip"),
+    )
+
     val stormRealmLibraryFile = filePathOption(
         key = "stormRealmLibraryFile", default = "", title = "Stormバックアップ復元用ライブラリを選択（任意）",
         description = "したらばStormバックアップの復元を使う場合だけ必要です。haiagaru-storm-realm-runtime.zipを保存して、展開せず選択してください: $OPTIONAL_ASSET_STORM_REALM_URL 未選択の場合、他のHaiagaru機能は使えますがStormバックアップは復元できません。手順: $OPTIONAL_ASSET_GUIDE",
@@ -5967,6 +5973,26 @@ val haiagaruPatch = resourcePatch(
                 check(!target.exists()) { "Realm runtime already present: $abi" }
                 target.parentFile.mkdirs()
                 target.writeBytes(bytes)
+            }
+        }
+        if (materialThemeFile.value.orEmpty().isNotBlank()) {
+            if (packageMetadata.versionName !in setOf("0.8.10.191 dev", "0.8.10.242 dev"))
+                throw PatchException("Material You は191／242に対応しています")
+            val path = materialThemeFile.value.orEmpty().trim()
+            val file = if (path.startsWith("file:", ignoreCase = true)) java.io.File(java.net.URI(path)) else java.io.File(path)
+            java.util.zip.ZipFile(file).use { zip ->
+                fun entry(name: String, limit: Int): ByteArray {
+                    val item = zip.getEntry("material-you/$name")
+                        ?: throw PatchException("Material You ZIPに $name がありません")
+                    val bytes = zip.getInputStream(item).use { it.readNBytes(limit + 1) }
+                    if (bytes.isEmpty() || bytes.size > limit) throw PatchException("Material You ZIPの $name のサイズが不正です")
+                    return bytes
+                }
+                if (entry("version.txt", 32).decodeToString().trim() != "1")
+                    throw PatchException("対応していないMaterial You ZIPです")
+                val target = get("assets/haiagaru-material-you.json")
+                target.parentFile.mkdirs()
+                target.writeBytes(entry("presets.json", 65536))
             }
         }
         val uiResources = get("assets/haiagaru-ui-res.apk")

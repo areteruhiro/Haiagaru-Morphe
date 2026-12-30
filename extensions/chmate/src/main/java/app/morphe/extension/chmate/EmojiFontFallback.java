@@ -88,7 +88,7 @@ final class EmojiFontFallback {
 
     static synchronized void register(Application application) {
         initialize(application);
-        if (!enabled || lifecycleRegistered) return;
+        if (lifecycleRegistered || (!enabled&&!MaterialYouThemes.available(application))) return;
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override
             public void onActivityCreated(Activity activity, Bundle state) {
@@ -142,12 +142,14 @@ final class EmojiFontFallback {
     }
 
     static void applyToRow(View view) {
-        if (view == null || !enabled) return;
+        if (view == null || (!enabled&&!MaterialYouThemes.enabled())) return;
         if (view instanceof TextView) {
-            DirectBodySelection.prepare(view);
-            XPostPreview.apply((TextView) view);
+            if(enabled){
+                DirectBodySelection.prepare(view);
+                XPostPreview.apply((TextView) view);
+            }
             PosterHighlight.apply((TextView) view);
-            applyToTextView((TextView) view);
+            if(enabled)applyToTextView((TextView) view);
         } else if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int index = 0; index < group.getChildCount(); index++) {

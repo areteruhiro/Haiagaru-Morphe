@@ -1028,7 +1028,9 @@ public final class Haiagaru {
 
     public static CharSequence processEmojiTextForView(Object view,CharSequence source){
         if(view instanceof android.widget.EditText)return source;
-        return processEmojiText(source);
+        CharSequence processed=processEmojiText(source);
+        MaterialYouAppearance.scheduleHeader(view,processed);
+        return processed;
     }
 
     /** Leaves the editor/history intact and adapts only the outgoing post copy. */
@@ -1599,6 +1601,15 @@ public final class Haiagaru {
         if (StockChmatePosting.isHandoff(intent)) return intent;
         ExternalWebSearch.prepare(intent);
         ComponentName component = intent.getComponent();
+        if (MaterialYouThemes.enabled() && component != null && applicationContext != null
+                && (component.getPackageName().equals(runtimePackageName) || component.getPackageName().equals(originalPackageName()))
+                && component.getClassName().startsWith("jp.syoboi.a2chMate.activity.ResEditActivity")) {
+            int style=FeatureSwitches.prefs(applicationContext).getInt(MaterialYouEditor.COMPOSER,0);
+            if(style!=0) {
+                intent.setComponent(new ComponentName(component.getPackageName(),"jp.syoboi.a2chMate.activity.ResEditActivity$Dialog"));
+                component=intent.getComponent();
+            }
+        }
         String currentPackage = runtimePackageName;
         if (component == null || currentPackage == null
                 || originalPackageName().equals(currentPackage)
@@ -3287,6 +3298,7 @@ public final class Haiagaru {
         // This adapter hook runs for every bound response, including when ad
         // hiding is disabled. Keep emoji fallback independent of that setting.
         try {
+            MaterialYouAppearance.legacyCompactFlags(view,adapter,position);
             EmojiFontFallback.applyToRow(view);
         } catch (Throwable error) {
             Log.w(LOG_TAG, "Unable to apply emoji font fallback", error);
@@ -4310,6 +4322,7 @@ public final class Haiagaru {
                 decor.requestLayout(); decor.invalidate();
             });
             NativeThemeSync.addControls(activity, layout, live);
+            MaterialYouThemes.addSettings(activity, layout);
         }
         Button importThemes = new Button(activity);
         importThemes.setText(text("自作テーマをファイル／フォルダから取り込み・削除", "Import / delete custom themes from files / folder"));

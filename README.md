@@ -84,6 +84,7 @@ https://2chmate.jp.uptodown.com/android/dw/1024004246
 
 | 機能 | 指定するファイル | 補足 |
 |---|---|---|
+| Material You・テーマ編集 | `haiagaru-material-you.zip` | 191／242対応。配色、レス形式、投稿者ごとの自動／個別アイコン、画面別の色、書き込み形式を編集できます。画像付きテーマZIPの読み込み・書き出しにも対応します。[導入と使い方](docs/material-you-guide.md)・[自作テーマ仕様](docs/material-you-theme-format.md)。タブレットは2ペイン、スマホは縦並びで表示します。「Haiagaru」のパッチオプションでZIPを選び、適用後に設定検索で「Material」と検索します。 |
 | したらばStormバックアップの復元 | `haiagaru-storm-realm-runtime.zip` | 追加ライブラリを選択した場合だけStormバックアップを復元できます。ほかの機能には影響しません。 |
 | 191の自動NG画像判定の修正 | `haiagaru-image-ng.zip` | 191のみ。修正ファイルがない場合、既知のJNIクラッシュを避けるため標準Image NGの推論を保護停止します。226／242には不要です。 |
 | 成人向け・グロ画像の追加検出 | `haiagaru-image-moderation.zip` | 任意パッチ。モデル・4 ABIのONNX Runtime・191用修正をまとめたZIPです。Android 7以降。 |

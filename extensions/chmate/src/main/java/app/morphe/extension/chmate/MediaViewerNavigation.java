@@ -41,12 +41,19 @@ public final class MediaViewerNavigation {
         if(video!=null)selected=video;
         ArrayList<String> all=ExtraQuickFilters.threadMedia(activity,selected);
         if(all==null||all.size()<2)return null;
+        all=threadVideoLinks(activity,all,selected);
         int position=all.indexOf(PreviewUrls.normalize(selected));
         return position<0?null:new NativeSelection(all,position);
     }
     private static final class ThreadGallery {
         final ArrayList<String> source,links;final String selected;
         ThreadGallery(ArrayList<String> source,String selected,ArrayList<String> links){this.source=source;this.selected=selected;this.links=links;}
+    }
+    private static ArrayList<String> threadVideoLinks(android.content.Context context,ArrayList<String> links,String selected){
+        if(VideoViewerSettings.threadVideoPolicy(context)!=VideoViewerSettings.THREAD_VIDEO_SKIP)return links;
+        ArrayList<String> filtered=new ArrayList<>(links);
+        filtered.removeIf(url->DirectVideoUrls.supported(url)&&!Objects.equals(url,selected));
+        return filtered;
     }
     private static WeakReference<TextView> body=new WeakReference<>(null);
     private static long touched;
@@ -82,7 +89,11 @@ public final class MediaViewerNavigation {
         Activity source=sourceActivity(context);
         if(source!=null&&source.getClass().getName().equals("jp.syoboi.a2chMate.activity.ImageListActivity")
                 &&VideoViewerSettings.prefs(context).getBoolean(VideoViewerSettings.THREAD_MEDIA,false)){
-            ArrayList<String> gallery=MediaGallery.links(nativeLinks,nativeLinks.get(index),4096);
+            String selected=nativeLinks.get(index);
+            ArrayList<String> gallery=threadVideoLinks(context,MediaGallery.links(nativeLinks,selected,4096),selected);
+            int position=gallery.indexOf(PreviewUrls.normalize(selected));
+            if(position>=0&&VideoViewerSettings.threadVideoPolicy(context)==VideoViewerSettings.THREAD_VIDEO_SKIP)
+                intent.putStringArrayListExtra("links",gallery).putExtra("index",position);
             intent.putStringArrayListExtra(EXTRA,gallery).putExtra(THREAD_EXTRA,true);
             if(!copyOrigin(source.getIntent(),intent)){
                 attachOrigin(intent,ExtraQuickFilters.threadMediaSelection(source,nativeLinks.get(index)),false);
@@ -149,8 +160,9 @@ public final class MediaViewerNavigation {
         ExtraQuickFilters.ThreadMediaSelection selection=ExtraQuickFilters.threadMediaSelection(context,selected);
         if(selection==null)return false;
         attachOrigin(intent,selection,true);
-        ArrayList<String> links=selection.links();
-        if(links.size()<2)return false;
+        ArrayList<String> original=selection.links();
+        if(original.size()<2)return false;
+        ArrayList<String> links=threadVideoLinks(context,original,PreviewUrls.normalize(selected));
         intent.putStringArrayListExtra(EXTRA,links).putExtra(THREAD_EXTRA,true);return true;
     }
     private static void attachOrigin(Intent intent,ExtraQuickFilters.ThreadMediaSelection selection,boolean direct){
@@ -305,7 +317,9 @@ public final class MediaViewerNavigation {
         if(GifAutoFetchPolicy.supported(url)&&!VideoViewerSettings.nativeGif(activity))intent.setClass(activity,GifViewerActivity.class).setData(Uri.parse(url));
         else if(DirectVideoUrls.supported(url)&&!VideoViewerSettings.nativeVideo(activity)) {
             intent.setData(Uri.parse(url));
-            if (VideoPlaybackDestination.supported(activity) && VideoPlaybackDestination.external(activity)) VideoPlaybackDestination.route(intent, activity);
+            boolean internal=intent.getBooleanExtra(THREAD_EXTRA,false)
+                    &&VideoViewerSettings.threadVideoPolicy(activity)==VideoViewerSettings.THREAD_VIDEO_INTERNAL;
+            if (VideoPlaybackDestination.supported(activity) && VideoPlaybackDestination.external(activity)&&!internal) VideoPlaybackDestination.route(intent, activity);
             else intent.setClass(activity,VideoViewerActivity.class);
         }
         else {
@@ -356,9 +370,18 @@ public final class MediaViewerNavigation {
     static boolean move(Activity activity,int step) {
         return move(activity,step,current(activity),false);
     }
+    static int adjacentMediaIndex(ArrayList<String> links,int current,int step,boolean skipVideo){
+        int next=current+step;
+        if(step!=0&&skipVideo)
+            while(next>=0&&next<links.size()&&DirectVideoUrls.supported(links.get(next)))next+=step;
+        return next;
+    }
     private static boolean move(Activity activity,int step,String selected,boolean closeAtEdge){
-        ArrayList<String> links=links(activity);int current=links.indexOf(selected),next=current+step;
+        ArrayList<String> links=links(activity);int current=links.indexOf(selected);
         if(current<0)return false;
+        boolean skipVideo=activity.getIntent().getBooleanExtra(THREAD_EXTRA,false)
+                &&VideoViewerSettings.threadVideoPolicy(activity)==VideoViewerSettings.THREAD_VIDEO_SKIP;
+        int next=adjacentMediaIndex(links,current,step,skipVideo);
         if(next<0||next>=links.size()){
             if(closeAtEdge)activity.finish();
             return closeAtEdge;
