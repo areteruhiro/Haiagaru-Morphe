@@ -46,6 +46,7 @@ JSON だけのテーマは、設定の「テーマのJSONを読み込む」か�
 | materialYouReplyIconStyle | 整数 | 0: なし、1: 番号、2: 人物、3: 吹き出し、4: 星、5: 投稿者ごとに自動 |
 | materialYouComposerStyle | 整数 | 0: 従来の詳細入力、1: Material You ダイアログ、2: 簡易入力 |
 | materialYouResponseDetails | 整数 | 下の表の数値を足す |
+| materialYouResponseLineChars | 整数 | 0: 自動、10〜100: 1行の全角文字数の目安（1.89.1以降） |
 | materialYouScreen_home | 文字列 | HOME の配色 |
 | materialYouScreen_threads | 文字列 | スレ一覧の配色 |
 | materialYouScreen_responses | 文字列 | レス一覧の配色 |
@@ -67,7 +68,7 @@ JSON だけのテーマは、設定の「テーマのJSONを読み込む」か�
 | 32 | IDを非表示 |
 | 64 | ﾜｯﾁｮｲ・トリップを非表示 |
 | 128 | 日時を非表示 |
-| 256 | 投稿一覧ポップアップを広くする |
+| 256 | 投稿一覧ポップアップを広くする（1.89.1以降は幅と最小の高さを拡大） |
 
 例: ID と日時を非表示にしてポップアップを広くするには `32 + 128 + 256 = 416` を指定します。0 は全項目オフです。
 
