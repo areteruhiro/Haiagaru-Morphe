@@ -2,6 +2,8 @@ package app.morphe.patches.chmate
 
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -10,6 +12,8 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val POSTER_HIGHLIGHT = "Lapp/morphe/extension/chmate/PosterHighlight;"
@@ -52,6 +56,11 @@ internal fun BytecodePatchContext.patchPosterHighlight(version: String) {
         original.accessFlags, original.annotations, original.hiddenApiRestrictions,
         ImmutableMethodImplementation(words + 3, emptyList(), emptyList(), emptyList())))
     val invoke = if(original.accessFlags and 2 != 0) "invoke-direct/range" else "invoke-virtual/range"
+    val ownMark = if(version=="0.8.10.242 dev") """
+        move/from16 v1, p12
+        invoke-static {v0, v1}, Lapp/morphe/extension/chmate/MaterialYouAppearance;->markNativeOwn(Landroid/text/Spanned;I)Landroid/text/Spanned;
+        move-result-object v0
+    """.trimIndent() else ""
     wrapper.addInstructions(0, """
         $invoke {p0 .. p${words - 1}}, $renamed
         move-result-object v0
@@ -59,13 +68,50 @@ internal fun BytecodePatchContext.patchPosterHighlight(version: String) {
         move-object/from16 v2, p3
         invoke-static {v0, v1, v2}, $POSTER_HIGHLIGHT->decorate(Landroid/text/Spanned;Ljava/lang/Object;Ljava/lang/Object;)Landroid/text/Spanned;
         move-result-object v0
+        $ownMark
         return-object v0
     """.trimIndent())
     klass.methods.remove(original)
     klass.methods.add(renamed)
     klass.methods.add(wrapper)
 
+    if(version == "0.8.10.191 dev" || version == "0.8.10.242 dev") {
+        val popupOwner=if(version=="0.8.10.191 dev")"Lo/qrExternalSyntheticLambda4;" else "Lo/zzbhn;"
+        val popupView=if(version=="0.8.10.191 dev")"Lo/rb;" else "Lo/zzbhh;"
+        val popup=mutableClassDefBy(popupOwner).methods.single {
+            it.name=="e" && it.parameterTypes.map(CharSequence::toString)==listOf(popupView,"Z")
+        }
+        val instructions=popup.implementation!!.instructions.toList()
+        val width=instructions.withIndex().single { (_,instruction) ->
+            instruction.opcode==Opcode.MUL_INT_LIT8 && (instruction as NarrowLiteralInstruction).narrowLiteral==80
+        }
+        val registers=width.value as TwoRegisterInstruction
+        check(instructions[width.index+1].opcode==Opcode.DIV_INT_LIT8 &&
+            (instructions[width.index+1] as NarrowLiteralInstruction).narrowLiteral==100)
+        popup.removeInstruction(width.index+1)
+        popup.replaceInstruction(width.index,"invoke-static {v${registers.registerB}}, Lapp/morphe/extension/chmate/MaterialYouAppearance;->responsePopupWidth(I)I")
+        popup.addInstructions(width.index+1,"move-result v${registers.registerA}")
+    }
+
     if(version == "0.8.10.242 dev") {
+        val compactBinder = mutableClassDefBy("Lo/zzacr;").methods.single {
+            it.name == "e" && it.parameterTypes.map(CharSequence::toString) ==
+                listOf("Lo/zzaV\$_init_lambda1;", "Lo/zzadi\$_init_lambda2;")
+        }
+        val compactInstructions = compactBinder.implementation!!.instructions.toList()
+        val colorCall = compactInstructions.withIndex().single { (_, instruction) ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            reference?.definingClass == "Lo/zzbhe;" && reference.name == "setObiColor"
+        }
+        val row = (colorCall.value as FiveRegisterInstruction).registerC
+        val ownFlag = compactInstructions.withIndex().last { (index, instruction) ->
+            index < colorCall.index && instruction.opcode == Opcode.AND_INT_LIT8 &&
+                (instruction as NarrowLiteralInstruction).narrowLiteral == 1
+        }
+        val flags = (ownFlag.value as TwoRegisterInstruction).registerB
+        compactBinder.addInstructions(ownFlag.index,
+            "invoke-static {v$row, v$flags}, Lapp/morphe/extension/chmate/MaterialYouAppearance;->compactFlags(Landroid/view/View;I)V")
+
         val dialog = mutableClassDefBy("Ljp/syoboi/a2chMate/fragment/ResMenuDialogFragment;")
         val builder = dialog.methods.single {
             it.name == "g" && it.parameterTypes.isEmpty() && it.returnType == "Lo/TTPlayableLandingPageActivity10;"
