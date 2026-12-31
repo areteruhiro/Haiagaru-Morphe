@@ -14,6 +14,7 @@ final class MaterialYouEditor {
     static final String ICON = "materialYouReplyIconStyle";
     static final String SETUP = "materialYouSetupDone";
     static final String DETAILS = "materialYouResponseDetails";
+    static final String LINE_CHARS = "materialYouResponseLineChars";
     static final String USER_ICONS = "materialYouReplyUserIcons";
     static final int ICON_AUTO = 5;
     static final int[] PERSON_COLORS={
@@ -42,9 +43,9 @@ final class MaterialYouEditor {
 
     static String screenKey(String screen) { return "materialYouScreen_" + screen; }
     static String[] keys() {
-        String[] keys = new String[SCREENS.length + 5];
-        keys[0] = MaterialYouThemes.PALETTE; keys[1] = STYLE; keys[2] = COMPOSER; keys[3] = DETAILS; keys[4] = ICON;
-        for(int i=0;i<SCREENS.length;i++) keys[i+5] = screenKey(SCREENS[i]);
+        String[] keys = new String[SCREENS.length + 6];
+        keys[0] = MaterialYouThemes.PALETTE; keys[1] = STYLE; keys[2] = COMPOSER; keys[3] = DETAILS; keys[4] = ICON; keys[5] = LINE_CHARS;
+        for(int i=0;i<SCREENS.length;i++) keys[i+6] = screenKey(SCREENS[i]);
         return keys;
     }
     static Object defaultFor(String key) {
@@ -62,6 +63,7 @@ final class MaterialYouEditor {
         }
         if (!(value instanceof Integer)) return false;
         int n = (Integer)value;
+        if (LINE_CHARS.equals(key)) return n == 0 || n >= 10 && n <= 100;
         return n >= 0 && n < (STYLE.equals(key) ? STYLES.length : COMPOSER.equals(key) ? COMPOSERS.length : ICON.equals(key) ? REPLY_ICONS.length : 1 << DETAIL_NAMES.length);
     }
     static void open(Activity activity) {
@@ -201,14 +203,35 @@ final class MaterialYouEditor {
             fields[i]=new CheckBox(activity);fields[i].setText(DETAIL_NAMES[i]);
             fields[i].setChecked((mask&(1<<i))!=0);body.addView(fields[i]);
         }
+        TextView lineLabel=new TextView(activity);
+        body.addView(lineLabel);
+        SeekBar lineWidth=new SeekBar(activity);
+        lineWidth.setMax(91);
+        int count=prefs.getInt(LINE_CHARS,0);
+        lineWidth.setProgress(count==0?0:count-9);
+        lineLabel.setText(lineCountLabel(count));
+        lineWidth.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar,int progress,boolean fromUser) {
+                lineLabel.setText(lineCountLabel(progress==0?0:progress+9));
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        body.addView(lineWidth);
+        TextView description=new TextView(activity);
+        description.setText("全角文字数の目安です。画面幅・文字サイズで収まる範囲に調整されます。");
+        body.addView(description);
         ScrollView scroll=new ScrollView(activity);
         scroll.addView(body);
         new HaiagaruDialog.Builder(activity).setTitle("レスの詳細表示").setView(scroll)
                 .setPositiveButton("適用",(dialog,index)->{
                     int next=0;for(int i=0;i<fields.length;i++) if(fields[i].isChecked()) next|=1<<i;
-                    prefs.edit().putInt(DETAILS,next).apply();
+                    prefs.edit().putInt(DETAILS,next).putInt(LINE_CHARS,lineWidth.getProgress()==0?0:lineWidth.getProgress()+9).apply();
                     EmojiFontFallback.refreshVisibleRows();
                 }).setNegativeButton("戻る",null).show();
+    }
+    private static String lineCountLabel(int count) {
+        return "1行の文字数：" + (count==0?"自動":count+"文字");
     }
     private static void screens(Activity activity) {
         new HaiagaruDialog.Builder(activity).setTitle("画面別の配色")

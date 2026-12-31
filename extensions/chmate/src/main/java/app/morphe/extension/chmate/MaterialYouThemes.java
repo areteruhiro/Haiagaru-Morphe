@@ -79,7 +79,7 @@ final class MaterialYouThemes {
         }
         if (key == null || ENABLED.equals(key) || PALETTE.equals(key)) reload();
         if (key == null || key.startsWith("materialYouScreen_") || MaterialYouEditor.STYLE.equals(key)
-                || MaterialYouEditor.DETAILS.equals(key) || MaterialYouEditor.ICON.equals(key) || ENABLED.equals(key)) {
+                || MaterialYouEditor.DETAILS.equals(key) || MaterialYouEditor.LINE_CHARS.equals(key) || MaterialYouEditor.ICON.equals(key) || ENABLED.equals(key)) {
             NativeThemeSync.materialPaletteChanged();
             new android.os.Handler(android.os.Looper.getMainLooper()).post(EmojiFontFallback::refreshVisibleRows);
         }

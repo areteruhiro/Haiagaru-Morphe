@@ -11,6 +11,7 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
@@ -85,12 +86,56 @@ internal fun BytecodePatchContext.patchPosterHighlight(version: String) {
         val width=instructions.withIndex().single { (_,instruction) ->
             instruction.opcode==Opcode.MUL_INT_LIT8 && (instruction as NarrowLiteralInstruction).narrowLiteral==80
         }
+        // The stock view measures only the content. Give short popup lists
+        // some extra room before stock positioning and layout parameters run.
+        val measure=instructions.withIndex().single { (_, instruction) ->
+            (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/view/View;->measure(II)V"
+        }
+        val popupRegister=(measure.value as FiveRegisterInstruction).registerC
+        val rectHeight=instructions.withIndex().last { (index, instruction) ->
+            index < measure.index &&
+                (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/graphics/Rect;->height()I"
+        }.value as FiveRegisterInstruction
+        val measuredHeight=instructions.withIndex().first { (index, instruction) ->
+            index > measure.index &&
+                (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/view/View;->getMeasuredHeight()I"
+        }
+        val heightRegister=(instructions[measuredHeight.index+1] as OneRegisterInstruction).registerA
+        popup.addInstructions(measuredHeight.index+2, """
+            invoke-static {v${popupRegister}, v${heightRegister}, v${rectHeight.registerC}}, Lapp/morphe/extension/chmate/MaterialYouAppearance;->responsePopupHeight(Landroid/view/View;ILandroid/graphics/Rect;)I
+            move-result v${heightRegister}
+        """.trimIndent())
+
         val registers=width.value as TwoRegisterInstruction
         check(instructions[width.index+1].opcode==Opcode.DIV_INT_LIT8 &&
             (instructions[width.index+1] as NarrowLiteralInstruction).narrowLiteral==100)
         popup.removeInstruction(width.index+1)
         popup.replaceInstruction(width.index,"invoke-static {v${registers.registerB}}, Lapp/morphe/extension/chmate/MaterialYouAppearance;->responsePopupWidth(I)I")
         popup.addInstructions(width.index+1,"move-result v${registers.registerA}")
+
+        // ChMate compares the tap's absolute layout X coordinate against the
+        // line's width. Right-aligned and indented text can start after that
+        // coordinate. Use the laid-out edges for native span hit testing.
+        val touchOwner = if (version == "0.8.10.191 dev") "Lo/ocd\$IconCompatParcelizer;"
+            else "Lo/singleRefIterator\$IconCompatParcelizer\$write;"
+        val touch = mutableClassDefBy(touchOwner).methods.single { method ->
+            method.implementation?.instructions?.any {
+                (it as? ReferenceInstruction)?.reference.toString() == "Landroid/text/Layout;->getOffsetForHorizontal(IF)I"
+            } == true
+        }
+        val hit = touch.implementation!!.instructions.toList()
+        val left = hit.withIndex().single { (_, instruction) ->
+            (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/text/Layout;->getParagraphLeft(I)I"
+        }
+        val right = hit.withIndex().single { (_, instruction) ->
+            (instruction as? ReferenceInstruction)?.reference.toString() == "Landroid/text/Layout;->getLineMax(I)F"
+        }
+        val leftCall = left.value as FiveRegisterInstruction
+        touch.replaceInstruction(left.index,
+            "invoke-static {v${leftCall.registerC}, v${leftCall.registerD}}, Lapp/morphe/extension/chmate/MaterialYouAppearance;->responseLinkLeft(Landroid/text/Layout;I)I")
+        val rightCall = right.value as FiveRegisterInstruction
+        touch.replaceInstruction(right.index,
+            "invoke-virtual {v${rightCall.registerC}, v${rightCall.registerD}}, Landroid/text/Layout;->getLineRight(I)F")
     }
 
     if(version == "0.8.10.242 dev") {
