@@ -5,8 +5,10 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.*;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.*;
 import android.text.*;
 import android.text.style.*;
@@ -32,7 +34,7 @@ public final class MaterialYouAppearance {
         Drawable appliedIcon;
         Bitmap iconBitmap;
         int iconColor;
-        int style = -1, details, backgroundColor, accent, foreground, width, icon = -1;
+        int style = -1, details, backgroundColor, accent, foreground, width, lineChars, linePixels, icon = -1;
         RowState(TextView view) {
             textColors=view.getTextColors();gravity=view.getGravity();
             background=view.getBackground();left=view.getPaddingLeft();top=view.getPaddingTop();
@@ -43,10 +45,49 @@ public final class MaterialYouAppearance {
     private MaterialYouAppearance() {}
 
     public static int responsePopupWidth(int available) {
-        int standard=available*80/100;
-        if(!MaterialYouThemes.enabled()||MaterialYouThemes.context()==null)return standard;
-        int details=FeatureSwitches.prefs(MaterialYouThemes.context()).getInt(MaterialYouEditor.DETAILS,0);
-        return (details&MaterialYouEditor.LARGE_POPUP)!=0?available*96/100:standard;
+        if (!MaterialYouThemes.enabled()) return available * 80 / 100;
+        return available * (largeResponsePopup() ? 98 : 94) / 100;
+    }
+
+    public static int responsePopupHeight(View popup, int measured, Rect bounds) {
+        Context context = MaterialYouThemes.context();
+        if (!MaterialYouThemes.enabled() || context == null) return measured;
+        int available = bounds.height();
+        boolean large = largeResponsePopup();
+        int minimum = Math.round(context.getResources().getDisplayMetrics().density * (large ? 280 : 200));
+        int expanded = Math.max(measured, Math.min(minimum, available * (large ? 40 : 28) / 100));
+        if (expanded > measured) fillPopupBackground(popup);
+        return expanded;
+    }
+
+    private static void fillPopupBackground(View popup) {
+        if (!(popup instanceof ViewGroup) || popup.getBackground() instanceof PopupBackground) return;
+        ViewGroup group = (ViewGroup) popup;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            Drawable background = group.getChildAt(i).getBackground();
+            if (!(background instanceof ColorDrawable)) continue;
+            Drawable frame = popup.getBackground();
+            int color = ((ColorDrawable) background).getColor() | 0xff000000;
+            popup.setBackground(new PopupBackground(color, frame));
+            return;
+        }
+    }
+
+    private static final class PopupBackground extends LayerDrawable {
+        PopupBackground(int color, Drawable frame) {
+            super(frame == null ? new Drawable[]{new ColorDrawable(color)}
+                    : new Drawable[]{new ColorDrawable(color), frame});
+        }
+    }
+
+    public static int responseLinkLeft(Layout layout, int line) {
+        return (int) Math.floor(layout.getLineLeft(line));
+    }
+
+    private static boolean largeResponsePopup() {
+        Context context = MaterialYouThemes.context();
+        return context != null && (FeatureSwitches.prefs(context).getInt(MaterialYouEditor.DETAILS, 0)
+                & MaterialYouEditor.LARGE_POPUP) != 0;
     }
 
     private static final class ChatBubble extends Drawable {
@@ -309,6 +350,7 @@ public final class MaterialYouAppearance {
         int style=prefs.getInt(MaterialYouEditor.STYLE,0);
         int details=prefs.getInt(MaterialYouEditor.DETAILS,0);
         boolean compact=isCompactResponse(view,view.getText());
+        int lineChars=prefs.getInt(MaterialYouEditor.LINE_CHARS,0);
         boolean iconRow=header || compact;
         if(compact && poster==null)poster=compactPoster(view);
         if(header && !compact && poster!=null)
@@ -319,7 +361,7 @@ public final class MaterialYouAppearance {
         String override=prefs.getString(MaterialYouEditor.screenKey("responses"),"");
         RowState state=ROWS.get(view);
         boolean customPalette=!prefs.getString(MaterialYouThemes.PALETTE,"").isEmpty();
-        boolean hasAppearance=style!=0||details!=0||iconStyle!=0||!override.isEmpty()||customPalette;
+        boolean hasAppearance=style!=0||details!=0||lineChars!=0||iconStyle!=0||!override.isEmpty()||customPalette;
         if(poster==null && !iconRow)hasAppearance=false;
         if(!hasAppearance) {
             if(poster!=null&&view.getText() instanceof Spannable)applyDetails((Spannable)view.getText(),poster,0,0);
@@ -353,6 +395,7 @@ public final class MaterialYouAppearance {
         if(themed&&view.getCurrentTextColor()!=textColor)view.setTextColor(textColor);
         int width=view.getWidth();
         if(width<=0&&view.getParent() instanceof View)width=((View)view.getParent()).getWidth();
+        int linePixels=lineChars>0&&!iconRow?Math.round(view.getPaint().measureText("あ")*lineChars):0;
         String badgeNumber=null;
         if(iconStyle==1) {
             Matcher number=NUMBER.matcher(headerText);
@@ -361,11 +404,11 @@ public final class MaterialYouAppearance {
         boolean hasExpectedIcon=iconStyle==0 || (state.appliedIcon!=null
                 && view.getCompoundDrawables()[style==3&&own?2:0]==state.appliedIcon);
         if(!roleChanged&&hasExpectedIcon&&state.iconBitmap==iconBitmap&&state.iconColor==iconColor&&java.util.Objects.equals(state.badgeNumber,badgeNumber)
-                &&state.width==width&&state.style==style&&state.details==details&&state.icon==iconStyle&&state.backgroundColor==bg&&state.accent==accent&&state.foreground==colors[1]&&state.own==own)return;
+                &&state.width==width&&state.lineChars==lineChars&&state.linePixels==linePixels&&state.style==style&&state.details==details&&state.icon==iconStyle&&state.backgroundColor==bg&&state.accent==accent&&state.foreground==colors[1]&&state.own==own)return;
         state.badgeNumber=badgeNumber;
         state.iconBitmap=iconBitmap;
         state.iconColor=iconColor;
-        state.width=width;state.style=style;state.details=details;state.icon=iconStyle;state.backgroundColor=bg;state.accent=accent;state.foreground=colors[1];state.own=own;
+        state.width=width;state.lineChars=lineChars;state.linePixels=linePixels;state.style=style;state.details=details;state.icon=iconStyle;state.backgroundColor=bg;state.accent=accent;state.foreground=colors[1];state.own=own;
         if(iconRow||roleChanged||state.appliedIcon!=null) {
             if(iconStyle==0) {
                 state.appliedIcon=null;
@@ -419,8 +462,15 @@ public final class MaterialYouAppearance {
                     right,header?0:dp(view,style==0?0:4)));
         }
         int chatPadding=style==3&&!header?dp(view,7):0;
-        view.setPadding(state.left+left+(style==0?0:dp(view,6)),state.top+(header?vertical:0)+chatPadding,
-                state.right+right+(style==0?0:dp(view,6)),state.bottom+(header?0:vertical)+chatPadding);
+        int paddingLeft=state.left+left+(style==0?0:dp(view,6));
+        int paddingRight=state.right+right+(style==0?0:dp(view,6));
+        if(linePixels>0 && width>0) {
+            int extra=Math.max(0,width-paddingLeft-paddingRight-linePixels);
+            if(style==3&&own)paddingLeft+=extra;
+            else paddingRight+=extra;
+        }
+        view.setPadding(paddingLeft,state.top+(header?vertical:0)+chatPadding,
+                paddingRight,state.bottom+(header?0:vertical)+chatPadding);
         if(!themed)view.setTextColor(state.textColors);
     }
 

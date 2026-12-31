@@ -6,8 +6,9 @@
 
 ## 最新の正式版
 
-[Haiagaru 1.89.0](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.89.0)
+[Haiagaru 1.89.1](https://github.com/areteruhiro/Haiagaru-Morphe/releases/tag/1.89.1)
 
+- [1.89.1の変更内容](release-1.89.1.md)
 - [1.89.0の変更内容](release-1.89.0.md)
 - [追加ライブラリの導入案内](optional-assets.md)
 - [Material Youの使い方](material-you-guide.md)
