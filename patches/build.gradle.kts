@@ -16,7 +16,6 @@ val stormRealmRuntime = configurations.create("stormRealmRuntime") { isTransitiv
 
 dependencies {
     add(stormRealmRuntime.name, "io.realm:realm-android-library:10.19.0@aar")
-    implementation("org.tukaani:xz:1.10")
     // Required due to smali, or build fails. Can be removed once smali is bumped.
     implementation(libs.guava)
 

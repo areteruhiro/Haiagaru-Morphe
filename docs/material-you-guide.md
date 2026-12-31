@@ -4,12 +4,11 @@
 
 ## 導入
 
-1. [GitHub Releases](https://github.com/areteruhiro/Haiagaru-Morphe/releases) を開き、対象リリースの `haiagaru-material-you.zip` をダウンロードします。
-2. MorpheでHaiagaruの最新版を選択します。プレリリースを試す場合はプレリリースを使用する設定を有効にしてください。
-3. 191または242の対応APKを選びます。
-4. Haiagaruパッチのオプションを開き、「Material You テーマ編集（任意）」でダウンロードしたZIPを展開せずに指定します。
-5. パッチを適用し、作成されたAPKをインストールします。
-6. Haiagaru設定で「Material」を検索し、「Material You・テーマ編集」を開きます。
+1. MorpheでHaiagaruと191または242の対応APKを選び、パッチを適用してインストールします。
+2. Haiagaru設定で「Material」を検索し、「この機能を利用する（ダウンロード）」から配色データ（617 B）を取得します。**基本設定 → 追加ライブラリ**からも取得できます。
+3. 「Material Youを使う」をオンにして「Material You・テーマ編集」を開きます。
+
+画像付き自作テーマはアプリ内から読み込めます。
 
 ## 初回設定
 

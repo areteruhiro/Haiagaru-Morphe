@@ -2,7 +2,7 @@
 
 開発中の追加機能の仕様です。画像付きZIPの取り込みは対応版の公開後に利用できます。
 
-対応バージョンは ChMate 0.8.10.191 dev / 0.8.10.242 dev です。Morphe の Haiagaru パッチで追加素材 ZIP `haiagaru-material-you.zip` を指定してから使用します。
+対応バージョンは ChMate 0.8.10.191 dev / 0.8.10.242 dev です。パッチ後の有効化に対応する版は、Haiagaru設定の「Material Youを使う」をオンにしてください。[導入ガイド](material-you-guide.md)
 
 ## 自作テーマを取り込む
 

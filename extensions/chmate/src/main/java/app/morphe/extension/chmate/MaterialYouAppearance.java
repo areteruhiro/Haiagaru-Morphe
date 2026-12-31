@@ -182,7 +182,12 @@ public final class MaterialYouAppearance {
     }
 
     static void response(TextView header,PosterHighlightRules.Poster poster) {
-        if(!MaterialYouThemes.enabled())return;
+        if(!MaterialYouThemes.enabled()){
+            RowState old=ROWS.remove(header);
+            if(old!=null)restoreRow(header,old);
+            if(poster!=null)applyHeaderVisibility(header,poster,0);
+            return;
+        }
         RowState previous=ROWS.get(header);
         // The native body is bound separately from the marked header. Its own
         // setText callback must not remove an appearance supplied by that header.
@@ -319,10 +324,7 @@ public final class MaterialYouAppearance {
         if(!hasAppearance) {
             if(poster!=null&&view.getText() instanceof Spannable)applyDetails((Spannable)view.getText(),poster,0,0);
             if(state!=null) {
-                view.setBackground(state.background);view.setTextColor(state.textColors);view.setGravity(state.gravity);
-                view.setPadding(state.left,state.top,state.right,state.bottom);
-                view.setCompoundDrawablesRelative(state.drawables[0],state.drawables[1],state.drawables[2],state.drawables[3]);
-                view.setCompoundDrawablePadding(state.drawablePadding);
+                restoreRow(view,state);
                 ROWS.remove(view);
             }
             return;
@@ -420,6 +422,16 @@ public final class MaterialYouAppearance {
         view.setPadding(state.left+left+(style==0?0:dp(view,6)),state.top+(header?vertical:0)+chatPadding,
                 state.right+right+(style==0?0:dp(view,6)),state.bottom+(header?0:vertical)+chatPadding);
         if(!themed)view.setTextColor(state.textColors);
+    }
+
+    private static void restoreRow(TextView view,RowState state){
+        view.setBackground(state.background);
+        view.setTextColor(state.textColors);
+        view.setGravity(state.gravity);
+        view.setPadding(state.left,state.top,state.right,state.bottom);
+        view.setCompoundDrawablesRelative(state.drawables[0],state.drawables[1],state.drawables[2],state.drawables[3]);
+        view.setCompoundDrawablePadding(state.drawablePadding);
+        if(view.getText() instanceof Spannable)applyDetails((Spannable)view.getText(),null,0,0);
     }
 
     private static void applyHeaderVisibility(TextView view,PosterHighlightRules.Poster poster,int mask) {

@@ -16,22 +16,34 @@ import java.util.concurrent.ExecutorService;
 /** Optional palette editor. NativeThemeSync owns the actual ChMate theme selection. */
 final class MaterialYouThemes {
     static final String PALETTE = "materialYouPalette";
+    static final String ENABLED = "materialYouEnabled";
     private static final String ASSET = "haiagaru-material-you.json";
+    static final int DOWNLOAD_BYTES = 617;
+    private static final String DOWNLOAD_URL = "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.89.0-dev.1/haiagaru-material-you.zip";
+    private static final String DOWNLOAD_SHA256 = "f0da976b401e297a8dc359cccf1b663b9a6db79fb225656339df58c76a21d84e";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile String selected;
     private static volatile Boolean available;
-    static boolean enabled() { return Boolean.TRUE.equals(available); }
+    private static volatile boolean active;
+    static boolean enabled() { return active; }
     private static Context app;
     private MaterialYouThemes() {}
 
     static boolean available(Context context) {
         if (available == null) {
-            try (InputStream input = context.getAssets().open(ASSET)) {
-                available = input.read() >= 0;
-            } catch (IOException absent) { available = false; }
+            String version=RuntimeVersion.get(context);
+            available="0.8.10.191 dev".equals(version)||"0.8.10.242 dev".equals(version);
         }
         return available;
     }
+
+    static boolean legacyOptIn(Context context) {
+        try(InputStream input=context.getAssets().open(ASSET)){return input.read()>=0;}
+        catch(IOException absent){return false;}
+    }
+
+    private static boolean initialEnabled;
+    static boolean initialEnabled(){return initialEnabled;}
 
     static String selected() { return selected; }
     static Context context() { return app; }
@@ -39,24 +51,35 @@ final class MaterialYouThemes {
     static void initialize(Context context) {
         if (!available(context) || app != null) return;
         app = context.getApplicationContext();
+        initialEnabled=legacyOptIn(app);
+        active=FeatureSwitches.prefs(app).getBoolean(ENABLED,initialEnabled);
+        FeatureSwitches.prefs(app).registerOnSharedPreferenceChangeListener(LISTENER);
+        app.registerComponentCallbacks(new android.content.ComponentCallbacks() {
+            public void onConfigurationChanged(android.content.res.Configuration config) {
+                if (enabled()&&"wallpaper".equals(FeatureSwitches.prefs(app).getString(PALETTE, ""))) reload();
+            }
+            public void onLowMemory() {}
+        });
+        if(active)loadIcons();
+        reload();
+    }
+
+    private static void loadIcons(){
         IO.execute(()->{
             MaterialYouIconPack.load(app);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(EmojiFontFallback::refreshVisibleRows);
         });
-        FeatureSwitches.prefs(app).registerOnSharedPreferenceChangeListener(LISTENER);
-        app.registerComponentCallbacks(new android.content.ComponentCallbacks() {
-            public void onConfigurationChanged(android.content.res.Configuration config) {
-                if ("wallpaper".equals(FeatureSwitches.prefs(app).getString(PALETTE, ""))) reload();
-            }
-            public void onLowMemory() {}
-        });
-        reload();
     }
 
     private static final SharedPreferences.OnSharedPreferenceChangeListener LISTENER = (prefs, key) -> {
-        if (key == null || PALETTE.equals(key)) reload();
+        if(key==null||ENABLED.equals(key)){
+            boolean wasActive=active;
+            active=prefs.getBoolean(ENABLED,initialEnabled);
+            if(active&&!wasActive)loadIcons();
+        }
+        if (key == null || ENABLED.equals(key) || PALETTE.equals(key)) reload();
         if (key == null || key.startsWith("materialYouScreen_") || MaterialYouEditor.STYLE.equals(key)
-                || MaterialYouEditor.DETAILS.equals(key) || MaterialYouEditor.ICON.equals(key)) {
+                || MaterialYouEditor.DETAILS.equals(key) || MaterialYouEditor.ICON.equals(key) || ENABLED.equals(key)) {
             NativeThemeSync.materialPaletteChanged();
             new android.os.Handler(android.os.Looper.getMainLooper()).post(EmojiFontFallback::refreshVisibleRows);
         }
@@ -68,7 +91,7 @@ final class MaterialYouThemes {
         IO.execute(() -> {
             String value = FeatureSwitches.prefs(context).getString(PALETTE, "");
             try {
-                if (value.isEmpty()) selected = null;
+            if (!enabled()||value.isEmpty()) selected = null;
                 else {
                     int[] colors = "wallpaper".equals(value) ? wallpaper(context) : parse(value);
                     JSONObject json = new JSONObject();
@@ -92,7 +115,7 @@ final class MaterialYouThemes {
                         stream.write(json.toString().getBytes(StandardCharsets.UTF_8));
                         file.finishWrite(stream);
                     } catch (IOException failure) { file.failWrite(stream); throw failure; }
-                    if (value.equals(FeatureSwitches.prefs(context).getString(PALETTE, ""))) {
+                    if (enabled()&&value.equals(FeatureSwitches.prefs(context).getString(PALETTE, ""))) {
                         selected = target.getAbsolutePath();
                         File[] obsolete = context.getFilesDir().listFiles((dir, name) ->
                                 name.startsWith("haiagaru-material-") && name.endsWith(".txt"));
@@ -137,8 +160,54 @@ final class MaterialYouThemes {
 
     static String hex(int color) { return String.format(Locale.ROOT,"#%06X",color & 0xFFFFFF); }
     private static String encode(int[] colors) { return hex(colors[0])+","+hex(colors[1])+","+hex(colors[2]); }
+    private static File downloadedPresets(Context context) {
+        return new File(context.getFilesDir(), ASSET);
+    }
+
+    static boolean presetsDownloaded(Context context) {
+        return downloadedPresets(context).isFile();
+    }
+
+    static synchronized void downloadPresets(Context context) throws Exception {
+        if (presetsDownloaded(context)) return;
+        byte[] archive = new byte[DOWNLOAD_BYTES];
+        javax.net.ssl.HttpsURLConnection connection = (javax.net.ssl.HttpsURLConnection)
+                new java.net.URL(DOWNLOAD_URL).openConnection();
+        try {
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(15000);
+            if (connection.getResponseCode() != 200) throw new IOException("テーマ素材を取得できませんでした");
+            try (DataInputStream input = new DataInputStream(connection.getInputStream())) {
+                input.readFully(archive);
+                if (input.read() != -1) throw new IOException("テーマ素材の容量が一致しません");
+            }
+        } finally {
+            connection.disconnect();
+        }
+        String hash = OptionalRuntimeAssets.hex(java.security.MessageDigest.getInstance("SHA-256").digest(archive));
+        if (!DOWNLOAD_SHA256.equals(hash)) throw new IOException("テーマ素材を検証できませんでした");
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new ByteArrayInputStream(archive))) {
+            for (java.util.zip.ZipEntry item; (item = zip.getNextEntry()) != null;) {
+                if (!"material-you/presets.json".equals(item.getName())) continue;
+                AtomicFile file = new AtomicFile(downloadedPresets(context));
+                FileOutputStream output = file.startWrite();
+                try {
+                    byte[] buffer = new byte[4096];
+                    for (int count; (count = zip.read(buffer)) != -1;) output.write(buffer, 0, count);
+                    file.finishWrite(output);
+                } catch (IOException failure) {
+                    file.failWrite(output);
+                    throw failure;
+                }
+                return;
+            }
+            throw new IOException("配色データが見つかりません");
+        }
+    }
+
     private static JSONArray presets(Context context) throws Exception {
-        try (InputStream input = context.getAssets().open(ASSET); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        AtomicFile downloaded = new AtomicFile(downloadedPresets(context));
+        try (InputStream input = downloaded.getBaseFile().isFile() ? downloaded.openRead() : context.getAssets().open(ASSET); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096]; int n;
             while ((n = input.read(buffer)) != -1) {
                 if (out.size() + n > 65536) throw new IOException("配色データが大きすぎます");
@@ -152,10 +221,24 @@ final class MaterialYouThemes {
 
     static void addSettings(Activity activity, LinearLayout root) {
         if (!available(activity)) return;
+        Switch enable=new LiveSettings.Toggle(activity);
+        enable.setText("Material Youを使う");
+        enable.setChecked(enabled());
+        Context appContext = activity.getApplicationContext();
+        boolean bundled = legacyOptIn(appContext);
+        boolean installed = presetsDownloaded(appContext);
+        enable.setEnabled(bundled || installed || enabled() || FeatureSwitches.prefs(appContext).contains(ENABLED));
+        if (!bundled) {
+            OptionalRuntimeAssets.addDownload(activity, root, DOWNLOAD_BYTES, installed,
+                    () -> downloadPresets(appContext), () -> enable.setEnabled(true));
+        }
+        root.addView(enable);
         Button button = new Button(activity);
         button.setText("Material You・テーマ編集");
+        button.setEnabled(enabled());
         button.setOnClickListener(v -> MaterialYouEditor.open(activity));
         root.addView(button);
+        new LiveSettings(FeatureSwitches.prefs(activity),()->button.setEnabled(enabled())).toggle(enable,ENABLED);
     }
 
     static void choosePalette(Activity activity) {
@@ -169,7 +252,11 @@ final class MaterialYouThemes {
                 String value=item.getString("background")+","+item.getString("text")+","+item.getString("accent");
                 parse(value); names.add(item.getString("name")); values.add(value);
             }
-        } catch(Exception error) { android.util.Log.w("Haiagaru","Invalid optional palette presets",error); }
+        } catch(Exception absent) {
+            names.addAll(Arrays.asList("インディゴ","アンバー","ライト","グリーン","真っ黒"));
+            values.addAll(Arrays.asList("#20212B,#F1F0F7,#A7A9FF","#211D18,#F7EFE4,#A5A158",
+                    "#FAF8FF,#24232A,#5258A5","#18251E,#EAF6ED,#99D8A6","#000000,#F0F0F0,#91B8FF"));
+        }
         names.add("手動で配色を編集"); values.add("custom");
         String current=prefs.getString(PALETTE,"");
         LinearLayout body=new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);

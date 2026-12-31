@@ -14,6 +14,7 @@ public final class VideoViewerSettings {
             VIDEO_NATIVE="videoUseNativeViewer",THREAD_MEDIA="mediaSwipeWholeThread",LETTERBOX_TOUCH="videoLetterboxTouch";
     static final boolean VIDEO_AUTOPLAY_DEFAULT=false, GIF_AUTOPLAY_DEFAULT=false;
     static final String THREAD_VIDEO_POLICY="mediaSwipeThreadVideoPolicy";
+    static final String THREAD_SPLIT_AXES="mediaSwipeThreadSplitAxes";
     static final int THREAD_VIDEO_DEFAULT=0, THREAD_VIDEO_SKIP=1, THREAD_VIDEO_INTERNAL=2;
     static int threadVideoPolicy(Context context){
         if(!VideoPlaybackDestination.supported(context)||!VideoPlaybackDestination.external(context)
@@ -67,7 +68,7 @@ public final class VideoViewerSettings {
         button.setTag(SettingsProfiles.CHANGE_MARKER_KEYS_TAG, new String[]{
                 ViewerCornerControls.BACK,ViewerCornerControls.MORE,"videoSwipeBrightness","videoSwipeVolume",
                 "videoAutoplay",GIF_DEDICATED,VideoPlaybackDestination.MODE,VideoPlaybackDestination.APP,
-                THREAD_MEDIA,THREAD_VIDEO_POLICY,X_GIF_AUTOPLAY,INLINE_WIFI,INLINE_GIF,INLINE_LIMIT,INLINE_MB,GIF_AUTOPLAY,
+                THREAD_MEDIA,THREAD_VIDEO_POLICY,THREAD_SPLIT_AXES,X_GIF_AUTOPLAY,INLINE_WIFI,INLINE_GIF,INLINE_LIMIT,INLINE_MB,GIF_AUTOPLAY,
                 HOLD_SPEED,TAP_CONTROLS,CHMATE_GESTURES,MEDIA_SWIPE,LETTERBOX_TOUCH,"videoDoubleTapSeek",
                 "videoDoubleTapSeconds","videoYoutubeEnabled",MediaViewerBackGesture.DOUBLE_BACK});
         SettingsProfiles.observeRowSetting(GIF_DEDICATED,!nativeGif(activity),false);
@@ -94,6 +95,8 @@ public final class VideoViewerSettings {
         Switch nativeVideo=VideoPlaybackDestination.supported(activity) ? null : toggle(body,activity,"動画をHaiagaru専用ビューアで開かない",prefs.getBoolean(VIDEO_NATIVE,false));
         if (nativeVideo == null) VideoPlaybackDestination.addSettings(body, activity);
         Switch threadMedia=toggle(body,activity,"サムネイルから全レスの画像・GIF・動画へ移動",prefs.getBoolean(THREAD_MEDIA,false));
+        Switch splitAxes=OptionalRuntimeAssets.supported(activity)
+                ?toggle(body,activity,"横スワイプは同じレス、縦スワイプは全レスへ移動",prefs.getBoolean(THREAD_SPLIT_AXES,false)):null;
         Spinner threadVideo=null;
         if(VideoPlaybackDestination.supported(activity)){
             int policy=prefs.getInt(THREAD_VIDEO_POLICY,THREAD_VIDEO_DEFAULT);
@@ -140,6 +143,7 @@ public final class VideoViewerSettings {
         live.toggle(doubleBack,MediaViewerBackGesture.DOUBLE_BACK);
         if (nativeVideo != null) live.toggle(nativeVideo,VIDEO_NATIVE);
         live.toggle(threadMedia,THREAD_MEDIA);
+        if(splitAxes!=null)live.toggle(splitAxes,THREAD_SPLIT_AXES);
         if(threadVideo!=null)live.choice(threadVideo,THREAD_VIDEO_POLICY);
         live.toggle(xGifAutoplay,X_GIF_AUTOPLAY);live.toggle(inlineGif,INLINE_GIF);live.toggle(inlineWifi,INLINE_WIFI);
         live.toggle(gifAutoplay,GIF_AUTOPLAY);live.toggle(holdSpeed,HOLD_SPEED);live.toggle(tapControls,TAP_CONTROLS);
