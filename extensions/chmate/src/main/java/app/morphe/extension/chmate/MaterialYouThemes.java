@@ -19,7 +19,7 @@ final class MaterialYouThemes {
     static final String ENABLED = "materialYouEnabled";
     private static final String ASSET = "haiagaru-material-you.json";
     static final int DOWNLOAD_BYTES = 617;
-    private static final String DOWNLOAD_URL = "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.89.0-dev.1/haiagaru-material-you.zip";
+    private static final String DOWNLOAD_URL = "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.89.0/haiagaru-material-you.zip";
     private static final String DOWNLOAD_SHA256 = "f0da976b401e297a8dc359cccf1b663b9a6db79fb225656339df58c76a21d84e";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile String selected;

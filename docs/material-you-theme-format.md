@@ -1,8 +1,8 @@
 # Haiagaru Material You 自作テーマ仕様（Version 1）
 
-開発中の追加機能の仕様です。画像付きZIPの取り込みは対応版の公開後に利用できます。
+Haiagaru 1.89.0以降の ChMate 0.8.10.191 dev／0.8.10.242 dev で、Version 1の自作テーマを読み込み・書き出しできます。
 
-対応バージョンは ChMate 0.8.10.191 dev / 0.8.10.242 dev です。パッチ後の有効化に対応する版は、Haiagaru設定の「Material Youを使う」をオンにしてください。[導入ガイド](material-you-guide.md)
+パッチ適用後、Haiagaru設定で「Material」を検索し、「この機能を利用する（ダウンロード）」から配色データ（617 B）を取得します。「基本設定 → 追加ライブラリ」からも取得できます。取得後に「Material Youを使う」をオンにします。[導入ガイド](material-you-guide.md)
 
 ## 自作テーマを取り込む
 

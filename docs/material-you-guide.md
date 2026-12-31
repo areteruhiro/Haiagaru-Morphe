@@ -1,6 +1,6 @@
 # Material You 追加ライブラリの導入と使い方
 
-対象は ChMate 0.8.10.191 dev、0.8.10.242 dev です。
+対象は Haiagaru 1.89.0以降の ChMate 0.8.10.191 dev、0.8.10.242 dev です。
 
 ## 導入
 

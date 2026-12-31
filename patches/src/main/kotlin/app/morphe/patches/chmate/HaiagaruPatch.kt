@@ -4583,10 +4583,21 @@ private fun BytecodePatchContext.patchLegacyAutoReload(version: String) {
         && it.returnType == "V" && it.parameterTypes.map(CharSequence::toString) == listOf("Z") }
     scrolling.addInstructionsWithLabels(0,
         "invoke-static {p0, p1}, $extension->scrollState(Ljava/lang/Object;Z)V")
+    if (!v241) {
+        val command = fragment.methods.single {
+            it.name == "e" && it.parameterTypes == listOf("I", "Ljava/lang/Object;") && it.returnType == "Z"
+        }
+        check(command.implementation!!.instructions.any {
+            (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090119
+        })
+        command.addInstructions(0,
+            "invoke-static/range {p0 .. p1}, $extension->replyCommand242(Ljava/lang/Object;I)V")
+    }
     listOf("onPause", "onDestroyView").forEach { name ->
+        val action = if (!v241 && name == "onPause") "pause" else "stop"
         fragment.methods.single { it.name == name && it.parameterTypes.isEmpty() }
             .addInstructionsWithLabels(0,
-                "invoke-static/range {p0 .. p0}, $extension->stop(Ljava/lang/Object;)V")
+                "invoke-static/range {p0 .. p0}, $extension->$action(Ljava/lang/Object;)V")
     }
     val eventType = if (v241) "Lo/honorsDebugCertificates;" else "Lo/zzacz;"
     val eventKinds = if (v241) listOf("write", "IconCompatParcelizer", "ComponentActivity", "_init_lambda2", "RemoteActionCompatParcelizer", "read")
