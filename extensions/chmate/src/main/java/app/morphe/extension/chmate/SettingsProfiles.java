@@ -39,6 +39,15 @@ public final class SettingsProfiles {
             defaultValue(key, MaterialYouEditor.defaultFor(key));
         }
         booleanKey(FastUiAnimations.KEY);defaultValue(FastUiAnimations.KEY,true);
+        stringKey(SiteMomentumSort.PRIORITY_WORDS);defaultValue(SiteMomentumSort.PRIORITY_WORDS, "");
+        stringKey(PriorityThreadWords.SCOPES);defaultValue(PriorityThreadWords.SCOPES,"{}");
+        for(String key:new String[]{SiteMomentumSort.PRIORITY_ENABLED, NgIdLongPress.ENABLED, BackgroundPostingUi.PREVIEW,
+                HiddenNgMenu.HIDE_ANCHOR_NG, NativeUploadHistory.MULTI_HISTORY, VideoViewerSettings.HOLD_SPEED_LOCK, ThreadSpeech.ENABLED, ThreadSpeech.SCREEN_OFF}) {
+            booleanKey(key);defaultValue(key,false);
+        }
+        for(String key:new String[]{ThreadSpeech.URLS,ThreadSpeech.DATES,ThreadSpeech.LAUGHTER,ThreadSpeech.WHOLE,"archiveFitWidth"}) {
+            booleanKey(key);defaultValue(key,true);
+        }
         numberKey("previewFileLimitMb",0,1024);defaultValue("previewFileLimitMb",0);
         numberKey("responseNoteIndicatorSize",50,250);defaultValue("responseNoteIndicatorSize",100);
         numberKey("autoReloadInterval",10,1800);defaultValue("autoReloadInterval",10);

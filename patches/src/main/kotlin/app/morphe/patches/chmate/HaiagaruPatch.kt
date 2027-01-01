@@ -4170,6 +4170,9 @@ private fun BytecodePatchContext.patchPostingIpWarning(version: String) {
             2, emptyList(), emptyList(), emptyList())))
     val invoke = if (old) "invoke-virtual" else "invoke-static"
     wrapper.addInstructions(0, """
+        invoke-static {p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->previewBeforeSubmit(Ljava/lang/Object;)Z
+        move-result v0
+        if-nez v0, :ip_warning_wait
         invoke-static {p0}, Lapp/morphe/extension/chmate/PostingIpWarning;->intercept(Ljava/lang/Object;)Z
         move-result v0
         if-nez v0, :ip_warning_wait
@@ -4188,7 +4191,18 @@ private fun BytecodePatchContext.patchPostingIpWarning(version: String) {
         invoke-static {p0}, Lapp/morphe/extension/chmate/BackgroundPostingUi;->afterNativeSubmit(Ljava/lang/Object;)V
         return-void
     """.trimIndent())
-    owner.methods.remove(submit);owner.methods.add(delegate);owner.methods.add(wrapper);owner.methods.add(bridge)
+    val previewBridge = MutableMethod(com.android.tools.smali.dexlib2.immutable.ImmutableMethod(type,
+        "haiagaruPreviewConfirmed", emptyList(), "V", 1, emptySet(), emptySet(),
+        com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(2, emptyList(), emptyList(), emptyList())))
+    previewBridge.addInstructions(0, """
+        invoke-static {p0}, Lapp/morphe/extension/chmate/PostingIpWarning;->intercept(Ljava/lang/Object;)Z
+        move-result v0
+        if-nez v0, :preview_wait
+        invoke-virtual {p0}, $type->haiagaruIpConfirmed()V
+        :preview_wait
+        return-void
+    """.trimIndent())
+    owner.methods.remove(submit);owner.methods.add(delegate);owner.methods.add(wrapper);owner.methods.add(bridge);owner.methods.add(previewBridge)
     patchPostingErrorCallbacks(version)
     patchBackgroundPostingReload(version)
     patchPostingProgress(version)
@@ -6765,7 +6779,7 @@ val haiagaruPatch = resourcePatch(
                     })
                 })
             })
-            for(permission in listOf("android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.POST_NOTIFICATIONS", "android.permission.ACCESS_NETWORK_STATE")){
+            for(permission in listOf("android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.POST_NOTIFICATIONS", "android.permission.ACCESS_NETWORK_STATE")){
                 val exists=(0 until document.getElementsByTagName("uses-permission").length).any {
                     (document.getElementsByTagName("uses-permission").item(it) as Element).getAttributeNS(ANDROID_XML_NAMESPACE,"name")==permission
                 }
@@ -6807,6 +6821,20 @@ val haiagaruPatch = resourcePatch(
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.GlobalTitleSearchService")
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:foregroundServiceType","dataSync")
+            })
+            val hasTtsQuery = (0 until document.getElementsByTagName("action").length).any {
+                (document.getElementsByTagName("action").item(it) as Element).getAttributeNS(ANDROID_XML_NAMESPACE, "name") == "android.intent.action.TTS_SERVICE"
+            }
+            if (!hasTtsQuery) {
+                val queries = document.getElementsByTagName("queries").item(0) ?: document.createElement("queries").also { document.documentElement.appendChild(it) }
+                queries.appendChild(document.createElement("intent").apply {
+                    appendChild(document.createElement("action").apply { setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","android.intent.action.TTS_SERVICE") })
+                })
+            }
+            application.appendChild(document.createElement("service").apply {
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.ThreadSpeech")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:foregroundServiceType","mediaPlayback")
             })
             application.appendChild(document.createElement("service").apply {
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.BakusaiThreadFetchService")

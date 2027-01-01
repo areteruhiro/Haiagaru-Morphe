@@ -85,6 +85,7 @@ internal object MaterialYouSetupUi {
         var style by remember { mutableIntStateOf(prefs.getInt(MaterialYouEditor.STYLE, 0)) }
         var icon by remember { mutableIntStateOf(prefs.getInt(MaterialYouEditor.ICON, MaterialYouEditor.ICON_AUTO)) }
         var details by remember { mutableIntStateOf(prefs.getInt(MaterialYouEditor.DETAILS, 0)) }
+        var lineChars by remember { mutableIntStateOf(prefs.getInt(MaterialYouEditor.LINE_CHARS, 0)) }
         var composer by remember { mutableIntStateOf(prefs.getInt(MaterialYouEditor.COMPOSER, 0)) }
         val colors = remember(palette) { MaterialYouThemes.colors(activity, palette).map { Color(it) } }
         val scheme = MaterialTheme.colorScheme
@@ -108,9 +109,15 @@ internal object MaterialYouSetupUi {
                         2 -> MaterialYouEditor.REPLY_ICONS.forEachIndexed { index, label ->
                             Choice(label, iconDescriptions[index], icon == index, false) { icon = index }
                         }
-                        3 -> MaterialYouEditor.DETAIL_NAMES.forEachIndexed { index, label ->
-                            val flag = 1 shl index
-                            Choice(label, null, details and flag != 0, true) { details = details xor flag }
+                        3 -> {
+                            MaterialYouEditor.DETAIL_NAMES.forEachIndexed { index, label ->
+                                val flag = 1 shl index
+                                Choice(label, null, details and flag != 0, true) { details = details xor flag }
+                            }
+                            Text("1行の文字数：${if (lineChars == 0) "自動" else "${lineChars}文字"}")
+                            Slider(value = if (lineChars == 0) 0f else (lineChars - 9).toFloat(),
+                                onValueChange = { value -> val step = kotlin.math.round(value).toInt(); lineChars = if (step == 0) 0 else step + 9 },
+                                valueRange = 0f..91f, steps = 90)
                         }
                         4 -> MaterialYouEditor.COMPOSERS.forEachIndexed { index, label ->
                             Choice(label, composerDescriptions[index], composer == index, false) { composer = index }
@@ -152,7 +159,8 @@ internal object MaterialYouSetupUi {
                         if (page < steps.lastIndex) page++ else {
                             prefs.edit().putString(MaterialYouThemes.PALETTE, palette)
                                 .putInt(MaterialYouEditor.STYLE, style).putInt(MaterialYouEditor.ICON, icon)
-                                .putInt(MaterialYouEditor.DETAILS, details).putInt(MaterialYouEditor.COMPOSER, composer)
+                                .putInt(MaterialYouEditor.DETAILS, details).putInt(MaterialYouEditor.LINE_CHARS, lineChars)
+                                .putInt(MaterialYouEditor.COMPOSER, composer)
                                 .putBoolean(MaterialYouEditor.SETUP, true).apply()
                             dialog.dismiss()
                         }

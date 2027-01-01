@@ -77,6 +77,27 @@ internal fun BytecodePatchContext.patchPosterHighlight(version: String) {
     klass.methods.add(wrapper)
 
     if(version == "0.8.10.191 dev" || version == "0.8.10.242 dev") {
+        val popupData=mutableClassDefBy(if(version=="0.8.10.191 dev")"Lo/rb;" else "Lo/zzbhh;")
+        if(version=="0.8.10.191 dev"){
+            val bind=popupData.methods.single{it.name=="setData" && it.parameterTypes.size==7}
+            bind.addInstructions(0,"""
+                invoke-static/range {p6 .. p6}, Lapp/morphe/extension/chmate/HiddenNgMenu;->popupShowHidden(Z)Z
+                move-result p6
+            """.trimIndent())
+        } else {
+            for(method in popupData.methods){
+                val sites=method.implementation?.instructions?.withIndex()?.filter {
+                    (it.value as? ReferenceInstruction)?.reference.toString()=="Lo/zzbho\$ComponentActivity;->isShowToumei()Z"
+                }.orEmpty()
+                for(site in sites.asReversed()){
+                    val reg=(method.implementation!!.instructions[site.index+1] as OneRegisterInstruction).registerA
+                    method.addInstructions(site.index+2,"""
+                        invoke-static/range {v$reg .. v$reg}, Lapp/morphe/extension/chmate/HiddenNgMenu;->popupShowHidden(Z)Z
+                        move-result v$reg
+                    """.trimIndent())
+                }
+            }
+        }
         val popupOwner=if(version=="0.8.10.191 dev")"Lo/qrExternalSyntheticLambda4;" else "Lo/zzbhn;"
         val popupView=if(version=="0.8.10.191 dev")"Lo/rb;" else "Lo/zzbhh;"
         val popup=mutableClassDefBy(popupOwner).methods.single {

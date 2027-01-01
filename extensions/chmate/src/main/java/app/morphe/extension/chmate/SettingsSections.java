@@ -28,6 +28,7 @@ final class SettingsSections {
         THEME("テーマ", "Themes", "昼・夜のテーマとAMOLEDブラック", "Day, night and AMOLED black themes"),
         POSTING("書き込み", "Writing posts", "入力する文字の大きさや送信時の動作", "Editor text size and posting behavior"),
         MEDIA("画像・動画を見る", "View images and videos", "画像の自動保存、動画の再生、プレビュー", "Automatic downloads, playback and previews"),
+        SPEECH("読み上げ機能", "Text to speech", "読み上げ・省略・画面オフ", "Speech, filtering and screen-off playback"),
         UPLOAD("画像・動画を投稿する", "Upload images and videos", "アップロード先、ログイン、投稿した画像", "Upload service, sign-in and your uploads"),
         SOCIAL("X（Twitter）の投稿表示", "X (Twitter) previews", "リンク先の文章を表示・折りたたむ", "Show post text and collapse previews"),
         CHECKER("同じID・ワッチョイの投稿を調べる", "Find posts by ID or Wacchoi", "IDとワッチョイの必死チェッカー・画面の設定", "ID and Wacchoi checker provider and display"),

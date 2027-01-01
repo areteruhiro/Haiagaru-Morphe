@@ -134,6 +134,7 @@ public final class WacchoiLongPressMenu {
     }
     private static final java.util.Map<Object, Runnable> SUFFIX_LONG_PRESS =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    static void registerLongPress(Object item, Runnable action) { SUFFIX_LONG_PRESS.put(item, action); }
     private static String combinedClickableOwner;
     public static void configureCombinedClickable(String owner) { combinedClickableOwner = owner; }
 
@@ -264,7 +265,7 @@ public final class WacchoiLongPressMenu {
                 Object[] args = new Object[p.length];
                 args[0] = modifier; args[1] = (mask & 1) != 0 || enabled;
                 args[2] = (mask & 2) != 0 ? null : label; args[3] = (mask & 4) != 0 ? null : role;
-                args[4] = "下4桁をコピーしてNG編集"; args[5] = longClick;
+                args[4] = action instanceof NgIdLongPress.Action ? "あぼーんに登録" : "下4桁をコピーしてNG編集"; args[5] = longClick;
                 if (p.length == 10) args[7] = true;
                 args[p.length-1] = click;
                 method.setAccessible(true);
@@ -279,6 +280,8 @@ public final class WacchoiLongPressMenu {
     private static Runnable suffixAction(Object value, int depth, java.util.IdentityHashMap<Object, Boolean> seen) {
         if (value == null) return null;
         Runnable direct = SUFFIX_LONG_PRESS.get(value);
+        if (direct != null) return direct;
+        direct = NgIdLongPress.actionForCallback(value);
         if (direct != null) return direct;
         if (depth == 0 || seen.size() >= 24 || seen.put(value, Boolean.TRUE) != null) return null;
         Class<?> type = value.getClass();
@@ -542,7 +545,9 @@ public final class WacchoiLongPressMenu {
         // different poster and must not become this menu's query.
         found.query = queryInText(stringField(responseObject, "n"));
         if (found.query == null) found.query = queryInText(stringField(responseObject, "q"));
-        readBoard(fieldValue(fragmentObject, "W"), found);
+        Object board = fieldValue(fragmentObject, "W");
+        readBoard(board, found);
+        NgIdLongPress.bind(menu, responseObject, board);
         append(menu, fragmentObject, fragmentObject, found,nameMenu);
     }
 

@@ -3636,6 +3636,7 @@ public final class Haiagaru {
             case "ADVANCED": return settingsADVANCED(activity);
             case "CHECKER": return settingsCHECKER(activity);
             case "MEDIA": return settingsMEDIA(activity);
+            case "SPEECH": return ThreadSpeech.settings(activity);
             case "SOCIAL": return settingsSOCIAL(activity);
             case "NG": return settingsNG(activity);
             case "ARCHIVE": return settingsARCHIVE(activity);
@@ -3661,6 +3662,8 @@ public final class Haiagaru {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
         });
+        live.toggle(addSwitch(layout,activity,"画像アップロード履歴の長押しで複数選択",SettingsProfiles.rowValue(preferences,NativeUploadHistory.MULTI_HISTORY,false)),NativeUploadHistory.MULTI_HISTORY);
+
         Button uploadHosts = new Button(activity);
         uploadHosts.setText(text("画像・動画のアップロード先（Imgur／imgbox／imgpile）", "Image / video upload destination (Imgur / imgbox / imgpile)"));
         uploadHosts.setOnClickListener(view -> MediaUploadHosts.showSettings(activity));
@@ -4073,6 +4076,8 @@ public final class Haiagaru {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
         });
+        live.toggle(addSwitch(lists,activity,"優先ワードを含むスレを上に表示",SettingsProfiles.rowValue(preferences,SiteMomentumSort.PRIORITY_ENABLED,false)),SiteMomentumSort.PRIORITY_ENABLED);
+        Button priorityWords=new Button(activity);priorityWords.setText("優先ワードを登録");priorityWords.setOnClickListener(v->SiteMomentumSort.editWords(activity));lists.addView(priorityWords);
         Switch selectionPriority=addSwitch(behavior,activity,"テキスト選択メニューを優先する",SettingsProfiles.rowValue(preferences, SelectionMenuPriority.KEY, false));
         new LiveSettings(preferences,()->{}).toggle(selectionPriority,SelectionMenuPriority.KEY);
         TextView selectionPriorityHelp=new TextView(activity);
@@ -4346,6 +4351,7 @@ public final class Haiagaru {
                 text("スレ立てコマンドの候補を表示", "Show thread creation command suggestions"),
                 SettingsProfiles.rowValue(preferences, "threadCommandsEnabled", true));
         live.toggle(threadCommands, "threadCommandsEnabled");
+        live.toggle(addSwitch(layout,activity,"送信前に書き込みプレビューを表示する",SettingsProfiles.rowValue(preferences,BackgroundPostingUi.PREVIEW,false)),BackgroundPostingUi.PREVIEW);
         Switch postingLimits=addSwitch(layout,activity,
                 text("投稿上限・残り文字数・行数・1行上限を表示", "Show posting limits and remaining length"),
                 SettingsProfiles.rowValue(preferences, PostEditorLimits.KEY, true));
@@ -5272,6 +5278,9 @@ public final class Haiagaru {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
         });
+        live.toggle(addSwitch(layout,activity,"アンカーのポップアップに非表示NGのレスを出さない",SettingsProfiles.rowValue(preferences,HiddenNgMenu.HIDE_ANCHOR_NG,false)),HiddenNgMenu.HIDE_ANCHOR_NG);
+        live.toggle(addSwitch(layout,activity,"NGIDの長押しであぼーんに登録",SettingsProfiles.rowValue(preferences,NgIdLongPress.ENABLED,false)),NgIdLongPress.ENABLED);
+
         HiddenIdNg.addSettingsButton(layout, activity);
         Switch autoNgRedIds = addSwitch(layout, activity, "全スレで赤いIDのレスを自動であぼーん表示にする",
                 SettingsProfiles.rowValue(preferences, RedIdAutoNg.KEY, false));
@@ -5453,6 +5462,8 @@ public final class Haiagaru {
             View decor = activity.getWindow().getDecorView();
             decor.requestLayout(); decor.invalidate();
         });
+        live.toggle(addSwitch(layout,activity,"過去ログを画面幅に合わせる",SettingsProfiles.rowValue(preferences,"archiveFitWidth",true)),"archiveFitWidth");
+
         Switch automaticDat = addSwitch(
                 layout,
                 activity,

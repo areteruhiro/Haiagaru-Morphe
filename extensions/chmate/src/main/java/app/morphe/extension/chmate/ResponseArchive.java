@@ -127,6 +127,7 @@ public final class ResponseArchive {
         appendViewMenu(menuObject);
         if (!(menuObject instanceof Menu) || response == null || board == null) return;
         Menu menu = (Menu) menuObject;
+        NgIdLongPress.bind(menu, response, board);
         ResponseMenuSettings.addTools(menu,tools->{try{append(owner,tools,response,board);WacchoiLongPressMenu.appendToolsForResponse(owner,tools,response,board);}catch(Exception error){report(error);}});
         if (!ResponseMenuSettings.visible(ITEM) || menu.findItem(ITEM) != null) return;
         ResponseArchiveEntry entry = snapshot(response, board);

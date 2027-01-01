@@ -32,11 +32,11 @@ final class MaterialYouEditor {
     static final String[] COMPOSERS = {"従来の詳細入力","Material You ダイアログ","簡易入力"};
     static final String[] REPLY_ICONS = {"アイコンなし","番号バッジ","人物","吹き出し","星","ユーザーごとに自動"};
     static final int HIDE_NAME=1<<4, HIDE_ID=1<<5, HIDE_TRIP=1<<6, HIDE_DATE=1<<7;
-    static final int LARGE_POPUP=1<<8;
+    static final int LARGE_POPUP=1<<8, NO_DUPLICATE_ANCHOR=1<<9;
     static final int HEADER_VISIBILITY_MASK=HIDE_NAME|HIDE_ID|HIDE_TRIP|HIDE_DATE;
     static final String[] DETAIL_NAMES = {"レスの余白を広くする","引用を強調する","リンクを強調する","投稿者情報を強調する",
             "名前を非表示にする","IDを非表示にする","ﾜｯﾁｮｲ・トリップを非表示にする","日時を非表示にする",
-            "投稿一覧のポップアップを広くする"};
+            "投稿一覧のポップアップを広くする","ツリーで同じレスを繰り返し表示しない"};
     private static final String SAVED = "materialYouSavedThemes";
 
     private MaterialYouEditor() {}

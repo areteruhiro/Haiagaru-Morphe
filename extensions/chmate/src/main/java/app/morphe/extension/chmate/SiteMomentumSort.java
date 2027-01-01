@@ -5,6 +5,7 @@ import java.lang.reflect.Field;
 
 /** Keep each native sort's creation-date snapshot and clock stable across comparisons. */
 public final class SiteMomentumSort {
+    static final String PRIORITY_ENABLED="priorityThreadWordsEnabled", PRIORITY_WORDS="priorityThreadWords";
     private static final ThreadLocal<Snapshot> CURRENT=new ThreadLocal<>();
     private static final Map<String,Comparator> SORTS=Collections.synchronizedMap(new LinkedHashMap<String,Comparator>(64,.75f,true){protected boolean removeEldestEntry(Map.Entry<String,Comparator> e){return size()>128;}});
     private static final class Snapshot {
@@ -42,8 +43,9 @@ public final class SiteMomentumSort {
         Comparator comparator=SORTS.get(board);if(comparator==null)return;
         String type=adapter.getClass().getName(),member=type.equals("o.m8a")?"d":type.equals("o.getWriteBytesTotal")?"e":type.equals("o.zzavb")?"h":null;
         if(member==null)return;Field items=adapter.getClass().getDeclaredField(member);items.setAccessible(true);Object current=items.get(adapter);if(!(current instanceof List))return;
-        ArrayList copy=new ArrayList((List)current);sort(copy,comparator,board);if(!copy.equals(current))items.set(adapter,copy);
+        ArrayList copy=new ArrayList((List)current);sort(copy,comparator,board);PriorityThreadWords.order(copy,adapter);if(!copy.equals(current))items.set(adapter,copy);
     }
+    static void editWords(android.app.Activity activity){PriorityThreadWords.edit(activity);}
     private static boolean external(long id){return id>SiteThreadIds.BASE&&id<SiteThreadIds.BASE*2;}
     private static long value(long[] row,Snapshot snapshot){
         long created=row[0];

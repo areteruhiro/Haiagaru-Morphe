@@ -65,6 +65,11 @@ final class VideoTouchControls {
         if (!tracking) return false;
         if (event.getPointerCount() > 1 || action == MotionEvent.ACTION_CANCEL) { cancel(); return false; }
         if (activity.isHoldSpeedActive()) {
+            float dx=event.getRawX()-startX, dy=event.getRawY()-startY;
+            if (action==MotionEvent.ACTION_MOVE && dy>48*activity.getResources().getDisplayMetrics().density
+                    && dy>Math.abs(dx)*1.3f
+                    && VideoViewerSettings.prefs(activity).getBoolean(VideoViewerSettings.HOLD_SPEED_LOCK,false))
+                { activity.lockHoldSpeed(); cancelTap(); tracking=false; }
             if (action == MotionEvent.ACTION_UP) { cancelTap(); activity.endHoldSpeed(); tracking = false; }
             return true;
         }

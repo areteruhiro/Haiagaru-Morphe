@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.widget.*;
 
 public final class VideoViewerSettings {
+    static final String HOLD_SPEED_LOCK="videoHoldSpeedLock";
     static final String HOLD_SPEED="videoHoldDoubleSpeed",TAP_CONTROLS="videoTapControls",CHMATE_GESTURES="videoChmateGestures",
             X_GIF_AUTOPLAY="xMp4GifAutoplay",INLINE_GIF="inlineGifAutoplay",
             INLINE_WIFI="inlineGifWifiOnly",INLINE_LIMIT="inlineGifLimit",INLINE_MB="inlineGifMaxMb",
@@ -69,7 +70,7 @@ public final class VideoViewerSettings {
                 ViewerCornerControls.BACK,ViewerCornerControls.MORE,"videoSwipeBrightness","videoSwipeVolume",
                 "videoAutoplay",GIF_DEDICATED,VideoPlaybackDestination.MODE,VideoPlaybackDestination.APP,
                 THREAD_MEDIA,THREAD_VIDEO_POLICY,THREAD_SPLIT_AXES,X_GIF_AUTOPLAY,INLINE_WIFI,INLINE_GIF,INLINE_LIMIT,INLINE_MB,GIF_AUTOPLAY,
-                HOLD_SPEED,TAP_CONTROLS,CHMATE_GESTURES,MEDIA_SWIPE,LETTERBOX_TOUCH,"videoDoubleTapSeek",
+                HOLD_SPEED,HOLD_SPEED_LOCK,TAP_CONTROLS,CHMATE_GESTURES,MEDIA_SWIPE,LETTERBOX_TOUCH,"videoDoubleTapSeek",
                 "videoDoubleTapSeconds","videoYoutubeEnabled",MediaViewerBackGesture.DOUBLE_BACK});
         SettingsProfiles.observeRowSetting(GIF_DEDICATED,!nativeGif(activity),false);
         if (VideoPlaybackDestination.supported(activity))
@@ -115,6 +116,7 @@ public final class VideoViewerSettings {
         numberSetting(body,activity,"スレ内の通常GIFのファイルサイズ上限（1〜64MiB）",INLINE_MB,inlineMaxMb(activity),1,64);
         Switch gifAutoplay=toggle(body,activity,"GIFを開いたら自動再生する",prefs.getBoolean(GIF_AUTOPLAY,GIF_AUTOPLAY_DEFAULT));
         Switch holdSpeed=toggle(body,activity,"動画の長押し中は2倍速で再生する",prefs.getBoolean(HOLD_SPEED,true));
+        Switch holdLock=toggle(body,activity,"長押し中に下スワイプで2倍速を固定する",prefs.getBoolean(HOLD_SPEED_LOCK,false));
         Switch tapControls=toggle(body,activity,"動画のタップで再生バーを表示・非表示",prefs.getBoolean(TAP_CONTROLS,true));
         Switch nativeGestures=toggle(body,activity,"動画ビューアでChMateのジェスチャーを使う",prefs.getBoolean(CHMATE_GESTURES,true));
         Switch mediaSwipe=toggle(body,activity,"左右スワイプで同じレスの画像・GIF・動画へ移動",prefs.getBoolean(MEDIA_SWIPE,true));
@@ -146,7 +148,7 @@ public final class VideoViewerSettings {
         if(splitAxes!=null)live.toggle(splitAxes,THREAD_SPLIT_AXES);
         if(threadVideo!=null)live.choice(threadVideo,THREAD_VIDEO_POLICY);
         live.toggle(xGifAutoplay,X_GIF_AUTOPLAY);live.toggle(inlineGif,INLINE_GIF);live.toggle(inlineWifi,INLINE_WIFI);
-        live.toggle(gifAutoplay,GIF_AUTOPLAY);live.toggle(holdSpeed,HOLD_SPEED);live.toggle(tapControls,TAP_CONTROLS);
+        live.toggle(gifAutoplay,GIF_AUTOPLAY);live.toggle(holdSpeed,HOLD_SPEED);live.toggle(holdLock,HOLD_SPEED_LOCK);live.toggle(tapControls,TAP_CONTROLS);
         live.toggle(nativeGestures,CHMATE_GESTURES);live.toggle(mediaSwipe,MEDIA_SWIPE);
         live.toggle(letterbox,LETTERBOX_TOUCH);
         live.toggle(doubleTap,"videoDoubleTapSeek");live.toggle(youtube,"videoYoutubeEnabled");

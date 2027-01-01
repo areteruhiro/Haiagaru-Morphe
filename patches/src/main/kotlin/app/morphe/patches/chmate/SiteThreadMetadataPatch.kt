@@ -86,6 +86,15 @@ internal fun BytecodePatchContext.patchSiteThreadMetadata(version:String){
         update.addInstructionsWithLabels(assign+1,"invoke-static/range {p0 .. p0}, $runtime->begin(Ljava/lang/Object;)V")
         update.implementation!!.instructions.withIndex().filter{it.value.opcode==Opcode.RETURN_VOID}.map{it.index}.asReversed().forEach{update.addInstructionsWithLabels(it,"invoke-static {}, $runtime->end()V")}
     }
+    if(!middle){
+        val title=bind.implementation!!.instructions.withIndex().first {
+            ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.toString()=="Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V"
+        }
+        val receiver=(title.value as FiveRegisterInstruction).registerC
+        check(receiver==if(old)3 else 4){"Priority word title receiver changed: $version"}
+        val row=if(old)2 else 3
+        bind.addInstructions(title.index+1,"invoke-static {v$receiver, v$row}, Lapp/morphe/extension/chmate/PriorityThreadWords;->decorate(Landroid/widget/TextView;Ljava/lang/Object;)V")
+    }
     println("Native site creation date/momentum: $version, fixed display/calculation anchors")
 }
 
@@ -129,6 +138,41 @@ private fun BytecodePatchContext.patchSiteMomentumSort(old:Boolean,middle:Boolea
         }
     }
     check(count==2){"Native board momentum sort entries changed: $count (primary list and filter must both be scoped)"}
+    // Priorities follow the finished native sort, including its optional reversal.
+    val priority="Lapp/morphe/extension/chmate/PriorityThreadWords;"
+    if(old){
+        val filter=mutableClassDefBy("Lo/m8a\$5;").methods.single{it.name=="performFiltering"}
+        val sort=filter.implementation!!.instructions.withIndex().single {
+            ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.toString()=="$runtime->sort(Ljava/util/List;Ljava/util/Comparator;)V"
+        }
+        val regs=sort.value as FiveRegisterInstruction
+        check(regs.registerC==7)
+        filter.addInstructions(sort.index+1,"invoke-static {v7, v0}, $priority->order(Ljava/util/List;Ljava/lang/Object;)V")
+        val owner="Lo/r8lambdaGCnF6WpW_bFarRe7yCX2B6KzQ;"
+        val primary=mutableClassDefBy(owner).methods.single{it.name=="d"&&it.parameterTypes==listOf("Z")&&it.returnType=="V"}
+        val reverse=primary.implementation!!.instructions.withIndex().single {
+            ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.toString()=="Ljava/util/Collections;->reverse(Ljava/util/List;)V"
+        }
+        val next=reverse.index+1
+        check(((primary.implementation!!.instructions[next] as ReferenceInstruction).reference as FieldReference).toString()=="$owner->D:Lo/onUserRewarded\$RemoteActionCompatParcelizer;")
+        primary.replaceInstruction(next,"invoke-static {v1, v0}, $priority->order(Ljava/util/List;Ljava/lang/Object;)V")
+        primary.addInstructions(next+1,"iget-object v5, v0, $owner->D:Lo/onUserRewarded\$RemoteActionCompatParcelizer;")
+    }else if(!middle){
+        val owner="Ljp/syoboi/a2chMate/ui/threadlist/ThreadListViewModel\$r8lambda7IJBVrN0sHyidCAZufWEJFc7yY;"
+        val method=mutableClassDefBy(owner).methods.single{it.name=="invokeSuspend"}
+        val site=method.implementation!!.instructions.withIndex().single {
+            ((it.value as? ReferenceInstruction)?.reference as? MethodReference)?.toString()==
+                "Ljp/syoboi/a2chMate/ui/threadlist/ThreadListViewModel\$ComponentActivity;->a(Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)Lo/zzavb\$RemoteActionCompatParcelizer;"
+        }
+        val regs=site.value as FiveRegisterInstruction
+        check(regs.registerC==7 && regs.registerD==8 && regs.registerE==4 && regs.registerF==6)
+        // The grouping function copies the list into display rows. Apply before the copy.
+        method.addInstructions(site.index,"""
+            move-object/from16 v9, v18
+            invoke-static {v7, v9}, $priority->order(Ljava/util/List;Ljava/lang/Object;)V
+        """.trimIndent())
+    }
+
     println("Site momentum sort: $count stable-snapshot sort entries")
 }
 

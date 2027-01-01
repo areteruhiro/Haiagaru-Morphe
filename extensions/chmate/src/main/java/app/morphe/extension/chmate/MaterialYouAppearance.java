@@ -19,6 +19,7 @@ import java.util.WeakHashMap;
 
 /** Draws optional response surfaces while preserving the native row and its callbacks. */
 public final class MaterialYouAppearance {
+    private static final int POPUP_FIT_TAG=0x48690f16;
     private static final int COMPACT_OWN_TAG=0x48690f14;
     private static final int COMPACT_MODEL_TAG=0x48690f15;
     private static final WeakHashMap<TextView, RowState> ROWS = new WeakHashMap<>();
@@ -57,7 +58,39 @@ public final class MaterialYouAppearance {
         int minimum = Math.round(context.getResources().getDisplayMetrics().density * (large ? 280 : 200));
         int expanded = Math.max(measured, Math.min(minimum, available * (large ? 40 : 28) / 100));
         if (expanded > measured) fillPopupBackground(popup);
+        if(!Boolean.TRUE.equals(popup.getTag(POPUP_FIT_TAG))){
+            popup.setTag(POPUP_FIT_TAG,true);
+            popup.post(() -> {
+                try { fitResponsePopup(popup,available); }
+                finally { popup.setTag(POPUP_FIT_TAG,null); }
+            });
+        }
         return expanded;
+    }
+
+    private static void fitResponsePopup(View popup, int available) {
+        if (!popup.isAttachedToWindow() || !(popup instanceof ViewGroup)
+                || !(popup.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        ViewGroup.MarginLayoutParams params=(ViewGroup.MarginLayoutParams)popup.getLayoutParams();
+        if (params.width<=0 || available<=0) return;
+        // Native popup rows can receive their Material padding after the first
+        // measurement. Recalculate the list and its outer frame together.
+        EmojiFontFallback.applyToRow(popup);
+        ViewGroup group=(ViewGroup)popup;
+        for(int i=0;i<group.getChildCount();i++){
+            View child=group.getChildAt(i);
+            ViewGroup.LayoutParams childParams=child.getLayoutParams();
+            if(childParams==null)continue;
+            childParams.height=ViewGroup.LayoutParams.WRAP_CONTENT;
+            child.setLayoutParams(childParams);
+        }
+        popup.measure(View.MeasureSpec.makeMeasureSpec(params.width,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(available,View.MeasureSpec.AT_MOST));
+        int height=Math.min(available,Math.max(1,popup.getMeasuredHeight()));
+        params.height=height;
+        params.topMargin=Math.max(0,Math.min(params.topMargin,available-height));
+        popup.setLayoutParams(params);
+
     }
 
     private static void fillPopupBackground(View popup) {
@@ -444,7 +477,7 @@ public final class MaterialYouAppearance {
         // Use the actual response pane width. The other pane in tablet/DeX
         // layouts is not part of the space available to the message.
         int offset=width<=0?dp(view,30):Math.min(dp(view,72),Math.max(dp(view,12),width/11));
-        int left=inset+(style==3&&own?offset:0);
+        int left=inset+(style==3&&own&&header?offset:0);
         int right=inset+(style==3&&!own?offset:0);
         view.setGravity(style==3?(state.gravity & ~Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
                 | (own?Gravity.RIGHT:Gravity.LEFT):state.gravity);

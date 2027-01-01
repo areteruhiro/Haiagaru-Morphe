@@ -15,6 +15,8 @@ import java.util.WeakHashMap;
 /** Returns to the calling screen while the native ChMate posting task remains alive. */
 public final class BackgroundPostingUi {
     static final String ENABLED = "backgroundPostingUi";
+    static final String PREVIEW = "postingPreviewConfirmation";
+    private static final java.util.Set<Object> PREVIEW_PENDING=Collections.newSetFromMap(new WeakHashMap<>());
     private static final String TAG = "Haiagaru.Posting";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<Object, Binding> BINDINGS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -270,6 +272,27 @@ public final class BackgroundPostingUi {
         ThreadWatchRules.Target second = ThreadWatchRules.target(opened);
         if (first != null && second != null) return first.url.equals(second.url);
         return GlobalTitleSearchRules.key(posted).equals(GlobalTitleSearchRules.key(opened));
+    }
+
+    public static boolean previewBeforeSubmit(Object owner) {
+        Binding binding=BINDINGS.get(owner);
+        if(binding==null)return false;
+        Activity editor=binding.editor.get();
+        EditText body=binding.body.get();
+        if(editor==null||body==null||!FeatureSwitches.prefs(editor).getBoolean(PREVIEW,false))return false;
+        if(!PREVIEW_PENDING.add(owner))return true;
+        String text=body.getText().toString();
+        HaiagaruDialog dialog=new HaiagaruDialog.Builder(editor).setTitle("書き込みプレビュー")
+                .setMessage("本当にこの内容を書き込んでいいですか？\n\n"+text)
+                .setNegativeButton("戻る",null)
+                .setPositiveButton("書き込む",(d,w)->{
+                    if(editor.isFinishing()||!body.getText().toString().equals(text))return;
+                    try { owner.getClass().getMethod("haiagaruPreviewConfirmed").invoke(owner); }
+                    catch(Exception error){android.util.Log.w(TAG,"Preview submission failed",error);}
+                }).create();
+        dialog.setOnDismissListener(d->PREVIEW_PENDING.remove(owner));
+        dialog.show();
+        return true;
     }
 
     /** Snapshot before native submit mutates its task fields. */

@@ -32,6 +32,12 @@ internal fun BytecodePatchContext.patchNativeUploadHistory(version: String) {
         """.trimIndent(), ExternalLabel("native", select.implementation!!.instructions.first()))
         val longPress = mutableClassDefBy("Lo/onRewardedInterstitialAdHidden${'$'}4;")
             .methods.single { it.name == "onItemLongClick" }
+        longPress.addInstructionsWithLabels(0, """
+            invoke-static {p0, p3}, $HISTORY->historyLongPress(Ljava/lang/Object;I)Z
+            move-result v0
+            if-eqz v0, :original_history_long_press
+            return v0
+        """.trimIndent(), ExternalLabel("original_history_long_press",longPress.implementation!!.instructions.first()))
         val menuInflate = longPress.implementation!!.instructions.withIndex().single {
             val ref = (it.value as? ReferenceInstruction)?.reference as? MethodReference
             ref?.definingClass == "Landroid/view/MenuInflater;" && ref.name == "inflate"
@@ -116,6 +122,7 @@ internal fun BytecodePatchContext.patchNativeUploadHistory(version: String) {
         val load = mutableClassDefBy(if (v242)
             "Ljp/syoboi/chmate2/feature/screen/uploadlist/UploadListViewModel\$read;"
             else "Lo/RFEndCardBackUpLayout2\$write;").methods.single { it.name == "invokeSuspend" }
+        if(v242)load.addInstruction(0,"invoke-static/range {p0 .. p0}, $HISTORY->rememberModern(Ljava/lang/Object;)V")
         val loadBody = load.implementation!!.instructions.toList()
         val clone = loadBody.indices.single {
             val ref = (loadBody[it] as? ReferenceInstruction)?.reference as? MethodReference

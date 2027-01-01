@@ -45,6 +45,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
     private float playbackSpeed = 1f;
     private float speedBeforeHold = 1f;
     private boolean holdSpeedActive;
+    private boolean holdSpeedLocked;
     private View playerRoot;
     private static final int LANDSCAPE_IMMERSIVE_FLAGS = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
@@ -125,6 +126,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
         speedButton.setContentDescription("再生速度");
         speedButton.setOnClickListener(v -> cyclePlaybackSpeed());
         speedButton.setOnLongClickListener(v -> {
+            releaseHoldSpeedLock();
             holdSpeedActive = false;
             showHoldSpeedIndicator(false);
             applyPlaybackSpeed(1f);
@@ -302,6 +304,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
             Toast.makeText(this, "再生速度の変更にはAndroid 6.0以降が必要です", Toast.LENGTH_LONG).show();
             return;
         }
+        if (holdSpeedLocked) releaseHoldSpeedLock();
         int next = 0;
         for (int i = 0; i < PLAYBACK_SPEEDS.length; i++) {
             if (Math.abs(PLAYBACK_SPEEDS[i] - playbackSpeed) < 0.001f) {
@@ -336,6 +339,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
     }
 
     void beginHoldSpeed() {
+        if (holdSpeedLocked) { releaseHoldSpeedLock(); return; }
         if(!VideoViewerSettings.prefs(this).getBoolean(VideoViewerSettings.HOLD_SPEED,true))return;
         if (holdSpeedActive || (!prepared && gifFallback==null) || android.os.Build.VERSION.SDK_INT < 23) return;
         cancelNativeVideoGesture();
@@ -351,7 +355,24 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
             holdSpeedIndicator.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
-    boolean isHoldSpeedActive() { return holdSpeedActive; }
+    boolean isHoldSpeedActive() { return holdSpeedActive && !holdSpeedLocked; }
+
+    void lockHoldSpeed() {
+        if(!holdSpeedActive || holdSpeedLocked) return;
+        holdSpeedLocked=true;
+        if(holdSpeedIndicator!=null) {
+            holdSpeedIndicator.setText("2x 固定");
+            holdSpeedIndicator.setContentDescription("2倍速固定中。もう一度長押しで解除");
+        }
+    }
+    private void releaseHoldSpeedLock() {
+        holdSpeedLocked=false;
+        if(holdSpeedIndicator!=null) {
+            holdSpeedIndicator.setText("2x");
+            holdSpeedIndicator.setContentDescription("長押しで2倍速再生中");
+        }
+        endHoldSpeed();
+    }
 
     private void refreshPlaybackActions(){if(controls instanceof HaiagaruMediaController)((HaiagaruMediaController)controls).refreshPlaybackActions();}
     private void applyMute(){
@@ -369,7 +390,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
     }
 
     void endHoldSpeed() {
-        if (!holdSpeedActive) return;
+        if (!holdSpeedActive || holdSpeedLocked) return;
         holdSpeedActive = false;
         showHoldSpeedIndicator(false);
         applyPlaybackSpeed(speedBeforeHold);
@@ -377,7 +398,7 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
 
     private void load() {
         seeks.reset();
-        endHoldSpeed();
+        releaseHoldSpeedLock();
         closeGifFallback();
         gifFallbackAttempted=false;
         video.setVisibility(View.VISIBLE);

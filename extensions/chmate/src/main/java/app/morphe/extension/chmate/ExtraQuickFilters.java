@@ -775,13 +775,18 @@ public final class ExtraQuickFilters {
             scheduleCounts(a);
             if((optimized()||!QuickFilterOptions.counts())&&s.extra==0
                     &&(PopularReplies.enabledFor(context(a))||!PopularReplies.directFor(context(a))||!nativeSelected(a)[0])) {
-                s.appliedSnapshot=snapshot;
-                return snapshot;
+                List<?> rows=(List<?>)field(snapshot,"b");
+                List<?> filtered=withoutRepeatedResponses(rows);
+                if(filtered==rows){s.appliedSnapshot=snapshot;return snapshot;}
+                Method copy=snapshot.getClass().getMethod("d",snapshot.getClass(),List.class);
+                Object result=copy.invoke(null,snapshot,filtered);
+                s.appliedSnapshot=result;
+                return result;
             }
             List<?> full=PopularReplies.fullList(field(snapshot,"j"));
             Map<Integer,Integer> direct=collect(a,full,false);
             List<?> rows=(List<?>)field(snapshot,"b");
-            List<?> filtered=filterCollected(a,rows,full,direct);
+            List<?> filtered=withoutRepeatedResponses(filterCollected(a,rows,full,direct));
             if(filtered==rows){s.appliedSnapshot=snapshot;return snapshot;}
             Method copy=snapshot.getClass().getMethod("d",snapshot.getClass(),List.class);
             Object result=copy.invoke(null,snapshot,filtered);s.appliedSnapshot=result;return result;
@@ -835,6 +840,20 @@ public final class ExtraQuickFilters {
         }
         return result;
     }
+    private static List<?> withoutRepeatedResponses(List<?> rows) throws Exception {
+        Context context=MaterialYouThemes.context();
+        if(!MaterialYouThemes.enabled() || context==null ||
+            (FeatureSwitches.prefs(context).getInt(MaterialYouEditor.DETAILS,0)&MaterialYouEditor.NO_DUPLICATE_ANCHOR)==0)
+            return rows;
+        Set<Integer> seen=new HashSet<>();
+        ArrayList<Object> unique=new ArrayList<>(rows.size());
+        for(Object row:rows){
+            Object response=rowResponse(row);
+            if(response==null||seen.add(number(response)))unique.add(row);
+        }
+        return unique.size()==rows.size()?rows:unique;
+    }
+
     public static ArrayList<?> filterRows(Object a,List<?> rows) {
         // Showing extra buttons does not mean their predicates are selected.
         // Leave native popularity/media output alone until counts or an extra
@@ -842,12 +861,12 @@ public final class ExtraQuickFilters {
         scheduleCounts(a);
         if((optimized()||!QuickFilterOptions.counts())&&state(a).extra==0)try{
             if(PopularReplies.enabledFor(context(a))||!PopularReplies.directFor(context(a))||!nativeSelected(a)[0])
-                return rows instanceof ArrayList?(ArrayList<?>)rows:new ArrayList<>(rows);
+                { List<?> kept=withoutRepeatedResponses(rows);return kept instanceof ArrayList?(ArrayList<?>)kept:new ArrayList<>(kept); }
         }catch(Exception e){Log.w("Haiagaru","Popular filter selection unavailable",e);}
         try {
             Object source=field(a,legacy(a)?"K":middle(a)?"J":"o");
             List<?> full=PopularReplies.fullList(source);Map<Integer,Integer> direct=collect(a,full,false);
-            List<?> kept=filterCollected(a,rows,full,direct);return kept instanceof ArrayList?(ArrayList<?>)kept:new ArrayList<>(kept);
+            List<?> kept=withoutRepeatedResponses(filterCollected(a,rows,full,direct));return kept instanceof ArrayList?(ArrayList<?>)kept:new ArrayList<>(kept);
         }catch(Exception e){state(a).failure=e;Log.e("Haiagaru","Extra quick filters unavailable",e);return rows instanceof ArrayList?(ArrayList<?>)rows:new ArrayList<>(rows);}
     }
     public static void legacyRows(Object a) {
@@ -926,6 +945,23 @@ public final class ExtraQuickFilters {
             refresh(a);return true;
         }catch(Exception error){Log.w("Haiagaru","Reset filters",error);return false;}finally{RESETTING.remove();}
     }
+    static void speakCurrentThread(Activity activity) {
+        try {
+            for(int i=OWNERS.size()-1;i>=0;i--){
+                Object f=OWNERS.get(i).get();if(f==null)continue;
+                if(call(f,"getActivity",new Class<?>[0])==null)continue;
+                Object a=adapter(f);
+                List<?> source=PopularReplies.fullList(field(a,legacy(a)?"K":middle(a)?"J":"o"));
+                List<String> text=new ArrayList<>();
+                for(Object row:source)if(response(row)){
+                    String raw=(String)field(row,legacy(a)?"c":middle(a)?"d":"h");
+                    if(raw!=null)text.add(android.text.Html.fromHtml(raw).toString());
+                }
+                if(!text.isEmpty()){ThreadSpeech.start(activity,text);return;}
+            }
+        }catch(Exception error){Log.w("Haiagaru","Thread speech unavailable",error);}
+        Toast.makeText(activity,"読み上げるスレを開いてください",Toast.LENGTH_SHORT).show();
+    }
     private static int[] visibleIndices(){int n=0;for(int i=0;i<7;i++)if(QuickFilterOptions.visible(i))n++;int[] result=new int[n];for(int i=0,j=0;i<7;i++)if(QuickFilterOptions.visible(i))result[j++]=i;return result;}
     public static boolean open(Object fragment) {
         try {
@@ -946,7 +982,7 @@ public final class ExtraQuickFilters {
                             }
                             boolean[] next=selected(a);for(int i=0;i<names.length;i++)((HaiagaruDialog)dialog).getListView().setItemChecked(i,next[indices[i]]);}
                         catch(Exception e){Log.e("Haiagaru","Extra filter toggle",e);((HaiagaruDialog)dialog).getListView().setItemChecked(which,!on);Toast.makeText(activity,"フィルターを変更できませんでした",Toast.LENGTH_SHORT).show();}
-                    }).setNeutralButton("設定",(dialog,which)->QuickFilterOptions.showToolbarSettings(activity)).setNegativeButton("閉じる",null).show();
+                    }).setNeutralButton("設定",(dialog,which)->QuickFilterOptions.showToolbarSettings(activity)).setPositiveButton("読み上げ",(dialog,which)->speakCurrentThread(activity)).setNegativeButton("閉じる",null).show();
             state(a).dialog=new WeakReference<>(d);state(a).dialogLabels=names;state(a).dialogIndices=indices;
             // Native filter actions finish asynchronously. Reading their StateFlow
             // directly after invoke() can still return the previous check state.

@@ -22,6 +22,8 @@ public final class NativeUploadHistory {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     private static final ThreadLocal<String> TITLE = new ThreadLocal<>();
+    static final String MULTI_HISTORY="uploadHistoryMultiSelect";
+    private static java.lang.ref.WeakReference<Object> modernOwner=new java.lang.ref.WeakReference<>(null);
     private static final int VIEW_IMAGE = 0x7e484904;
     public static void addImageMenu(Menu menu) {
         if (menu.findItem(VIEW_IMAGE) == null) menu.add(0, VIEW_IMAGE, 0, "ビューアで表示");
@@ -121,6 +123,15 @@ public final class NativeUploadHistory {
             if (modern) {
                 Method clickable = loader.loadClass("o.setOnScrollChangeListener").getMethod("b", modifierType,
                         boolean.class, callbackType, boolean.class, loader.loadClass("o.SlowMotionDataSegment"), callbackType, int.class);
+                Object owner=modernOwner.get();
+                if(owner!=null&&FeatureSwitches.prefs(context).getBoolean(MULTI_HISTORY,false)){
+                    Object longClick=proxy(callbackType,(p,m,args)->{
+                        Activity activity=NativeToolTabs.activity(context);
+                        if(activity!=null)chooseHistory(activity,owner,rows.get(position));
+                        return unit(true);
+                    });
+                    return clickable.invoke(null,modifier,true,longClick,true,null,click,0xeb);
+                }
                 return clickable.invoke(null, modifier, true, null, true, null, click, 0xef);
             }
             Method clickable = loader.loadClass("o.createFragmentContainer").getMethod("b", modifierType, callbackType, callbackType);
@@ -246,6 +257,43 @@ public final class NativeUploadHistory {
             }
             return callback.invoke(p, m, args);
         });
+    }
+
+    public static void rememberModern(Object coroutine){
+        try{modernOwner=new java.lang.ref.WeakReference<>(get(coroutine,"this$0"));}catch(Exception ignored){}
+    }
+    public static boolean historyLongPress(Object listener,int position){
+        try{
+            Object owner=get(listener,"a");
+            Activity activity=Haiagaru.toolbarActivity(owner);
+            if(activity==null||!FeatureSwitches.prefs(activity).getBoolean(MULTI_HISTORY,false))return false;
+            BaseAdapter adapter=(BaseAdapter)get(owner,"e");
+            chooseHistory(activity,owner,adapter.getItem(position));
+            return true;
+        }catch(Exception e){report(e);return false;}
+    }
+    private static void chooseHistory(Activity activity,Object owner,Object initial)throws Exception{
+        List<?> source=rows(owner);
+        if(source==null||source.isEmpty())return;
+        List<Object> displayed=new ArrayList<>(source);sort(displayed);
+        String[] names=new String[displayed.size()];boolean[] selected=new boolean[names.length];
+        for(int i=0;i<names.length;i++){Object row=displayed.get(i);names[i]=string(row,"link");selected[i]=row==initial;}
+        new HaiagaruDialog.Builder(activity).setTitle("履歴から削除する画像を選択")
+            .setMultiChoiceItems(names,selected,(d,i,on)->selected[i]=on)
+            .setNegativeButton("キャンセル",null).setPositiveButton("削除",(d,w)->{
+                try{
+                    List<Object> chosen=new ArrayList<>();
+                    for(int i=0;i<selected.length;i++)if(selected[i])chosen.add(displayed.get(i));
+                    if(chosen.isEmpty())return;
+                    List<?> current=rows(owner);current.removeAll(chosen);
+                    Object service=manager(owner);
+                    String type=service.getClass().getName();
+                    boolean legacy=type.equals("o.onRewardedInterstitialAdLoadFailed");
+                    Handler handler=(Handler)get(service,legacy?"c":"e");
+                    Runnable writer=(Runnable)get(service,legacy?"i":"g");
+                    handler.removeCallbacks(writer);handler.post(writer);refresh(owner);
+                }catch(Exception e){report(e);}
+            }).show();
     }
 
     private static Object manager(Object owner) throws Exception {

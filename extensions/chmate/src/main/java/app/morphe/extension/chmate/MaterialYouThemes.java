@@ -25,6 +25,7 @@ final class MaterialYouThemes {
     private static volatile String selected;
     private static volatile Boolean available;
     private static volatile boolean active;
+    private static boolean hideRepeatedResponses;
     static boolean enabled() { return active; }
     private static Context app;
     private MaterialYouThemes() {}
@@ -53,6 +54,7 @@ final class MaterialYouThemes {
         app = context.getApplicationContext();
         initialEnabled=legacyOptIn(app);
         active=FeatureSwitches.prefs(app).getBoolean(ENABLED,initialEnabled);
+        hideRepeatedResponses=hideRepeatedResponses(FeatureSwitches.prefs(app));
         FeatureSwitches.prefs(app).registerOnSharedPreferenceChangeListener(LISTENER);
         app.registerComponentCallbacks(new android.content.ComponentCallbacks() {
             public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -78,12 +80,23 @@ final class MaterialYouThemes {
             if(active&&!wasActive)loadIcons();
         }
         if (key == null || ENABLED.equals(key) || PALETTE.equals(key)) reload();
+        if (key == null || MaterialYouEditor.DETAILS.equals(key) || ENABLED.equals(key)) {
+            boolean next=hideRepeatedResponses(prefs);
+            if(next!=hideRepeatedResponses){
+                hideRepeatedResponses=next;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(ExtraQuickFilters::refreshPopularity);
+            }
+        }
         if (key == null || key.startsWith("materialYouScreen_") || MaterialYouEditor.STYLE.equals(key)
                 || MaterialYouEditor.DETAILS.equals(key) || MaterialYouEditor.LINE_CHARS.equals(key) || MaterialYouEditor.ICON.equals(key) || ENABLED.equals(key)) {
             NativeThemeSync.materialPaletteChanged();
             new android.os.Handler(android.os.Looper.getMainLooper()).post(EmojiFontFallback::refreshVisibleRows);
         }
     };
+
+    private static boolean hideRepeatedResponses(SharedPreferences prefs) {
+        return active && (prefs.getInt(MaterialYouEditor.DETAILS,0)&MaterialYouEditor.NO_DUPLICATE_ANCHOR)!=0;
+    }
 
     private static void reload() {
         Context context = app;

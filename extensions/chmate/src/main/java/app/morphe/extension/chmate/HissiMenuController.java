@@ -422,7 +422,14 @@ public final class HissiMenuController extends ToolScreenController {
                     kyodemoAnalysisButton.setText("分析");
                 }
                 configureHissiTabs(view);
-                if(eddiArchiveMode||NukoArchive.accepts(view.getUrl()))ArchiveResultActions.install(view);
+                if(eddiArchiveMode||NukoArchive.accepts(view.getUrl())){
+                    ArchiveResultActions.install(view);
+                    if(FeatureSwitches.prefs(HissiMenuController.this).getBoolean("archiveFitWidth",true)){
+                        view.getSettings().setUseWideViewPort(true);
+                        view.getSettings().setLoadWithOverviewMode(true);
+                        view.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=device-width, initial-scale=1';var s=document.createElement('style');s.textContent='html,body{max-width:100%;box-sizing:border-box} pre{white-space:pre-wrap;overflow-wrap:anywhere} img,video{max-width:100%;height:auto}';document.head.appendChild(s)})()",null);
+                    }
+                }
                 if (url.equals(pendingAnalysisResult)
                         || ("wt".equals(Uri.parse(url).getFragment())
                                 && !url.equals(analysisAutoOpenedUrl))) {
