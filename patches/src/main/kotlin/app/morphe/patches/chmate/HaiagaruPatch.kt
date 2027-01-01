@@ -2222,6 +2222,7 @@ internal val haiagaruBytecodePatch = bytecodePatch {
         patchEdgeArchiveToolbar(profile, packageMetadata.versionName)
         patchQuickFilterToolbar(packageMetadata.versionName)
         patchPopularReplies(packageMetadata.versionName)
+        patchAnchorReplyCount(packageMetadata.versionName)
         if (packageMetadata.versionName == "0.8.10.191 dev") {
             patchNativeRestore191()
             patchDonguriLifecycle191()
@@ -6012,6 +6013,10 @@ val haiagaruPatch = resourcePatch(
     )
 
     execute {
+        for (name in listOf("api.zip", "models.json", "VOICEVOX-LICENSE.txt", "GSON-LICENSE.txt")) {
+            checkNotNull(EmojiFontResourceMarker::class.java.getResourceAsStream("/chmate/voicevox/$name"))
+                .use { input -> get("assets/haiagaru-voicevox-$name").apply { parentFile.mkdirs() }.outputStream().use(input::copyTo) }
+        }
         val uiResources = get("assets/haiagaru-ui-res.apk")
         uiResources.parentFile.mkdirs()
         checkNotNull(EmojiFontResourceMarker::class.java.getResourceAsStream("/chmate/compose/haiagaru-ui-res.apk")) {
@@ -6247,7 +6252,7 @@ val haiagaruPatch = resourcePatch(
             entry.textContent = "フィルタ"
             strings.documentElement.appendChild(entry)
         }
-        val responseLabels = listOf("投稿者を強調", "レスを保存", "保存済みレスを見る", "ﾜｯﾁｮｲで検索", "ﾜｯﾁｮｲ下4桁をNG登録", "ﾜｯﾁｮｲ下4桁で検索", "ﾜｯﾁｮｲ上4桁で検索", "ﾜｯﾁｮｲ上4桁をNG登録", "自動NGの除外IDに追加", "共有NG条件確認", "選択（レス複数選択）", "メモ")
+        val responseLabels = listOf("投稿者を強調", "レスを保存", "保存済みレスを見る", "ﾜｯﾁｮｲで検索", "ﾜｯﾁｮｲ下4桁をNG登録", "ﾜｯﾁｮｲ下4桁で検索", "ﾜｯﾁｮｲ上4桁で検索", "ﾜｯﾁｮｲ上4桁をNG登録", "自動NGの除外IDに追加", "共有NG条件確認", "選択（レス複数選択）", "メモ", "ここから読み上げ")
         val archiveIcons = mapOf(
             "haiagaru_response_history" to "M13,3c-4.97,0 -9,4.03 -9,9H1l3.89,3.89 .07,.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9zM12,8v5l4.28,2.54 .72,-1.21 -3.5,-2.08V8H12z",
             "haiagaru_response_save" to "M17,3H5c-1.11,0 -2,.9 -2,2v14c0,1.1 .89,2 2,2h14c1.1,0 2,-.9 2,-2V7l-4,-4zM12,19c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3zM15,9H5V5h10v4z",
@@ -6311,6 +6316,7 @@ val haiagaruPatch = resourcePatch(
             "haiagaru_hissi_droid_plus" to "必死チェッカーDroid＋で開く",
             "haiagaru_auto_ng_exclusions" to "自動NG除外ID",
             "haiagaru_thread_watch" to "このスレの新着通知",
+            "haiagaru_thread_speech" to "読み上げ",
             "haiagaru_stock_posting" to "標準アプリで書き込むを開く",
             "haiagaru_response_select" to "選択（レス複数選択）",
             "haiagaru_thread_tab_groups" to "グループ化",
@@ -6352,6 +6358,7 @@ val haiagaruPatch = resourcePatch(
                     "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75zM20.71,7.04a1,1 0,0 0,0 -1.41l-2.34,-2.34a1,1 0,0 0,-1.41 0l-1.83,1.83 3.75,3.75zM13,19h8v2h-8z"
                 "haiagaru_refresh_open_tabs" ->
                     "M3,3h8v2H5v6H3zM13,3h8v8h-2V5h-6zM3,13h2v6h6v2H3zM19,13h2v8h-8v-2h6zM16,8v4h-4l1.6,-1.6A3,3 0,1 0,15 13h2a5,5 0,1 1,-2.3,-4.2z"
+                "haiagaru_thread_speech" -> "M3,9v6h4l5,5V4L7,9H3zM14,8v8a4,4 0,0 0,0 -8zM14,4v2a6,6 0,0 1,0 12v2a8,8 0,0 0,0 -16z"
                 "haiagaru_thread_watch" ->
                     "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.1 -1.6,-5.6 -4.5,-6.3V4c0,-0.8 -0.7,-1.5 -1.5,-1.5S10.5,3.2 10.5,4v0.7C7.6,5.4 6,7.9 6,11v5l-2,2v1h16v-1z"
                 "haiagaru_auto_ng_exclusions" ->

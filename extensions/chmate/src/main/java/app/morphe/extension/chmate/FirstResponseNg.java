@@ -22,6 +22,14 @@ public final class FirstResponseNg {
 
     static boolean hasNgFlags(int flags) { return (flags & NG_FLAGS) != 0; }
 
+    public static int replyCountModernFlags(Object response, int flags) {
+        return RedIdAutoNg.merge(response, flags);
+    }
+
+    public static boolean excludeFromReplyCount(int flags, int number) {
+        return hasNgFlags(visibleFlags(number, flags));
+    }
+
     static int visibleFlags(int number, int flags) {
         return number == 1 && hasNgFlags(flags) && disabled() ? flags & ~NG_FLAGS : flags;
     }

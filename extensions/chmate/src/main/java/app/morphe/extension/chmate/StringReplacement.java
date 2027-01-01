@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** UI rendering reads only a cached snapshot; storage I/O always runs off the UI thread. */
 public final class StringReplacement {
     static final String PREFS = "haiagaru_replace_str";
+    static final String CONTENT = "replacementText";
     static final String SAMPLE = "; Haiagaru: UTF-8、タブ区切り。投稿本文・保存DATは変更しません。\n"
             + "; 検索文字<TAB>置換文字。<ex>は大小区別なし、<ex2>は区別あり。\n"
             + "; <rx>は正規表現（大小区別なし）、<rx2>は大小区別あり。$1や${name}でグループ参照可。\n"
@@ -54,11 +55,30 @@ public final class StringReplacement {
         reload(c, true, null);
     }
 
-    static void select(Context c, Uri uri) {
-        enabled = false;
-        rules = ReplacementRules.empty();
-        prefs(c).edit().putString("uri", uri.toString()).apply();
+    static void save(Context c, String text) throws java.io.IOException {
+        if (text.getBytes(StandardCharsets.UTF_8).length > 131072)
+            throw new java.io.IOException("TXTは128KBまでです");
+        ReplacementRules loaded = ReplacementRules.parse(text);
+        if (!prefs(c).edit().putString(CONTENT, text).remove("uri").commit())
+            throw new java.io.IOException("置換ルールを保存できません");
+        rules = loaded;
+        status = loaded.size() + "件のルールを保存しました。";
         lastReload = 0;
+    }
+
+    static String readDocument(Context c, Uri uri) throws java.io.IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream input = c.getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new java.io.IOException("ファイルを開けません");
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (bytes.size() + count > 131072) throw new java.io.IOException("TXTは128KBまでです");
+                bytes.write(buffer, 0, count);
+            }
+        }
+        return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
     }
 
     public static void reload(Context context, boolean force, Runnable complete) {
@@ -74,22 +94,15 @@ public final class StringReplacement {
         String uri = prefs(c).getString("uri", "");
         IO.execute(() -> {
             try {
-                if (uri.isEmpty()) { rules = ReplacementRules.empty(); status = "ファイル未選択"; return; }
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                try (InputStream input = c.getContentResolver().openInputStream(Uri.parse(uri))) {
-                    if (input == null) throw new java.io.IOException("ファイルを開けません");
-                    byte[] buffer = new byte[4096];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        if (bytes.size() + count > 131072) throw new java.io.IOException("TXTは128KBまでです");
-                        bytes.write(buffer, 0, count);
-                    }
+                String text = prefs(c).getString(CONTENT, null);
+                if (text == null && !uri.isEmpty()) {
+                    text = readDocument(c, Uri.parse(uri));
+                    if (!prefs(c).contains(CONTENT) && uri.equals(prefs(c).getString("uri", "")))
+                        save(c, text);
                 }
-                String text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
+                if (text == null) { rules = ReplacementRules.empty(); status = "置換ルール未登録"; return; }
                 ReplacementRules loaded = ReplacementRules.parse(text);
-                // A file selection changed while reading: never publish stale rules.
-                if (uri.equals(prefs(c).getString("uri", ""))) {
+                if (text.equals(prefs(c).getString(CONTENT, null))) {
                     rules = loaded;
                     status = loaded.size() + "件のルールを読み込みました。スレを開き直すと反映します。";
                 }

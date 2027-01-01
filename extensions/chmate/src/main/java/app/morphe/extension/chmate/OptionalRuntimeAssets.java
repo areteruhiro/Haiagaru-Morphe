@@ -408,6 +408,7 @@ public final class OptionalRuntimeAssets {
                 }
             }
         }
+        if (VoicevoxRuntime.supported() && (bulk == null || Boolean.FALSE.equals(bulk))) VoicevoxRuntime.addSettings(activity,content);
         dialog.show();
     }
 

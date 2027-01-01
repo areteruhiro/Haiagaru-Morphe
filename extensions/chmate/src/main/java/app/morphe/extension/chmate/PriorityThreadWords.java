@@ -19,6 +19,7 @@ import org.json.JSONObject;
 
 /** Siki-compatible priority groups, resolved by board, site, then global settings. */
 public final class PriorityThreadWords {
+    static final String ALWAYS = "priorityThreadWordsAlways";
     static final String SCOPES = "priorityThreadWordScopes";
     private static final Map<Object,String> LABELS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<TextView,BoundTitle> TITLES=new WeakHashMap<>();
@@ -148,6 +149,32 @@ public final class PriorityThreadWords {
         }
         if(previouslyLabeled)MAIN.post(PriorityThreadWords::refreshTitles);
     }
+    /** Reapply after the native display-row grouping/copy, including sort-only refreshes. */
+    @SuppressWarnings({"rawtypes","unchecked"})
+    public static List displayOrder(List display, Object owner) {
+        Context context=Haiagaru.applicationContextForExtension();
+        if (context==null || !FeatureSwitches.prefs(context).getBoolean(ALWAYS,true) || display==null) return display;
+        if (selected(FeatureSwitches.prefs(context),owner).isEmpty()) return display;
+        List<Object> rows = new ArrayList<>();
+        List<Integer> positions = new ArrayList<>();
+        IdentityHashMap<Object,Object> wrappers = new IdentityHashMap<>();
+        for (int i=0;i<display.size();i++) {
+            Object item=display.get(i);
+            if(item==null || !item.getClass().getName().equals("o.zzavl$read")) continue;
+            try {
+                Object row=ResponseArchiveEntry.field(item,"a");
+                if(row!=null && !wrappers.containsKey(row)) {
+                    rows.add(row); positions.add(i); wrappers.put(row,item);
+                }
+            }catch(Exception ignored){}
+        }
+        if(rows.size()<2)return display;
+        order(rows,owner);
+        List<Object> result=new ArrayList<>(display);
+        for(int i=0;i<rows.size();i++) result.set(positions.get(i),wrappers.get(rows.get(i)));
+        return result;
+    }
+
     private static final class BoundTitle {
         final WeakReference<Object> row;
         final CharSequence original;

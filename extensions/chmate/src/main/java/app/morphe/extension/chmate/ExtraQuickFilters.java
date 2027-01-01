@@ -946,22 +946,116 @@ public final class ExtraQuickFilters {
         }catch(Exception error){Log.w("Haiagaru","Reset filters",error);return false;}finally{RESETTING.remove();}
     }
     static void speakCurrentThread(Activity activity) {
-        try {
-            for(int i=OWNERS.size()-1;i>=0;i--){
-                Object f=OWNERS.get(i).get();if(f==null)continue;
-                if(call(f,"getActivity",new Class<?>[0])==null)continue;
-                Object a=adapter(f);
-                List<?> source=PopularReplies.fullList(field(a,legacy(a)?"K":middle(a)?"J":"o"));
-                List<String> text=new ArrayList<>();
-                for(Object row:source)if(response(row)){
-                    String raw=(String)field(row,legacy(a)?"c":middle(a)?"d":"h");
-                    if(raw!=null)text.add(android.text.Html.fromHtml(raw).toString());
-                }
-                if(!text.isEmpty()){ThreadSpeech.start(activity,text);return;}
+        for (int index = OWNERS.size() - 1; index >= 0; index--) {
+            Object fragment = OWNERS.get(index).get();
+            if (fragment == null) continue;
+            try {
+                if (call(fragment, "getActivity", new Class<?>[0]) != null
+                        && readThread(activity, fragment)) return;
+            } catch (Exception error) {
+                Log.w("Haiagaru", "Thread speech unavailable", error);
             }
-        }catch(Exception error){Log.w("Haiagaru","Thread speech unavailable",error);}
-        Toast.makeText(activity,"読み上げるスレを開いてください",Toast.LENGTH_SHORT).show();
+        }
+        noSpeechThread(activity);
     }
+
+    static void speakCurrentThread(Activity activity, Object fragment) {
+        try {
+            if (fragment != null && readThread(activity, fragment)) return;
+        } catch (Exception error) {
+            Log.w("Haiagaru", "Thread speech unavailable", error);
+        }
+        noSpeechThread(activity);
+    }
+
+    private static boolean readThread(Activity activity, Object fragment) throws Exception {
+        return readThread(activity, fragment, null);
+    }
+
+    static void speakFromResponse(Activity activity, Object fragment, ResponseArchiveEntry target) {
+        try {
+            if (fragment == null) fragment = visibleFragment(activity);
+            if (fragment != null && readThread(activity, fragment, target)) return;
+        } catch (Exception error) {
+            Log.w("Haiagaru", "Selected response speech unavailable", error);
+        }
+        noSpeechThread(activity);
+    }
+
+    private static boolean readThread(Activity activity, Object fragment, ResponseArchiveEntry target) throws Exception {
+        String version = RuntimeVersion.get(activity);
+        Object board = NativeThreadContext.board(fragment, version);
+        if (target != null && !target.url.equals(NativeThreadContext.url(board, version, target.number))) return false;
+        String thread = NativeThreadContext.url(board, version, 1);
+        List<?> rows = speechRows(fragment, false);
+        List<String> text = new ArrayList<>();
+        boolean whole = target != null || FeatureSwitches.prefs(activity).getBoolean(ThreadSpeech.WHOLE, true);
+        int start = target == null ? 1 : target.number;
+        int last = 0;
+        for (Object row : rows) if (response(row)) {
+            int number = number(row);
+            last = Math.max(last, number);
+            if (number >= start && (whole || text.isEmpty())) addSpeechLine(text, row);
+        }
+        if (text.isEmpty()) return false;
+        ThreadSpeech.Follow follow = thread == null ? null : new SpeechTail(fragment, version, thread, last);
+        ThreadSpeech.start(activity, text, follow);
+        return true;
+    }
+
+    private static List<?> speechRows(Object fragment, boolean includeHidden) throws Exception {
+        Object a = adapter(fragment, includeHidden);
+        return PopularReplies.fullList(field(a, legacy(a) ? "K" : middle(a) ? "J" : "o"));
+    }
+
+    private static void addSpeechLine(List<String> text, Object row) throws Exception {
+        String raw = (String) field(row, legacyResponse(row) ? "c" : middleResponse(row) ? "d" : "h");
+        if (raw != null) text.add(android.text.Html.fromHtml(raw).toString());
+    }
+
+    private static final class SpeechTail implements ThreadSpeech.Follow {
+        private final WeakReference<Object> reader;
+        private final String version, thread;
+        private int last;
+
+        SpeechTail(Object fragment, String version, String thread, int last) {
+            reader = new WeakReference<>(fragment);
+            this.version = version;
+            this.thread = thread;
+            this.last = last;
+        }
+
+        @Override public List<String> refresh() throws Exception {
+            Object fragment = reader.get();
+            if (fragment == null || call(fragment,"getView",new Class<?>[0]) == null
+                    || !thread.equals(NativeThreadContext.url(NativeThreadContext.board(fragment,version),version,1)))
+                return null;
+            List<?> rows = speechRows(fragment, true);
+            int first = rows.size();
+            // The complete DAT list is ordered by response number, independent of display filters.
+            while (first > 0) {
+                Object row = rows.get(first - 1);
+                if (response(row) && number(row) <= last) break;
+                first--;
+            }
+            if (first == rows.size()) return Collections.emptyList();
+            List<String> text = new ArrayList<>();
+            for (int index = first; index < rows.size(); index++) {
+                Object row = rows.get(index);
+                if (!response(row)) continue;
+                int number = number(row);
+                if (number <= last) continue;
+                addSpeechLine(text, row);
+                last = number;
+            }
+            return text;
+        }
+    }
+
+    private static void noSpeechThread(Activity activity) {
+        Toast.makeText(activity, "読み上げるスレを開いてください", Toast.LENGTH_SHORT).show();
+    }
+
     private static int[] visibleIndices(){int n=0;for(int i=0;i<7;i++)if(QuickFilterOptions.visible(i))n++;int[] result=new int[n];for(int i=0,j=0;i<7;i++)if(QuickFilterOptions.visible(i))result[j++]=i;return result;}
     public static boolean open(Object fragment) {
         try {
@@ -982,7 +1076,7 @@ public final class ExtraQuickFilters {
                             }
                             boolean[] next=selected(a);for(int i=0;i<names.length;i++)((HaiagaruDialog)dialog).getListView().setItemChecked(i,next[indices[i]]);}
                         catch(Exception e){Log.e("Haiagaru","Extra filter toggle",e);((HaiagaruDialog)dialog).getListView().setItemChecked(which,!on);Toast.makeText(activity,"フィルターを変更できませんでした",Toast.LENGTH_SHORT).show();}
-                    }).setNeutralButton("設定",(dialog,which)->QuickFilterOptions.showToolbarSettings(activity)).setPositiveButton("読み上げ",(dialog,which)->speakCurrentThread(activity)).setNegativeButton("閉じる",null).show();
+                    }).setNeutralButton("設定",(dialog,which)->QuickFilterOptions.showToolbarSettings(activity)).setPositiveButton("読み上げ",(dialog,which)->speakCurrentThread(activity,fragment)).setNegativeButton("閉じる",null).show();
             state(a).dialog=new WeakReference<>(d);state(a).dialogLabels=names;state(a).dialogIndices=indices;
             // Native filter actions finish asynchronously. Reading their StateFlow
             // directly after invoke() can still return the previous check state.

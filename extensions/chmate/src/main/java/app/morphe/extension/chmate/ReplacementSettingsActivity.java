@@ -50,17 +50,19 @@ public final class ReplacementSettingsActivity extends HaiagaruComposeActivity {
         enabled.setOnCheckedChangeListener((button, checked) -> StringReplacement.setEnabled(this, checked));
         layout.addView(enabled);
         TextView description = new TextView(this);
-        description.setText("Download/Haiagaru/ReplaceStr.txt をUTF-8・タブ区切りで編集してください。"
+        description.setText("置換ルールはアプリ内に保存されます。UTF-8・タブ区切りTXTを読み込み・書き出しできます。"
                 + "\n例: https://example■.com/ → https://example.com/"
                 + "\nリンク認識前に本文を置換します。投稿本文・保存DAT・NG判定は変更しません。"
                 + "\n<ex>は通常置換（大小区別なし）、<ex2>は区別あり。"
                 + "<rx>は正規表現（大小区別なし）、<rx2>は区別あり。$1や${name}でグループ参照できます。"
                 + "正規表現は処理時間・結果の文字数に上限があります。名前・タイトル置換とURL条件には未対応です。"
-                + "\nファイルを編集後、「再読み込み」→スレを開き直してください。"
-                + "\nファイルを置き換えた場合や、別のパッケージ名でインストールした場合は再選択してください。");
+                + "\n編集・保存後、スレを開き直してください。"
+                + "\nバックアップの設定データに置換ルールも含めます。");
         layout.addView(description);
-        create = button(layout, "Download/Haiagaru にサンプルTXTを作成", () -> createSample());
-        button(layout, "置換TXTを選択", () -> {
+        button(layout, "置換ルールを編集", this::editRules);
+        create = button(layout, "サンプルを開く", () -> editRules(StringReplacement.SAMPLE));
+        button(layout, "置換TXTを書き出す", () -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"ReplaceStr.txt"), 2));
+        button(layout, "置換TXTを読み込む", () -> {
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                             | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -85,54 +87,32 @@ public final class ReplacementSettingsActivity extends HaiagaruComposeActivity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            StringReplacement.select(this, uri);
-            reload();
-        } catch (Exception e) { status.setText("ファイルの読み取り許可を保存できません: " + e.getMessage()); }
-    }
-    private void createSample() {
-        create.setEnabled(false);
         new Thread(() -> {
             try {
-                Uri uri;
-                if (Build.VERSION.SDK_INT >= 29) {
-                    String path = Environment.DIRECTORY_DOWNLOADS + "/Haiagaru/";
-                    try (Cursor cursor = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            new String[]{MediaStore.MediaColumns._ID},
-                            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
-                            new String[]{"ReplaceStr.txt", path}, null)) {
-                        if (cursor != null && cursor.moveToFirst()) throw new java.io.IOException("TXTがすでにあります。「置換TXTを選択」で開いてください");
-                    }
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, "ReplaceStr.txt");
-                    values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, path);
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                    uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) throw new java.io.IOException("TXTを作成できません");
-                    try {
-                        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                            if (out == null) throw new java.io.IOException("TXTを開けません");
-                            out.write(StringReplacement.SAMPLE.getBytes(StandardCharsets.UTF_8));
-                        }
-                        ContentValues ready = new ContentValues(); ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                        getContentResolver().update(uri, ready, null, null);
-                    } catch (Exception e) { getContentResolver().delete(uri, null, null); throw e; }
-                } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Haiagaru");
-                    if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("フォルダを作成できません");
-                    File file = new File(dir, "ReplaceStr.txt");
-                    if (!file.createNewFile()) throw new java.io.IOException("TXTがすでにあります。「置換TXTを選択」で開いてください");
-                    try (OutputStream out = new FileOutputStream(file)) { out.write(StringReplacement.SAMPLE.getBytes(StandardCharsets.UTF_8)); }
-                    uri = Uri.fromFile(file);
+                if (request == 1) StringReplacement.save(this, StringReplacement.readDocument(this, uri));
+                else if (request == 2) try (OutputStream out = getContentResolver().openOutputStream(uri,"wt")) {
+                    if (out == null) throw new java.io.IOException("TXTを開けません");
+                    out.write(StringReplacement.prefs(this).getString(StringReplacement.CONTENT,"").getBytes(StandardCharsets.UTF_8));
                 }
-                StringReplacement.select(this, uri);
                 runOnUiThread(this::reload);
             } catch (Exception e) { runOnUiThread(() -> status.setText(e.getMessage())); }
-            finally { runOnUiThread(() -> create.setEnabled(true)); }
-        }, "Haiagaru-ReplaceStr-create").start();
+        }, "Haiagaru-ReplaceStr-document").start();
+    }
+    private void editRules() { editRules(StringReplacement.prefs(this).getString(StringReplacement.CONTENT,"")); }
+    private void editRules(String initial) {
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setText(initial); field.setMinLines(8); field.setGravity(android.view.Gravity.TOP);
+        HaiagaruDialog dialog = new HaiagaruDialog.Builder(this).setTitle("置換ルールを編集").setView(field)
+                .setNegativeButton("キャンセル",null).setPositiveButton("保存",null).create();
+        dialog.show();
+        dialog.getButton(-1).setOnClickListener(v -> {
+            String text=field.getText().toString();
+            new Thread(() -> {
+                try { StringReplacement.save(this,text); runOnUiThread(() -> { dialog.dismiss(); reload(); }); }
+                catch(Exception error) { runOnUiThread(() -> field.setError(error.getMessage())); }
+            },"Haiagaru-ReplaceStr-save").start();
+        });
     }
 }

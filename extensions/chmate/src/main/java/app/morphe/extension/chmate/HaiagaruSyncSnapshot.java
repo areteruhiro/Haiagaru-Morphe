@@ -76,6 +76,7 @@ final class HaiagaruSyncSnapshot {
             case HAIAGARU_PREFS:
                 // These keys are feature switches, even though their names refer to authentication.
                 return authenticationSwitch(key) || safePreferenceKey(key);
+            case StringReplacement.PREFS: return !"uri".equals(key) && safePreferenceKey(key);
             case RESPONSE_TOOLBAR: return "toolbarSettings".equals(key);
             case "haiagaru_upload_hosts":
                 return "imageHost".equals(key) || "videoHost".equals(key) || "imgboxAdult".equals(key);
@@ -674,7 +675,7 @@ final class HaiagaruSyncSnapshot {
                     case "float": editor.putFloat(key, (float) value.getDouble("value")); break;
                     case "string":
                         String text = value.getString("value");
-                        if (!sourcePackage.isEmpty() && !name.equals(ProgrammableNgController.PREFS)) {
+                        if (!sourcePackage.isEmpty() && !name.equals(ProgrammableNgController.PREFS) && !name.equals(StringReplacement.PREFS)) {
                             text = text.replace(sourcePackage, context.getPackageName());
                         }
                         editor.putString(key, text);
@@ -733,7 +734,7 @@ final class HaiagaruSyncSnapshot {
                     case "float": editor.putFloat(key, (float) value.getDouble("value")); changed = true; break;
                     case "string":
                         String text = value.getString("value");
-                        if (!sourcePackage.isEmpty() && !name.equals(ProgrammableNgController.PREFS)) text = text.replace(sourcePackage, context.getPackageName());
+                        if (!sourcePackage.isEmpty() && !name.equals(ProgrammableNgController.PREFS) && !name.equals(StringReplacement.PREFS)) text = text.replace(sourcePackage, context.getPackageName());
                         editor.putString(key, text); changed = true; break;
                     case "strings":
                         JSONArray array = value.getJSONArray("value");

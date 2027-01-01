@@ -604,6 +604,7 @@ public final class Haiagaru {
                 result = addToolbarChoice(result, 0x7e000009, "haiagaru_hissi_droid_plus");
                 result = addToolbarChoice(result, ToolbarIcons.AUTO_NG_EXCLUSIONS, "haiagaru_auto_ng_exclusions");
                 result = addToolbarChoice(result, ThreadWatch.ACTION, "haiagaru_thread_watch");
+                result = addToolbarChoice(result, ThreadSpeech.TOOLBAR, "haiagaru_thread_speech");
                 result = addToolbarChoice(result, StockChmatePosting.ACTION, "haiagaru_stock_posting");
                 result = addToolbarChoice(result, MultiResponseNg.TOOLBAR, "haiagaru_response_select");
             }
@@ -729,13 +730,25 @@ public final class Haiagaru {
         }
     }
 
+    private static final java.util.Map<Class<?>, Field[]> toolbarIdFields = new java.util.concurrent.ConcurrentHashMap<>();
+    private static Field[] toolbarIdFields(Class<?> type) {
+        Field[] cached = toolbarIdFields.get(type);
+        if (cached != null) return cached;
+        java.util.ArrayList<Field> fields = new java.util.ArrayList<>();
+        for (Field field : type.getDeclaredFields()) if (field.getType()==int.class) {
+            field.setAccessible(true);
+            fields.add(field);
+        }
+        Field[] result=fields.toArray(new Field[0]);
+        toolbarIdFields.put(type,result);
+        return result;
+    }
+
     private static boolean containsToolbarChoice(List<?> buttons, int actionId) {
         for (Object button : buttons) {
             if (button == null) continue;
-            for (Field id : button.getClass().getDeclaredFields()) {
-                if (id.getType() != int.class) continue;
+            for (Field id : toolbarIdFields(button.getClass())) {
                 try {
-                    id.setAccessible(true);
                     if (id.getInt(button) == actionId) return true;
                 } catch (Throwable ignored) { }
             }
@@ -756,6 +769,11 @@ public final class Haiagaru {
         if(itemId==StockChmatePosting.ACTION){StockChmatePosting.openFromToolbar(fragment);return true;}
         if(itemId==OpenTabsRefresh.ACTION){OpenTabsRefresh.refresh(toolbarActivity(fragment));return true;}
         if(itemId==ThreadWatch.ACTION){ThreadWatch.show(fragment);return true;}
+        if (itemId == ThreadSpeech.TOOLBAR) {
+            Activity activity = toolbarActivity(fragment);
+            if (activity != null) ExtraQuickFilters.speakCurrentThread(activity, fragment);
+            return true;
+        }
         if (itemId == ToolbarIcons.AUTO_NG_EXCLUSIONS) {
             RedIdAutoNg.showExclusions(toolbarActivity(fragment));
             return true;
@@ -4094,6 +4112,7 @@ public final class Haiagaru {
             decor.requestLayout(); decor.invalidate();
         });
         live.toggle(addSwitch(lists,activity,"優先ワードを含むスレを上に表示",SettingsProfiles.rowValue(preferences,SiteMomentumSort.PRIORITY_ENABLED,false)),SiteMomentumSort.PRIORITY_ENABLED);
+        live.toggle(addSwitch(lists,activity,"並び順を変更しても優先ワードを維持",SettingsProfiles.rowValue(preferences,PriorityThreadWords.ALWAYS,true)),PriorityThreadWords.ALWAYS);
         Button priorityWords=new Button(activity);priorityWords.setText("優先ワードを登録");priorityWords.setOnClickListener(v->SiteMomentumSort.editWords(activity));lists.addView(priorityWords);
         Switch selectionPriority=addSwitch(behavior,activity,"テキスト選択メニューを優先する",SettingsProfiles.rowValue(preferences, SelectionMenuPriority.KEY, false));
         new LiveSettings(preferences,()->{}).toggle(selectionPriority,SelectionMenuPriority.KEY);

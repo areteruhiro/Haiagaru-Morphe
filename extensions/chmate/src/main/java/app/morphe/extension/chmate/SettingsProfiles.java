@@ -40,9 +40,15 @@ public final class SettingsProfiles {
         }
         booleanKey(FastUiAnimations.KEY);defaultValue(FastUiAnimations.KEY,true);
         stringKey(SiteMomentumSort.PRIORITY_WORDS);defaultValue(SiteMomentumSort.PRIORITY_WORDS, "");
+        numberKey(ThreadSpeech.RATE,50,200);defaultValue(ThreadSpeech.RATE,100);
+        numberKey(ThreadSpeech.PITCH,50,200);defaultValue(ThreadSpeech.PITCH,100);
+        booleanKey(PriorityThreadWords.ALWAYS);defaultValue(PriorityThreadWords.ALWAYS,true);
+        stringKey(ThreadSpeech.ENGINE);defaultValue(ThreadSpeech.ENGINE,"");
+        stringKey(VoicevoxRuntime.MODEL);defaultValue(VoicevoxRuntime.MODEL,"");
+        numberKey(VoicevoxRuntime.STYLE,-1,20000);defaultValue(VoicevoxRuntime.STYLE,-1);
         stringKey(PriorityThreadWords.SCOPES);defaultValue(PriorityThreadWords.SCOPES,"{}");
         for(String key:new String[]{SiteMomentumSort.PRIORITY_ENABLED, NgIdLongPress.ENABLED, BackgroundPostingUi.PREVIEW,
-                HiddenNgMenu.HIDE_ANCHOR_NG, NativeUploadHistory.MULTI_HISTORY, VideoViewerSettings.HOLD_SPEED_LOCK, ThreadSpeech.ENABLED, ThreadSpeech.SCREEN_OFF}) {
+                HiddenNgMenu.HIDE_ANCHOR_NG, NativeUploadHistory.MULTI_HISTORY, VideoViewerSettings.HOLD_SPEED_LOCK, ThreadSpeech.ENABLED, ThreadSpeech.SCREEN_OFF, ThreadSpeech.FOLLOW}) {
             booleanKey(key);defaultValue(key,false);
         }
         for(String key:new String[]{ThreadSpeech.URLS,ThreadSpeech.DATES,ThreadSpeech.LAUGHTER,ThreadSpeech.WHOLE,"archiveFitWidth"}) {

@@ -166,6 +166,18 @@ private fun BytecodePatchContext.patchSiteMomentumSort(old:Boolean,middle:Boolea
         }
         val regs=site.value as FiveRegisterInstruction
         check(regs.registerC==7 && regs.registerD==8 && regs.registerE==4 && regs.registerF==6)
+        // The grouping function copies the list into display rows. Also reapply after
+        // grouping, because native sort-only emissions can reuse the grouped snapshot.
+        val display = method.implementation!!.instructions.withIndex().last {
+            val instruction=it.value
+            instruction.opcode==Opcode.MOVE_OBJECT && instruction is TwoRegisterInstruction &&
+                instruction.registerA==13 && instruction.registerB==6
+        }
+        method.addInstructions(display.index+1,"""
+            move-object/from16 v9, v18
+            invoke-static {v13, v9}, $priority->displayOrder(Ljava/util/List;Ljava/lang/Object;)Ljava/util/List;
+            move-result-object v13
+        """.trimIndent())
         // The grouping function copies the list into display rows. Apply before the copy.
         method.addInstructions(site.index,"""
             move-object/from16 v9, v18
