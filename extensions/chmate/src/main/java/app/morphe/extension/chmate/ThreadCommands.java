@@ -77,6 +77,7 @@ public final class ThreadCommands {
             if(fragment.getClass().getName().equals("o.p9ExternalSyntheticLambda6")&&!thread)
                 PostAutoReload191.editor(root,url);
             EditText body = (EditText) field(binding, bodyName);
+            PostingGestures.attach(root, body);
             MaterialYouAppearance.posting(fragment,root,body,thread);
             GigaFilePosting.bindDraft(fragment,body);
             try{

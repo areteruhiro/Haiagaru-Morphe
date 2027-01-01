@@ -128,6 +128,7 @@ public final class ResponseArchive {
         if (!(menuObject instanceof Menu) || response == null || board == null) return;
         Menu menu = (Menu) menuObject;
         NgIdLongPress.bind(menu, response, board);
+        NgWordFromResponse.append(owner, menu, response, board);
         ResponseMenuSettings.addTools(menu,tools->{try{append(owner,tools,response,board);WacchoiLongPressMenu.appendToolsForResponse(owner,tools,response,board);}catch(Exception error){report(error);}});
         if (!ResponseMenuSettings.visible(ITEM) || menu.findItem(ITEM) != null) return;
         ResponseArchiveEntry entry = snapshot(response, board);
@@ -138,6 +139,7 @@ public final class ResponseArchive {
     }
 
     public static boolean handle(Object object) {
+        if (NgWordFromResponse.handle(object)) return true;
         if(ResponseNotes.handle(object))return true;
         if(ResponseMultiSelection.handle(object))return true;
         if(WacchoiLongPressMenu.handleCopyItem(object))return true;
@@ -172,6 +174,7 @@ public final class ResponseArchive {
             Object flow = ResponseArchiveEntry.field(model, "af");
             Method get = flow.getClass().getMethod("d"); get.setAccessible(true);
             Object board = get.invoke(flow);
+            NgWordFromResponse.appendSheet(builder,response,board);
             ResponseMultiSelection.appendSheet(builder,response,board);
             SharedNgResponseExclusion.appendSheet(builder, response, board);
             PosterHighlight.appendSheet(builder, response, board);

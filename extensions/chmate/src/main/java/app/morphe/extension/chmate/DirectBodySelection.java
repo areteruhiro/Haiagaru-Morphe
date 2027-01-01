@@ -248,7 +248,7 @@ public final class DirectBodySelection {
         startFallbackRange(view, state, text, start, end);
     }
 
-    /** ChMate 242 starts its experimental selection with ACTION_SET_SELECTION. */
+    /** ChMate starts its experimental selection with ACTION_SET_SELECTION. */
     public static boolean nativeSuperLongSelection(TextView view, int action, android.os.Bundle arguments) {
         boolean handled = view.performAccessibilityAction(action, arguments);
         if (android.os.Build.VERSION.SDK_INT < 37 || view.hasSelection()

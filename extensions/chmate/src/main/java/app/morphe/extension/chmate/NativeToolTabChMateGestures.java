@@ -210,7 +210,9 @@ final class NativeToolTabChMateGestures {
             case "gestureCloseTab": NativeToolTabs.closeCurrentTab(host, fragment); break;
             case "gestureLeftTab": NativeToolTabs.moveAdjacentTool(host, fragment, -1); break;
             case "gestureRightTab": NativeToolTabs.moveAdjacentTool(host, fragment, 1); break;
-            case "gestureBack": NativeToolTabs.navigateTool(host, fragment, false); break;
+            case "gestureBack":
+                if (MediaViewerBackGesture.allowBack(host, fragment)) NativeToolTabs.navigateTool(host, fragment, false);
+                break;
             case "gestureForward": NativeToolTabs.navigateTool(host, fragment, true); break;
             case "gestureNewTab": NativeToolTabs.newBlankTab(host, fragment); break;
             default: break;

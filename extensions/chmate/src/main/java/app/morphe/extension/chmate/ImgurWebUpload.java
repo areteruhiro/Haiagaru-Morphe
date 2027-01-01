@@ -54,9 +54,10 @@ public final class ImgurWebUpload {
     private static Object invoke(Method method, Object receiver, Object[] arguments, String type) throws Throwable {
         if (MediaUploadHosts.handles(arguments)) return MediaUploadHosts.upload(arguments,
                 Class.forName(type, true, ImgurWebUpload.class.getClassLoader()));
-        if (enabled()) return upload(arguments, Class.forName(type, true, ImgurWebUpload.class.getClassLoader()));
-        try { return method.invoke(receiver, arguments); }
-        catch (InvocationTargetException e) { throw e.getCause() == null ? e : e.getCause(); }
+        try (ImgurUploadQuality quality = ImgurUploadQuality.prepare(arguments)) {
+            if (enabled()) return upload(quality.arguments, Class.forName(type, true, ImgurWebUpload.class.getClassLoader()));
+            return method.invoke(receiver, quality.arguments);
+        } catch (InvocationTargetException e) { throw e.getCause() == null ? e : e.getCause(); }
     }
 
     static Object upload(Object[] arguments, Class<?> responseType) throws Exception {

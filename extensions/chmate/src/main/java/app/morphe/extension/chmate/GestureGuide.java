@@ -69,6 +69,7 @@ public final class GestureGuide {
 
     /** Keep the entire pointer sequence with the editable child, including drag selection. */
     public static boolean editingTouch(View layout, MotionEvent event) {
+        if (isPostEditor(layout)) return false;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             EDITING_TOUCH.remove(layout);
             int x = (int) event.getRawX(), y = (int) event.getRawY();
@@ -111,6 +112,8 @@ public final class GestureGuide {
     private static Method formatter;
     private static Method lookup;
     private static final Map<Class<?>, List<Field>> REGISTRY_KEYS = new java.util.HashMap<>();
+
+    public static String nativeLayoutClassName() { return ""; }
 
     private GestureGuide() {}
 

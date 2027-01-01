@@ -7,9 +7,9 @@ import android.view.MotionEvent;
 import java.lang.reflect.*;
 
 /** Let ChMate decode its own saved Back gesture before gallery navigation claims it. */
-final class MediaViewerBackGesture {
+public final class MediaViewerBackGesture {
     static final String DOUBLE_BACK="mediaViewerDoubleBack";
-    private static final java.util.Map<Activity,Long> ARMED=new java.util.WeakHashMap<>();
+    private static final java.util.Map<Object,Long> ARMED=new java.util.WeakHashMap<>();
     private final Activity activity;
     private Object recognizer;
     private Method touch;
@@ -37,7 +37,7 @@ final class MediaViewerBackGesture {
                         returned=true;
                         if(activity instanceof VideoViewerActivity)((VideoViewerActivity)activity).endHoldSpeed();
                         if (dedicated) finishDedicated(activity,onBack);
-                        else onBack.run();
+                        else if (allowBack(activity, activity)) onBack.run();
                     }return null;
                 });
                 recognizer=constructor.newInstance(activity,listener);break;
@@ -51,16 +51,31 @@ final class MediaViewerBackGesture {
         }catch(ReflectiveOperationException|RuntimeException error){recognizer=null;touch=null;}
     }
     static void finishDedicated(Activity activity,Runnable close){
-        if(!VideoViewerSettings.prefs(activity).getBoolean(DOUBLE_BACK,false)){
-            ARMED.remove(activity);close.run();return;
+        if (allowBack(activity, activity)) close.run();
+    }
+
+    static boolean allowBack(android.content.Context context, Object surface) {
+        if (!VideoViewerSettings.prefs(context).getBoolean(DOUBLE_BACK, false)) {
+            ARMED.remove(surface);
+            return true;
         }
         long now=android.os.SystemClock.uptimeMillis();
-        Long previous=ARMED.get(activity);
-        // The video surface and the gallery recognizer may report the same gesture.
-        if(previous!=null&&now-previous<120)return;
-        if(previous!=null&&now-previous<=1000){ARMED.remove(activity);close.run();return;}
-        ARMED.put(activity,now);
-        android.widget.Toast.makeText(activity,"もう一度戻るジェスチャーで閉じる",0).show();
+        Long previous = ARMED.get(surface);
+        if (previous != null && now - previous < 120) return false;
+        if (previous != null && now - previous <= 1000) {
+            ARMED.remove(surface);
+            return true;
+        }
+        ARMED.put(surface, now);
+        ShortToasts.show(android.widget.Toast.makeText(context, "もう一度戻るジェスチャーで閉じる", 0));
+        return false;
+    }
+
+    public static boolean consumeNative(android.view.View surface, int code) {
+        if (!VideoViewerSettings.prefs(surface.getContext()).getBoolean(DOUBLE_BACK, false)) return false;
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(surface.getContext());
+        int back = prefs.getInt("gestureBack", 0);
+        return back != 0 && back == code && !allowBack(surface.getContext(), surface);
     }
     boolean returned(){return returned;}
     boolean active(){return recognizer!=null&&touch!=null;}

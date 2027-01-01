@@ -26,6 +26,8 @@ public final class GlobalSearchHome {
     private static final ConcurrentMap<String,String> OPEN_QUERIES=new ConcurrentHashMap<>();
     private static final Map<Object,Action> ACTIONS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity,String> DISPLAYED=new WeakHashMap<>();
+    private static final Map<Activity, GlobalSearchResults.Result> RENDERED = new WeakHashMap<>();
+    private static final Map<Activity, Object> PENDING_DISPLAY = new WeakHashMap<>();
     private static final List<WeakReference<Object>> HOMES=new ArrayList<>();
     private static final Map<View,WeakReference<View>> SEARCH_TOOLBARS=new WeakHashMap<>();
     private static final Map<Class<?>,Method> SEARCH_ACCESSORS=new HashMap<>();
@@ -193,7 +195,7 @@ public final class GlobalSearchHome {
                 GlobalTitleSearchService.Job running=GlobalTitleSearchService.running(query);
                 if(running!=null){
                     if(partial(c)){
-                        Object result=t.make("検索中のスレ一覧を表示（"+GlobalSearchResults.count(running.text)+"件）",query,"FF2CH");
+                        Object result=t.make("検索中のスレ一覧を表示（"+running.count+"件）",query,"FF2CH");
                         ACTIONS.put(result,new Action(query,running.id));extra.put(query,result);
                     }
                 }else if(history(c)){
@@ -357,9 +359,22 @@ public final class GlobalSearchHome {
             if(action!=null&&action.id!=null){show(a,fragment,action.id);return true;}
             GlobalTitleSearchService.Job running=GlobalTitleSearchService.running(query);
             if(running!=null){if(partial(a))show(a,fragment,running.id);else Toast.makeText(a,"検索中です。完了すると通知します。",0).show();return true;}
-            String saved=history(a)?GlobalSearchResults.latest(a,query):null;
-            if(saved!=null)show(a,fragment,saved);
-            else start(a,fragment,query);
+            if (!history(a)) start(a,fragment,query);
+            else {
+                Object request = new Object();
+                PENDING_DISPLAY.put(a, request);
+                DISPLAY_IO.execute(() -> {
+                    String saved = GlobalSearchResults.latest(a, query);
+                    MAIN.post(() -> {
+                        if (PENDING_DISPLAY.get(a) != request) return;
+                        PENDING_DISPLAY.remove(a);
+                        if (a.isFinishing() || a.isDestroyed()
+                                || !query.equals(visibleQuery(fragment))) return;
+                        if (saved != null) show(a,fragment,saved);
+                        else start(a,fragment,query);
+                    });
+                });
+            }
             return true;
         }catch(Exception error){android.util.Log.w("HaiagaruSearch","Cannot start background search",error);return false;}
     }
@@ -395,7 +410,8 @@ public final class GlobalSearchHome {
         GlobalTitleSearchService.launch(a,query);
         if(partial(a)){
             MAIN.postDelayed(()->{GlobalTitleSearchService.Job running=GlobalTitleSearchService.running(query);
-                if(running!=null&&!a.isFinishing()&&partial(a))show(a,fragment,running.id);},200);
+                if(running!=null&&!a.isFinishing()&&partial(a)&&query.equals(visibleQuery(fragment))
+                        &&canRefreshVisibleHome(a,fragment))show(a,fragment,running.id);},200);
         }
         Toast.makeText(a,"バックグラウンドで検索します。途中結果と完了は通知から開けます。",1).show();
     }
@@ -449,7 +465,7 @@ public final class GlobalSearchHome {
             // The last progress callback may have been skipped while a thread
             // was active. Reopen the in-memory completed job, or its saved
             // result, as well as a still-running partial result.
-            if(id!=null&&((job!=null&&query.equals(job.query))||history(a)))show(a,fragment,id);
+            if(id!=null&&((job!=null&&query.equals(job.query))||history(a)))show(a,fragment,id,true);
         }
     }
     /** Do not rebuild the background HOME result list while another screen is active. */
@@ -474,18 +490,54 @@ public final class GlobalSearchHome {
         }
     }
     private static void show(Activity a,Object fragment,String id){
+        show(a, fragment, id, false);
+    }
+    private static void show(Activity a,Object fragment,String id,boolean refresh){
+        if (refresh && PENDING_DISPLAY.containsKey(a)) return;
+        Object request = new Object();
+        PENDING_DISPLAY.put(a, request);
         DISPLAY_IO.execute(()->{
             try{
                 GlobalSearchResults.Result r=GlobalTitleSearchService.result(a,id);
                 if(r==null)throw new IOException("保存済みの結果が見つかりません");
                 if(r.partial&&GlobalTitleSearchService.running(r.query)!=null&&!partial(a)){
-                    MAIN.post(()->Toast.makeText(a,"途中結果の表示はオフです。完了後に開いてください。",1).show());return;
+                    MAIN.post(()->{
+                        if (PENDING_DISPLAY.get(a) != request) return;
+                        PENDING_DISPLAY.remove(a);
+                        Toast.makeText(a,"途中結果の表示はオフです。完了後に開いてください。",1).show();
+                    });return;
                 }
                 String endpoint=SiteBoardGateway.get(a).globalSearchUrl(id);
-                MAIN.post(()->{if(!a.isFinishing()&&!a.isDestroyed())try{
-                    OPEN_QUERIES.put(r.query,endpoint);DISPLAYED.put(a,id);DISPLAY_QUERY.put(a,r.query);nativeOpen(fragment,r.query);a.invalidateOptionsMenu();
-                }catch(Exception e){OPEN_QUERIES.remove(r.query);android.util.Log.w("HaiagaruSearch","Cannot show native search results",e);Toast.makeText(a,"全板検索結果を開けませんでした",1).show();}});
-            }catch(Exception e){MAIN.post(()->Toast.makeText(a,e.getMessage(),1).show());}
+                MAIN.post(()->{
+                    if (PENDING_DISPLAY.get(a) != request) return;
+                    PENDING_DISPLAY.remove(a);
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    if (refresh) {
+                        if (!id.equals(DISPLAYED.get(a)) || !r.query.equals(visibleQuery(fragment))
+                                || !canRefreshVisibleHome(a, fragment)) return;
+                        GlobalSearchResults.Result shown = RENDERED.get(a);
+                        if (shown != null && id.equals(shown.id) && r.updated == shown.updated
+                                && r.partial == shown.partial) return;
+                    }
+                    try {
+                        OPEN_QUERIES.put(r.query,endpoint);
+                        nativeOpen(fragment,r.query);
+                        DISPLAYED.put(a,id);
+                        DISPLAY_QUERY.put(a,r.query);
+                        RENDERED.put(a, new GlobalSearchResults.Result(id, r.query, "", r.updated, "", r.partial));
+                        a.invalidateOptionsMenu();
+                    } catch(Exception e) {
+                        OPEN_QUERIES.remove(r.query);
+                        android.util.Log.w("HaiagaruSearch","Cannot show native search results",e);
+                        Toast.makeText(a,"全板検索結果を開けませんでした",1).show();
+                    }
+                });
+            }catch(Exception e){MAIN.post(()->{
+                if (PENDING_DISPLAY.get(a) != request) return;
+                PENDING_DISPLAY.remove(a);
+                if (!refresh && !a.isFinishing() && !a.isDestroyed())
+                    Toast.makeText(a,e.getMessage(),1).show();
+            });}
         });
     }
     static boolean viewing(Object provider){return OPEN_PROVIDERS.remove(provider)!=null;}

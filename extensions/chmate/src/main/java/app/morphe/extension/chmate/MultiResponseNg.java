@@ -37,7 +37,7 @@ public final class MultiResponseNg {
     }
     static final class Plan {
         final Object response;final int number;final String id,name,body;
-        boolean selected;int category;String pattern;boolean hidden,chain,global;
+        boolean selected;int category;String pattern;boolean hidden,chain,global,alsoId;
         Plan(Object row)throws Exception{
             response=row;number=ExtraQuickFilters.number(row);
             PosterHighlightRules.Poster poster=PosterHighlight.poster(row);id=poster.id;
@@ -101,9 +101,13 @@ public final class MultiResponseNg {
         TextView info=new TextView(a);info.setText(common?"ID・名前・本文は、選択した各レスの値を同じ設定で登録します。ここで入力した内容は先頭レスに適用します。レス番号はこのスレだけが対象です。":"条件を編集して次へ進めます。最後にまとめて確認するまで登録しません。レス番号はこのスレだけが対象です。");box.addView(info);
         CheckBox hidden=new CheckBox(a);hidden.setText("非表示（透明あぼーん）");hidden.setChecked(p.hidden);box.addView(hidden);
         CheckBox chain=new CheckBox(a);chain.setText("連鎖あぼーん");chain.setChecked(p.chain);box.addView(chain);
+        Switch alsoId = new Switch(a);
+        alsoId.setText("一致したレスの投稿者IDもNGにする");
+        alsoId.setChecked(p.alsoId);
+        box.addView(alsoId);
         CheckBox global=new CheckBox(a);global.setText("全板共通（オフはこの板だけ）");global.setChecked(p.global);box.addView(global);
         final int[] previous={p.category};
-        Runnable availability=()->{boolean number=category.getSelectedItemPosition()==3;text.setEnabled(!number);global.setEnabled(!number);chain.setEnabled(!number);hidden.setEnabled(!number);};
+        Runnable availability=()->{boolean number=category.getSelectedItemPosition()==3;text.setEnabled(!number);global.setEnabled(!number);chain.setEnabled(!number);hidden.setEnabled(!number);alsoId.setVisibility(category.getSelectedItemPosition()==2?View.VISIBLE:View.GONE);};
         category.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int pos,long id){if(previous[0]!=pos){text.setText(p.value(pos));previous[0]=pos;}availability.run();}
             public void onNothingSelected(AdapterView<?> parent){}
@@ -113,11 +117,11 @@ public final class MultiResponseNg {
             .setNegativeButton("キャンセル",null).setNeutralButton(at==0?"選択へ戻る":"前のレス",null)
             .setPositiveButton(common||at==plans.size()-1?"登録内容を確認":"次のレス",null).create();
         d.setOnShowListener(x->{
-            Runnable remember=()->{p.selected=selected.isChecked();p.category=category.getSelectedItemPosition();p.pattern=text.getText().toString().trim();p.hidden=hidden.isChecked();p.chain=chain.isChecked();p.global=global.isChecked();};
+            Runnable remember=()->{p.selected=selected.isChecked();p.category=category.getSelectedItemPosition();p.pattern=text.getText().toString().trim();p.hidden=hidden.isChecked();p.chain=chain.isChecked();p.global=global.isChecked();p.alsoId=p.category==2&&alsoId.isChecked();};
             d.getButton(-3).setOnClickListener(v->{remember.run();d.dismiss();if(at==0)select(target,new ArrayList<>(plans));else condition(target,plans,at-1,false);});
             d.getButton(-1).setOnClickListener(v->{
                 remember.run();if(p.selected&&p.category!=3&&p.pattern.isEmpty()){text.setError("登録する条件を入力してください");return;}
-                if(common){for(int i=1;i<plans.size();i++){Plan other=plans.get(i);other.selected=p.selected;other.category=p.category;other.pattern=other.value(p.category);other.hidden=p.hidden;other.chain=p.chain;other.global=p.global;}}
+                if(common){for(int i=1;i<plans.size();i++){Plan other=plans.get(i);other.selected=p.selected;other.category=p.category;other.pattern=other.value(p.category);other.hidden=p.hidden;other.chain=p.chain;other.global=p.global;other.alsoId=p.alsoId;}}
                 d.dismiss();if(common||at==plans.size()-1)confirm(target,plans);else condition(target,plans,at+1,false);
             });
         });d.show();
@@ -142,6 +146,7 @@ public final class MultiResponseNg {
             if(store==null){store=new NativeNgStore(target.activity,category);stores.put(category,store);List<NativeNgStore.Entry> old=store.entries();before.put(category,old);ArrayList<Object> copy=new ArrayList<>();for(NativeNgStore.Entry e:old)copy.add(e.nativeItem);after.put(category,copy);}
             if(p.pattern==null||p.pattern.trim().isEmpty())throw new IllegalArgumentException(">>"+p.number+" の登録条件が空です");
             short flags=WacchoiSuffixNg.registrationFlags((short)0,false,true,p.chain,p.hidden);
+            if(p.category==2&&p.alsoId)flags|=NgWordFromResponse.ALSO_ID;
             String scope=p.global?null:target.scope;
             Set<String> keys=seen.get(category);
             if(keys==null){keys=new HashSet<>();for(NativeNgStore.Entry e:before.get(category))keys.add(e.pattern+Character.toString(0)+e.flags+Character.toString(0)+e.board);seen.put(category,keys);}

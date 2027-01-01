@@ -20,15 +20,21 @@ public final class GlobalTitleSearchService extends Service {
         final GlobalTitleSearch.Job request;
         volatile String text="",status="検索を開始しています";volatile boolean running=true,ready;
         private String primary="",external="",cached="";private boolean freshExternal;
+        volatile int count;
         volatile boolean failed; volatile long updated=System.currentTimeMillis();
         Job(Context c,String q){context=c.getApplicationContext();query=q;request=new GlobalTitleSearch.Job(q,false);}
-        GlobalSearchResults.Result result(){return new GlobalSearchResults.Result(id,query,text,updated,status,running);}
+        synchronized GlobalSearchResults.Result result(){return new GlobalSearchResults.Result(id,query,text,updated,status,running);}
         synchronized void publish(String extra,String state){
             if(state.startsWith("標準"))primary=extra;
             else if(state.startsWith("取得済み"))cached=extra;
             else{external=extra;freshExternal=true;}
-            text=GlobalSearchResults.merge(primary,freshExternal?external:cached);
-            status=state;ready=true;updated=System.currentTimeMillis();
+            String merged = GlobalSearchResults.merge(primary,freshExternal?external:cached);
+            if (!text.equals(merged)) {
+                count = GlobalSearchResults.count(merged);
+                text = merged;
+                updated = Math.max(updated + 1, System.currentTimeMillis());
+            }
+            status=state;ready=true;
         }
     }
     static Job byId(String id){return id==null?null:JOBS.get(id);}

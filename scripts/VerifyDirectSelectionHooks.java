@@ -27,6 +27,12 @@ public final class VerifyDirectSelectionHooks {
             for(var c:new DexBackedDexFile(Opcodes.getDefault(),java.nio.ByteBuffer.wrap(bytes)).getClasses())classes.put(c.getType(),c);
         }}
         String owner=switch(args[1]){case "191"->"Lo/r8lambda1VMNzQcdpAFQ0ukC0aRPi4Owdo;";case "226"->"Lo/PAGClientBidding;";case "242"->"Lo/zzbhr;";default->throw new AssertionError();};
+        String ultraLong = switch (args[1]) { case "191" -> "e"; case "226" -> "b"; default -> "d"; };
+        check(calls(owner, ultraLong, TARGET, "nativeSuperLongSelection"),
+                "Android 17 fallback connected to native ultra-long selection");
+        check(calls(TARGET, "nativeSuperLongSelection", "Landroid/widget/TextView;", "performAccessibilityAction")
+                || calls(TARGET, "nativeSuperLongSelection", "Landroid/view/View;", "performAccessibilityAction"),
+                "Platform selection remains the first attempt");
         check(calls(owner,"dispatchTouchEvent",TARGET,"prepare"),"Opt-in gate connected");
         check(calls(owner,"setOnLongClickListener",TARGET,"longClickListener"),"Native listener gate connected");
         check(calls(owner,"showContextMenu",TARGET,"selectionContext"),"Context menu suppressed only on opted-in bodies");

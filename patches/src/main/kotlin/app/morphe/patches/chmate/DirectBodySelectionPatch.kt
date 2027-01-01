@@ -21,14 +21,22 @@ internal fun BytecodePatchContext.patchDirectBodySelection(version: String) {
         else -> return
     }
     val owner = mutableClassDefBy(type)
-    if (version == "0.8.10.242 dev") {
-        val start = owner.methods.single { it.name == "d" && it.parameterTypes.isEmpty() && it.returnType == "V" }
+    run {
+        val startMethod = when (version) {
+            "0.8.10.191 dev" -> "e"
+            "0.8.10.226 dev" -> "b"
+            else -> "d"
+        }
+        val start = owner.methods.single { it.name == startMethod && it.parameterTypes.isEmpty() && it.returnType == "V" }
         val accessibility = start.implementation!!.instructions.withIndex().single { (_, instruction) ->
             instruction.opcode == Opcode.INVOKE_VIRTUAL &&
                 (instruction as? ReferenceInstruction)?.reference.toString().endsWith("->performAccessibilityAction(ILandroid/os/Bundle;)Z")
         }
         start.replaceInstruction(accessibility.index,
             "invoke-static {p0, v0, v2}, Lapp/morphe/extension/chmate/DirectBodySelection;->nativeSuperLongSelection(Landroid/widget/TextView;ILandroid/os/Bundle;)Z")
+    }
+    if (version == "0.8.10.242 dev") {
+        val start = owner.methods.single { it.name == "d" && it.parameterTypes.isEmpty() && it.returnType == "V" }
         start.addInstructions(0,"invoke-static {p0}, Lapp/morphe/extension/chmate/CardTextSelection;->begin(Ljava/lang/Object;)V")
         val selectionChanged = owner.methods.single {
             it.name == "onSelectionChanged" && it.parameterTypes == listOf("I", "I")

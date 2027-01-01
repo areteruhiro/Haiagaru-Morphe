@@ -138,11 +138,6 @@ public final class VideoViewerSettings {
         LiveSettings live=new LiveSettings(prefs,()->body.invalidate());
         live.toggle(brightness,"videoSwipeBrightness");live.toggle(volume,"videoSwipeVolume");
         live.toggle(autoplay,"videoAutoplay");live.toggle(nativeGif,GIF_DEDICATED);
-        LiveSettings.Toggle doubleBack=new LiveSettings.Toggle(activity);
-        doubleBack.setText("専用ビューアーを戻るジェスチャー2回で閉じる");
-        doubleBack.setChecked(prefs(activity).getBoolean(MediaViewerBackGesture.DOUBLE_BACK,false));
-        ((android.view.ViewGroup)nativeGif.getParent()).addView(doubleBack);
-        live.toggle(doubleBack,MediaViewerBackGesture.DOUBLE_BACK);
         if (nativeVideo != null) live.toggle(nativeVideo,VIDEO_NATIVE);
         live.toggle(threadMedia,THREAD_MEDIA);
         if(splitAxes!=null)live.toggle(splitAxes,THREAD_SPLIT_AXES);

@@ -136,6 +136,49 @@ public final class MediaUploadHosts {
         if(selected.get()==null)throw new IOException("アップロードをキャンセルしました");
         return selected.get();
     }
+    static int askImgurQuality(int initial) throws IOException {
+        if (Looper.myLooper() == Looper.getMainLooper()) throw new IOException("画像の送信はバックグラウンドで実行してください");
+        java.util.concurrent.CountDownLatch dismissed = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger choice = new java.util.concurrent.atomic.AtomicInteger(-1);
+        java.util.concurrent.atomic.AtomicReference<HaiagaruDialog> shown = new java.util.concurrent.atomic.AtomicReference<>();
+        android.os.Handler main = new android.os.Handler(Looper.getMainLooper());
+        EditText body = currentEditor.get();
+        boolean acquired = false;
+        try {
+            PROMPT_LOCK.acquire();
+            acquired = true;
+            main.post(() -> {
+                if (dismissed.getCount() == 0) return;
+                Activity host = body == null ? null : NativeToolTabs.activity(body.getContext());
+                if (host == null || host.isFinishing() || host.isDestroyed() || !body.isAttachedToWindow()) {
+                    dismissed.countDown();
+                    return;
+                }
+                HaiagaruDialog dialog = new HaiagaruDialog.Builder(host).setTitle("ImgurのJPEG画質")
+                        .setSingleChoiceItems(ImgurUploadQuality.LABELS, initial, (d, which) -> {
+                            choice.set(which);
+                            d.dismiss();
+                        }).setNegativeButton("キャンセル", null).create();
+                shown.set(dialog);
+                dialog.setOnDismissListener(d -> dismissed.countDown());
+                try { dialog.show(); }
+                catch (RuntimeException unavailable) { dismissed.countDown(); }
+            });
+            if (!dismissed.await(5, java.util.concurrent.TimeUnit.MINUTES) || choice.get() < 0)
+                throw new IOException("Imgurへのアップロードをキャンセルしました");
+            return choice.get();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Imgurへのアップロードをキャンセルしました", error);
+        } finally {
+            dismissed.countDown();
+            main.post(() -> {
+                HaiagaruDialog dialog = shown.get();
+                if (dialog != null && dialog.isShowing()) dialog.dismiss();
+            });
+            if (acquired) PROMPT_LOCK.release();
+        }
+    }
     static Object upload(Object[] args,Class<?> responseType) throws Exception {
         if(Looper.myLooper()==Looper.getMainLooper()) throw new IOException("アップロードはバックグラウンドで実行してください");
         Context c=context;
@@ -178,6 +221,18 @@ public final class MediaUploadHosts {
                 imageIds,initial.image);
         Spinner video=choice(activity,root,"動画のアップロード先",new String[]{"Imgur（従来の設定）","imgpile（API不要・100MB）","imgpile API（97MB）","Sendvid（API不要）","uguu.se（128MiB・3時間で削除）"},
                 videoIds,initial.video);
+        TextView qualityLabel = new TextView(activity);
+        qualityLabel.setText("ImgurにアップロードするJPEGの画質");
+        root.addView(qualityLabel);
+        Spinner quality = new Spinner(activity);
+        quality.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item,
+                ImgurUploadQuality.LABELS));
+        quality.setSelection(ImgurUploadQuality.selected(activity));
+        root.addView(quality);
+        Switch askQuality = new Switch(activity);
+        askQuality.setText("ImgurへJPEGをアップロードするたびに画質を選ぶ");
+        askQuality.setChecked(FeatureSwitches.prefs(activity).getBoolean(ImgurUploadQuality.ASK, false));
+        root.addView(askQuality);
         TextView keyLabel=new TextView(activity);keyLabel.setText("imgpile APIキー（サイトのSettingsで発行）");root.addView(keyLabel);
         EditText key=new EditText(activity);key.setSingleLine(true);
         key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -236,7 +291,9 @@ public final class MediaUploadHosts {
                 p.edit().putString("imageHost",i).putString("videoHost",m).putString("imgpileApiKey",api)
                         .putBoolean("imgboxAdult",adult.isChecked()).apply();
             }
-            FeatureSwitches.prefs(activity).edit().putBoolean(ASK_DESTINATION,ask.isChecked()).apply();
+            FeatureSwitches.prefs(activity).edit().putBoolean(ASK_DESTINATION,ask.isChecked())
+                    .putInt(ImgurUploadQuality.KEY,quality.getSelectedItemPosition())
+                    .putBoolean(ImgurUploadQuality.ASK,askQuality.isChecked()).apply();
             dialog.dismiss();
         });
     }

@@ -355,9 +355,14 @@ public final class Haiagaru {
     public static Object uploadLegacyImage(Object[] arguments) throws Exception {
         if (MediaUploadHosts.handles(arguments)) return MediaUploadHosts.upload(arguments,
                 Class.forName("o.r0ExternalSyntheticLambda13", true, Haiagaru.class.getClassLoader()));
-        if (ImgurWebUpload.enabled()) return ImgurWebUpload.upload(arguments,
-                Class.forName("o.r0ExternalSyntheticLambda13", true, Haiagaru.class.getClassLoader()));
-        File image = (File) arguments[0];
+        try (ImgurUploadQuality upload = ImgurUploadQuality.prepare(arguments)) {
+            if (ImgurWebUpload.enabled()) return ImgurWebUpload.upload(upload.arguments,
+                    Class.forName("o.r0ExternalSyntheticLambda13", true, Haiagaru.class.getClassLoader()));
+            return uploadLegacyJpeg((File) upload.arguments[0]);
+        }
+    }
+
+    private static Object uploadLegacyJpeg(File image) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(
                 "https://imgw.syoboi.jp/3/image").openConnection();
         connection.setConnectTimeout(30_000);
@@ -1362,8 +1367,15 @@ public final class Haiagaru {
     ) throws Throwable {
         if (MediaUploadHosts.handles(arguments)) return MediaUploadHosts.upload(arguments,
                 Class.forName("o.Ad", true, Haiagaru.class.getClassLoader()));
-        if (ImgurWebUpload.enabled()) return ImgurWebUpload.upload(arguments,
-                Class.forName("o.Ad", true, Haiagaru.class.getClassLoader()));
+        try (ImgurUploadQuality upload = ImgurUploadQuality.prepare(arguments)) {
+            if (ImgurWebUpload.enabled()) return ImgurWebUpload.upload(upload.arguments,
+                    Class.forName("o.Ad", true, Haiagaru.class.getClassLoader()));
+            return invokeNativePreIoImageUploader(method, receiver, upload.arguments);
+        }
+    }
+
+    private static Object invokeNativePreIoImageUploader(Method method, Object receiver, Object[] arguments)
+            throws Throwable {
         ClassLoader loader = method.getDeclaringClass().getClassLoader();
         Class<?> stateClass = Class.forName("o.getMethodokhttp", false, loader);
         Field stateField = stateClass.getDeclaredField("c");
@@ -3727,6 +3739,11 @@ public final class Haiagaru {
         new LiveSettings(FeatureSwitches.prefs(activity), () -> {}).toggle(settingOptionLinks, "settingsOptionLinksEnabled");
         android.widget.Button settingLinks=new android.widget.Button(activity);settingLinks.setText("設定リンクを作成");basics.addView(settingLinks);
         settingLinks.setOnClickListener(v->activity.startActivity(new Intent(activity,SettingLinkActivity.class)));
+        Switch doubleBack = addSwitch(gestures, activity,
+                text("戻るジェスチャーを2回で実行", "Require two Back gestures"),
+                SettingsProfiles.rowValue(preferences, MediaViewerBackGesture.DOUBLE_BACK, false));
+        doubleBack.setTag(SettingLinkEntry.KEY_TAG, MediaViewerBackGesture.DOUBLE_BACK);
+        live.toggle(doubleBack, MediaViewerBackGesture.DOUBLE_BACK);
         EditText gestureSensitivity = addTextField(gestures, activity,
                 text("Haiagaru設定内のジェスチャー感度（50〜200%）", "Settings gesture sensitivity (50–200%)"),
                 Integer.toString(preferences.getInt(HaiagaruSettingsGestures.SENSITIVITY, 100)));

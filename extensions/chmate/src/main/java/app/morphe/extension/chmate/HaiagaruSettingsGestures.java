@@ -121,13 +121,13 @@ final class HaiagaruSettingsGestures {
         if (code == 0 || !surface.hasWindowFocus()) return false;
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(activity);
         if (!preferences.getBoolean("gesture", true)) return false;
-        if (preferences.getInt("gestureBack", 0) == code) {
-            backAction.run();
-        } else if (preferences.getInt("gestureCloseTab", 0) == code) {
+        if (ChMateMultiGesture.matches(preferences, "gestureBack", code)) {
+            if (MediaViewerBackGesture.allowBack(activity, surface)) backAction.run();
+        } else if (ChMateMultiGesture.matches(preferences, "gestureCloseTab", code)) {
             if (closeAction != null) closeAction.run();
-        } else if (preferences.getInt("gestureTop", 0) == code) {
+        } else if (ChMateMultiGesture.matches(preferences, "gestureTop", code)) {
             topAction.run();
-        } else if (preferences.getInt("gestureBottom", 0) == code) {
+        } else if (ChMateMultiGesture.matches(preferences, "gestureBottom", code)) {
             bottomAction.run();
         } else {
             return false;

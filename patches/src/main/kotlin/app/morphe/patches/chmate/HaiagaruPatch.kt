@@ -180,6 +180,10 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         .methods.single { it.name == "recognizerClassName" }
         .replaceInstruction(0, "const-string v0, \"$recognizerName\"")
     val owner = mutableClassDefBy(candidates.single())
+    val gestureLayoutName = owner.type.removePrefix("L").removeSuffix(";").replace('/', '.')
+    mutableClassDefBy("Lapp/morphe/extension/chmate/GestureGuide;")
+        .methods.single { it.name == "nativeLayoutClassName" }
+        .replaceInstruction(0, "const-string v0, \"$gestureLayoutName\"")
     val touchParameters = listOf("Landroid/view/MotionEvent;")
     val nativeTouch = owner.methods.singleOrNull {
         it.name == "dispatchTouchEvent" && it.parameterTypes == touchParameters && it.returnType == "Z"
@@ -276,6 +280,13 @@ private fun BytecodePatchContext.patchNgEditGesture(version: String) {
         move-object/from16 v$scratch, p0
         invoke-static {v$scratch, v${lookup.registerD}}, Lapp/morphe/extension/chmate/ChMateMultiGesture;->resolveNative(Landroid/view/View;I)I
         move-result v${lookup.registerD}
+        invoke-static {v$scratch, v${lookup.registerD}}, Lapp/morphe/extension/chmate/MediaViewerBackGesture;->consumeNative(Landroid/view/View;I)Z
+        move-result v$scratch
+        if-eqz v$scratch, :native_back_allowed
+        invoke-virtual/range {p0 .. p0}, Landroid/view/View;->invalidate()V
+        return-void
+        :native_back_allowed
+        move-object/from16 v$scratch, p0
         iget-object v$scratch, v$scratch, ${owner.type}->${registry.name}:${registry.type}
     """.trimIndent())
     // Native completion overwrites parameter registers before the registry lookup.
@@ -2605,6 +2616,7 @@ internal val haiagaruBytecodePatch = bytecodePatch {
         }
         patchXPostPreviewBindings()
         patchDirectBodySelection(packageMetadata.versionName)
+        patchShortToasts()
         patchSelectionMenuPriority()
         patchTabletThreadHeaderAdSpace(packageMetadata.versionName)
         patchStringReplacement()
