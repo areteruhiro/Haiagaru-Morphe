@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.zip.*;
 
 /** Official VOICEVOX CORE, ONNX Runtime and VVM assets, installed on demand. */
@@ -27,6 +28,8 @@ final class VoicevoxRuntime {
     private static final long CORE_BYTES = 25367032L, DICT_BYTES = 23646843L;
     private static final String DICT = "open_jtalk_dic_utf_8-1.11";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static volatile int warmGeneration;
+    private static volatile boolean warming;
     private static DexClassLoader loader;
     private static Object synthesizer;
     private static UUID loadedId;
@@ -35,6 +38,9 @@ final class VoicevoxRuntime {
     private final Handler main = new Handler(Looper.getMainLooper());
     private MediaPlayer player;
     private File playingFile;
+    private boolean paused, prepared, playing;
+    private String prefetchedKey;
+    private Future<byte[]> prefetched;
     private volatile int generation;
 
     VoicevoxRuntime(Context context) { app = context.getApplicationContext(); }
@@ -234,7 +240,7 @@ final class VoicevoxRuntime {
         return object.getClass().getMethod(method,types).invoke(object,args);
     }
     private static Class<?> type(String name) throws Exception { return loader.loadClass(PREFIX+name); }
-    private static byte[] synthesize(Context app, String text, String model, int style, int rate, int pitch) throws Exception {
+    private static void prepareModel(Context app,String model) throws Exception {
         File dir = root(app);
         if (loader == null) loader = new DexClassLoader(new File(dir,"api.zip").getPath(), app.getCodeCacheDir().getPath(),
                 new File(dir,"lib").getPath(), ClassLoader.getSystemClassLoader());
@@ -258,6 +264,9 @@ final class VoicevoxRuntime {
                 loadedModel = model;
             }
         }
+    }
+    private static byte[] synthesize(Context app, String text, String model, int style, int rate, int pitch) throws Exception {
+        prepareModel(app,model);
         Object query = call(synthesizer,"createAudioQuery",new Class<?>[]{String.class,int.class},text,style);
         Class<?> queryClass = type("AudioQuery");
         queryClass.getField("speedScale").setDouble(query,Math.max(50,Math.min(200,rate))/100.0);
@@ -265,18 +274,63 @@ final class VoicevoxRuntime {
         Object config = call(synthesizer,"synthesis",new Class<?>[]{queryClass,int.class},query,style);
         return (byte[])call(config,"perform",new Class<?>[0]);
     }
+    /** Prepare a selected model while a thread is already visible. Synthesis claims it on demand. */
+    static void warm(Context context) {
+        if (warming || !selected(context)) return;
+        Context app=context.getApplicationContext();
+        String model=FeatureSwitches.prefs(app).getString(MODEL,"");
+        int ticket=++warmGeneration;
+        warming=true;
+        WORK.execute(() -> {
+            int priority=android.os.Process.getThreadPriority(android.os.Process.myTid());
+            try {
+                if (ticket != warmGeneration) return;
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                prepareModel(app,model);
+            } catch (Exception | LinkageError error) {
+                android.util.Log.d("Haiagaru","VOICEVOX warm-up unavailable",error);
+            } finally {
+                android.os.Process.setThreadPriority(priority);
+                warming=false;
+            }
+        });
+        new Handler(Looper.getMainLooper()).postDelayed(() -> WORK.execute(() -> {
+            if (ticket==warmGeneration) releaseModel();
+        }),30000);
+    }
+
+    private String synthesisKey(String text) {
+        android.content.SharedPreferences prefs = FeatureSwitches.prefs(app);
+        return prefs.getString(MODEL,"") + ":" + prefs.getInt(STYLE,-1) + ":"
+                + prefs.getInt(ThreadSpeech.RATE,100) + ":" + prefs.getInt(ThreadSpeech.PITCH,100) + ":" + text;
+    }
+    private byte[] render(String text) throws Exception {
+        android.content.SharedPreferences prefs = FeatureSwitches.prefs(app);
+        if (!selected(app)) throw new IOException("VOICEVOXの音声モデルを設定してください");
+        return synthesize(app,text,prefs.getString(MODEL,""),prefs.getInt(STYLE,-1),
+                prefs.getInt(ThreadSpeech.RATE,100),prefs.getInt(ThreadSpeech.PITCH,100));
+    }
+    void prefetch(String text) {
+        cancelPrefetch();
+        prefetchedKey = synthesisKey(text);
+        prefetched = WORK.submit(() -> render(text));
+    }
+    private void cancelPrefetch() {
+        if (prefetched != null) prefetched.cancel(false);
+        prefetched = null;
+        prefetchedKey = null;
+    }
     void play(String text, Runnable done, Runnable failed) {
+        warmGeneration++;
+        Future<byte[]> next = Objects.equals(prefetchedKey,synthesisKey(text)) ? prefetched : null;
+        if (next != null) prefetched = null;
         stop();
         int ticket = generation;
-        android.content.SharedPreferences prefs = FeatureSwitches.prefs(app);
-        String model = prefs.getString(MODEL,"");
-        int style = prefs.getInt(STYLE, -1), rate = prefs.getInt(ThreadSpeech.RATE,100), pitch = prefs.getInt(ThreadSpeech.PITCH,100);
         WORK.execute(() -> {
             if (ticket != generation) return;
             File wav = null;
             try {
-                if (!selected(app)) throw new IOException("VOICEVOXの音声モデルを設定してください");
-                byte[] data = synthesize(app,text,model,style,rate,pitch);
+                byte[] data = next == null ? render(text) : next.get();
                 if (ticket != generation) return;
                 wav = File.createTempFile("voicevox-", ".wav",app.getCacheDir());
                 try (OutputStream out = new FileOutputStream(wav)) { out.write(data); }
@@ -288,9 +342,16 @@ final class VoicevoxRuntime {
                         player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
                         player.setDataSource(file.getPath());
-                        player.setOnCompletionListener(p -> { stop(); done.run(); });
+                        player.setOnCompletionListener(p -> {
+                            // Keep the synthesized next sentence available to the next play call.
+                            releasePlayer();
+                            done.run();
+                        });
                         player.setOnErrorListener((p,w,e) -> { stop(); failed.run(); return true; });
-                        player.setOnPreparedListener(MediaPlayer::start);
+                        player.setOnPreparedListener(p -> {
+                            prepared = true;
+                            if (!paused) startPlayer();
+                        });
                         player.prepareAsync();
                     } catch (Exception error) { stop(); failed.run(); }
                 });
@@ -301,19 +362,40 @@ final class VoicevoxRuntime {
             }
         });
     }
+    void pause() {
+        paused = true;
+        if (playing && player != null) { player.pause(); playing = false; }
+    }
+    void resume() {
+        paused = false;
+        if (prepared && !playing && player != null) startPlayer();
+    }
+    private void startPlayer() {
+        player.start();
+        playing = true;
+    }
     void close() {
         stop();
-        WORK.execute(() -> {
-            try {
-                if (synthesizer != null && loadedId != null)
-                    call(synthesizer,"unloadVoiceModel",new Class<?>[]{UUID.class},loadedId);
-            } catch (Exception | LinkageError error) {
-                android.util.Log.w("Haiagaru","Unable to unload VOICEVOX model",error);
-            } finally { loadedId = null; loadedModel = null; synthesizer = null; }
-        });
+        WORK.execute(VoicevoxRuntime::releaseModel);
+    }
+    private static void releaseModel() {
+        try {
+            if (synthesizer != null && loadedId != null)
+                call(synthesizer,"unloadVoiceModel",new Class<?>[]{UUID.class},loadedId);
+        } catch (Exception | LinkageError error) {
+            android.util.Log.w("Haiagaru","Unable to unload VOICEVOX model",error);
+            synthesizer = null;
+        } finally { loadedId = null; loadedModel = null; }
     }
     void stop() {
         generation++;
+        paused = false;
+        cancelPrefetch();
+        releasePlayer();
+    }
+    private void releasePlayer() {
+        prepared = false;
+        playing = false;
         if (player != null) { player.release(); player = null; }
         if (playingFile != null) { playingFile.delete(); playingFile = null; }
     }

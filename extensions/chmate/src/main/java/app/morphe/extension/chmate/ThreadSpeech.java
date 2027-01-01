@@ -7,23 +7,52 @@ import android.speech.tts.*;
 import android.widget.*;
 import java.util.*;
 
-/** Reads downloaded response text through the installed Android TTS engine. */
+/** Reads downloaded responses using the selected speech engine. */
 public final class ThreadSpeech extends Service {
     static final int TOOLBAR = 0x7e000019;
     static final int RESPONSE_ACTION = 0x7e484a0b;
     static final String FROM_RESPONSE = "ここから読み上げ";
     static final String RATE = "threadSpeechRate", PITCH = "threadSpeechPitch", ENGINE = "threadSpeechEngine";
     static final String FOLLOW = "threadSpeechFollowReload";
+    static final String SKIP_NAME = "threadSpeechSkipName", FROM_READ = "threadSpeechFromRead",
+            BACKGROUND = "threadSpeechBackground";
+    private static final java.util.concurrent.ExecutorService PROGRESS_IO = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static ThreadSpeech active;
+    private static final java.util.regex.Pattern SPEECH_URL = java.util.regex.Pattern.compile(
+            "(?i)(?:https?://|www\\.)[^\\s<>「」『』【】〈〉。、！？]+");
     private static final Map<android.view.MenuItem, Runnable> RESPONSE_ACTIONS = new WeakHashMap<>();
+    static final class Post {
+        final int number;
+        final String name, body;
+        Post(int number, String name, String body) {
+            this.number = number;
+            this.name = name;
+            this.body = body;
+        }
+        String text(SharedPreferences prefs) {
+            String message = clean(android.text.Html.fromHtml(body).toString(), prefs);
+            if (message.isEmpty() || name == null || prefs.getBoolean(SKIP_NAME,true)) return SpeechDictionary.apply(message,prefs);
+            String speaker = clean(android.text.Html.fromHtml(name).toString(), prefs);
+            return SpeechDictionary.apply(speaker.isEmpty() ? message : speaker + "。 " + message,prefs);
+        }
+    }
     interface Follow {
-        List<String> refresh() throws Exception;
+        List<Post> refresh() throws Exception;
     }
     private static final class Request {
-        final List<String> posts;
+        final List<Post> posts;
         final Follow follow;
-        Request(List<String> posts, Follow follow) {
-            this.posts = new ArrayList<>(posts);
+        final ThreadWatchRead.Location target;
+        final int firstUnread;
+        final boolean whole;
+        final java.lang.ref.WeakReference<Activity> host;
+        Request(Activity activity,List<Post> posts, Follow follow, ThreadWatchRead.Location target, int firstUnread, boolean whole) {
+            this.host = new java.lang.ref.WeakReference<>(activity);
+            this.posts = posts;
             this.follow = follow;
+            this.target = target;
+            this.firstUnread = firstUnread;
+            this.whole = whole;
         }
     }
     static final String ENABLED="threadSpeechEnabled", URLS="threadSpeechSkipUrls",
@@ -33,13 +62,46 @@ public final class ThreadSpeech extends Service {
     private static Request pending;
     private Follow follow;
     private final Runnable refresh = this::speak;
-    private List<String> lines=Collections.emptyList();
+    private List<Post> lines=Collections.emptyList();
+    private ThreadWatchRead.Location target;
+    private boolean whole, positioned, paused, pausedInBackground;
+    private int chunkStart, lastMarked;
+    private boolean firstVoicevoxChunk;
+    private String prefetchedText;
+    private int prefetchedPosition = -1;
     private TextToSpeech tts;
     private VoicevoxRuntime voicevox;
     private int position, offset, generation;
     private String currentText="", utterance;
     private boolean ready;
     private final Handler main=new Handler(Looper.getMainLooper());
+    private final Set<Activity> startedActivities = Collections.newSetFromMap(new WeakHashMap<>());
+    private final Runnable backgroundCheck = () -> {
+        if (active != this || paused || !startedActivities.isEmpty()) return;
+        SharedPreferences prefs = FeatureSwitches.prefs(this);
+        PowerManager power = getSystemService(PowerManager.class);
+        if (!prefs.getBoolean(BACKGROUND,true) && (power.isInteractive() || !prefs.getBoolean(SCREEN_OFF,false))) {
+            pause();
+            pausedInBackground = true;
+        }
+    };
+    private final Application.ActivityLifecycleCallbacks lifecycle = new Application.ActivityLifecycleCallbacks() {
+        @Override public void onActivityCreated(Activity activity,Bundle state) {}
+        @Override public void onActivityStarted(Activity activity) {
+            startedActivities.add(activity);
+            main.removeCallbacks(backgroundCheck);
+            if (pausedInBackground) resume();
+        }
+        @Override public void onActivityResumed(Activity activity) {}
+        @Override public void onActivityPaused(Activity activity) {}
+        @Override public void onActivityStopped(Activity activity) {
+            startedActivities.remove(activity);
+            main.removeCallbacks(backgroundCheck);
+            main.postDelayed(backgroundCheck,350);
+        }
+        @Override public void onActivitySaveInstanceState(Activity activity,Bundle state) {}
+        @Override public void onActivityDestroyed(Activity activity) { startedActivities.remove(activity); }
+    };
     private final BroadcastReceiver screen=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(!FeatureSwitches.prefs(context).getBoolean(SCREEN_OFF,false))stopSelf();
@@ -48,10 +110,10 @@ public final class ThreadSpeech extends Service {
     static android.widget.LinearLayout settings(Activity activity){
         LinearLayout layout=new LinearLayout(activity);layout.setOrientation(LinearLayout.VERTICAL);
         android.content.SharedPreferences prefs=FeatureSwitches.prefs(activity);
-        String[] keys={ENABLED,URLS,DATES,LAUGHTER,SCREEN_OFF,WHOLE,FOLLOW};
-        String[] names={"読み上げ機能を利用する","URLを読み上げない","日付・時刻を読み上げない",
-            "連続するｗ・wを読み上げない","画面オフでも読み上げる","取得済みのスレ全体を読み上げる","更新で取得した新着レスを続けて読み上げる"};
-        boolean[] defaults={false,true,true,true,false,true,false};
+        String[] keys={ENABLED,SKIP_NAME,URLS,DATES,LAUGHTER,BACKGROUND,SCREEN_OFF,WHOLE,FROM_READ,FOLLOW};
+        String[] names={"読み上げ機能を利用する","投稿者名を読み上げない","URLを読み上げない","日付・時刻を読み上げない",
+            "連続するｗ・wを読み上げない","バックグラウンドで再生する","画面オフでも読み上げる","取得済みのスレ全体を読み上げる","「ここまで読んだ」の次から読み上げる","更新で取得した新着レスを続けて読み上げる"};
+        boolean[] defaults={false,true,true,true,true,true,false,true,false,false};
         for(int i=0;i<keys.length;i++){
             String key=keys[i];Switch toggle=new Switch(activity);toggle.setText(names[i]);
             SettingsProfiles.booleanKey(key); SettingsProfiles.defaultValue(key,defaults[i]);
@@ -59,6 +121,11 @@ public final class ThreadSpeech extends Service {
             toggle.setOnCheckedChangeListener((v,value)->{prefs.edit().putBoolean(key,value).apply();if(ENABLED.equals(key)&&!value)activity.stopService(new Intent(activity,ThreadSpeech.class));});
             layout.addView(toggle);
         }
+        Button dictionary = new Button(activity);
+        dictionary.setText("読み替え辞書");
+        dictionary.setTag(SettingLinkEntry.KEY_TAG,SpeechDictionary.KEY);
+        dictionary.setOnClickListener(v -> SpeechDictionary.show(activity));
+        layout.addView(dictionary);
         addScale(layout, activity, prefs, RATE, "読み上げ速度");
         addScale(layout, activity, prefs, PITCH, "読み上げピッチ");
         Button chooseEngine = new Button(activity);
@@ -98,22 +165,93 @@ public final class ThreadSpeech extends Service {
         help.setText("レスを長押しして「ここから読み上げ」を押すと、そのレスから読み上げます。新着の読み上げをオンにすると、自動リロードなどで開いているスレに追加されたレスを読み上げます。");
         layout.addView(help);
         Button start=new Button(activity);start.setText("開いているスレを読み上げる");start.setOnClickListener(v->ExtraQuickFilters.speakCurrentThread(activity));layout.addView(start);
-        Button stop=new Button(activity);stop.setText("読み上げを停止");stop.setOnClickListener(v->activity.stopService(new Intent(activity,ThreadSpeech.class)));layout.addView(stop);
+        Button stop=new Button(activity);stop.setText("読み上げを停止してクリア");stop.setOnClickListener(v->clear(activity));layout.addView(stop);
         return layout;
     }
     private static void addScale(LinearLayout layout, Activity activity, android.content.SharedPreferences prefs,
                                  String key, String name) {
-        TextView label = new TextView(activity);
-        SeekBar bar = new SeekBar(activity);
-        bar.setMax(150); bar.setProgress(Math.max(0,Math.min(150,prefs.getInt(key,100)-50)));
-        label.setText(name+"　"+(bar.getProgress()+50)+"%");
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar view,int value,boolean user) { label.setText(name+"　"+(value+50)+"%"); }
-            public void onStartTrackingTouch(SeekBar view) {}
-            public void onStopTrackingTouch(SeekBar view) { prefs.edit().putInt(key,view.getProgress()+50).apply(); }
+        Button setting = new Button(activity);
+        Runnable updateTitle = () -> setting.setText(name + "　" + prefs.getInt(key,100) + "%");
+        updateTitle.run();
+        setting.setTag(SettingLinkEntry.KEY_TAG,key);
+        setting.setOnClickListener(v -> {
+            LinearLayout content = new LinearLayout(activity);
+            content.setOrientation(LinearLayout.VERTICAL);
+            LiveSettings.Range bar = new LiveSettings.Range(activity);
+            bar.setMax(150);
+            bar.setProgress(Math.max(0,Math.min(150,prefs.getInt(key,100)-50)));
+            bar.setContentDescription(name);
+            bar.setValueLabel(value -> (value+50) + "%");
+            SpeechPreview sample = new SpeechPreview(activity);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                private boolean dragging;
+                private void save(int progress) {
+                    int value = progress + 50;
+                    if (prefs.getInt(key,100) == value) return;
+                    prefs.edit().putInt(key,value).apply();
+                    updateTitle.run();
+                    sample.schedule();
+                }
+                public void onProgressChanged(SeekBar view,int value,boolean user) {
+                    if (user && !dragging) save(value);
+                }
+                public void onStartTrackingTouch(SeekBar view) { dragging = true; }
+                public void onStopTrackingTouch(SeekBar view) { dragging = false; save(view.getProgress()); }
+            });
+            content.addView(bar);
+            Button play = new Button(activity);
+            play.setText("サンプルを再生");
+            play.setOnClickListener(ignored -> sample.schedule());
+            content.addView(play);
+            new HaiagaruDialog.Builder(activity).setTitle(name).setView(content)
+                    .setPositiveButton("閉じる",null).setOnDismissListener(d -> sample.close()).show();
         });
-        layout.addView(label);layout.addView(bar);
+        layout.addView(setting);
     }
+
+    private static final class SpeechPreview {
+        private static final String SAMPLE = "こんにちは。読み上げのサンプルです。";
+        private final Activity activity;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Runnable preview = this::play;
+        private VoicevoxRuntime voicevox;
+        private TextToSpeech tts;
+        private boolean ready, closed;
+
+        SpeechPreview(Activity activity) { this.activity = activity; }
+        void schedule() { handler.removeCallbacks(preview); handler.postDelayed(preview,250); }
+        void play() {
+            if (closed || activity.isDestroyed()) return;
+            if (active != null) active.pause();
+            SharedPreferences prefs = FeatureSwitches.prefs(activity);
+            String engine = prefs.getString(ENGINE,"");
+            if (VoicevoxRuntime.ENGINE.equals(engine)) {
+                if (!VoicevoxRuntime.selected(activity)) { previewError(); return; }
+                if (voicevox == null) voicevox = new VoicevoxRuntime(activity);
+                voicevox.play(SAMPLE,() -> {},this::previewError);
+                return;
+            }
+            if (tts == null) {
+                tts = new TextToSpeech(activity,status -> handler.post(() -> {
+                    if (closed) return;
+                    ready = status == TextToSpeech.SUCCESS && tts.setLanguage(Locale.JAPANESE) >= TextToSpeech.LANG_AVAILABLE;
+                    if (ready) play(); else previewError();
+                }),engine.isEmpty() ? null : engine);
+            } else if (ready) {
+                tts.setSpeechRate(prefs.getInt(RATE,100)/100f);
+                tts.setPitch(prefs.getInt(PITCH,100)/100f);
+                tts.speak(SAMPLE,TextToSpeech.QUEUE_FLUSH,null,"haiagaru-speech-preview");
+            }
+        }
+        void previewError() { Toast.makeText(activity,"読み上げサンプルを再生できませんでした",Toast.LENGTH_SHORT).show(); }
+        void close() {
+            closed = true;
+            handler.removeCallbacksAndMessages(null);
+            if (voicevox != null) voicevox.close();
+            if (tts != null) { tts.stop(); tts.shutdown(); }
+        }
+    }
+
     static int icon(Context context) {
         if (context == null) return android.R.drawable.ic_lock_silent_mode_off;
         int drawable = context.getResources().getIdentifier("haiagaru_thread_speech", "drawable", context.getPackageName());
@@ -150,14 +288,64 @@ public final class ThreadSpeech extends Service {
         if (activity != null) ExtraQuickFilters.speakFromResponse(activity, owner, target);
     }
 
-    static void start(Activity activity, List<String> posts, Follow follow){
+    static void prepareVisibleThread(Activity activity, android.view.View view) {
+        if (view == null || active != null) return;
+        SharedPreferences prefs=FeatureSwitches.prefs(activity);
+        if (!prefs.getBoolean(ENABLED,false) || !VoicevoxRuntime.ENGINE.equals(prefs.getString(ENGINE,""))) return;
+        view.postDelayed(() -> {
+            if (active == null && view.isShown() && view.hasWindowFocus()
+                    && prefs.getBoolean(ENABLED,false) && VoicevoxRuntime.ENGINE.equals(prefs.getString(ENGINE,"")))
+                VoicevoxRuntime.warm(activity);
+        },2000);
+    }
+
+    static void toolbar(Activity activity, Object fragment) {
+        ThreadSpeech speech = active;
+        if (speech == null) { ExtraQuickFilters.speakCurrentThread(activity,fragment); return; }
+        if (speech.paused) { speech.resume(); return; }
+        speech.pause();
+        new HaiagaruDialog.Builder(activity).setTitle("読み上げを一時停止しました")
+                .setItems(new String[]{"再開","クリア"},(dialog,which) -> {
+                    if (active != speech) return;
+                    if (which == 0) speech.resume(); else clear(activity);
+                }).setNegativeButton("閉じる",null).show();
+    }
+
+    private static void clear(Context context) {
+        synchronized(ThreadSpeech.class) { pending = null; }
+        if (active != null) active.pause();
+        context.stopService(new Intent(context,ThreadSpeech.class));
+    }
+
+    static void start(Activity activity, List<Post> posts, Follow follow, ThreadWatchRead.Location thread, int firstUnread, boolean whole){
         if(!FeatureSwitches.prefs(activity).getBoolean(ENABLED,false)){Toast.makeText(activity,"読み上げ機能を設定でオンにしてください",Toast.LENGTH_SHORT).show();return;}
-        synchronized(ThreadSpeech.class){pending=new Request(posts, follow);}
+        synchronized(ThreadSpeech.class){pending=new Request(activity,posts, follow, thread,firstUnread,whole);}
         Intent intent=new Intent(activity,ThreadSpeech.class);
         if(Build.VERSION.SDK_INT>=26)activity.startForegroundService(intent);else activity.startService(intent);
     }
+    private void pause() {
+        if (paused) return;
+        paused = true;
+        pausedInBackground = false;
+        main.removeCallbacks(refresh);
+        if (voicevox != null) { voicevox.pause(); return; }
+        if (tts != null && utterance != null) {
+            offset = chunkStart;
+            utterance = null;
+            generation++;
+            tts.stop();
+        }
+    }
+    private void resume() {
+        if (!paused) return;
+        paused = false;
+        pausedInBackground = false;
+        if (voicevox != null && utterance != null) voicevox.resume();
+        else speak();
+    }
     @Override public void onCreate(){
         super.onCreate();
+        getApplication().registerActivityLifecycleCallbacks(lifecycle);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen,new IntentFilter(Intent.ACTION_SCREEN_OFF));
         String engine=FeatureSwitches.prefs(this).getString(ENGINE,"");
@@ -170,8 +358,8 @@ public final class ThreadSpeech extends Service {
             ready=true;
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 @Override public void onStart(String id){}
-                @Override public void onDone(String id){main.post(()->{if(id != null && id.equals(utterance))speak();});}
-                @Override public void onError(String id){onDone(id);}
+                @Override public void onDone(String id){main.post(()->{if(id != null && id.equals(utterance))finishedChunk();});}
+                @Override public void onError(String id){main.post(()->{if(id != null && id.equals(utterance))stopSelf();});}
             });
             speak();
         }),engine.isEmpty()?null:engine);
@@ -184,63 +372,125 @@ public final class ThreadSpeech extends Service {
         PendingIntent action=PendingIntent.getService(this,0,stop,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder notification=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         startForeground(0x484956,notification.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("スレの読み上げ中").addAction(android.R.drawable.ic_media_pause,"停止",action).setOngoing(true).build());
-        synchronized(ThreadSpeech.class){
-            if(pending==null){stopSelf();return START_NOT_STICKY;}
-            lines=pending.posts;follow=pending.follow;pending=null;
-        }
+        Request request;
+        synchronized(ThreadSpeech.class){request=pending;pending=null;}
+        if(request==null){stopSelf();return START_NOT_STICKY;}
+        active = this;
+        Activity host=request.host.get();
+        if (host!=null && !host.isFinishing() && host.getWindow().getDecorView().isShown()) startedActivities.add(host);
         main.removeCallbacks(refresh);
-        position=0;offset=0;generation++;currentText="";utterance=null;
-        if(ready){if(voicevox!=null)voicevox.stop();else if(tts!=null)tts.stop();speak();}
+        lines=request.posts;follow=request.follow;target=request.target;whole=request.whole;
+        position=0;offset=0;generation++;currentText="";utterance=null;paused=false;pausedInBackground=false;positioned=false;lastMarked=0;
+        prefetchedText=null;prefetchedPosition=-1;firstVoicevoxChunk=true;
+        if(voicevox!=null)voicevox.stop();else if(ready&&tts!=null)tts.stop();
+        if (request.firstUnread >= 1 || target == null) {
+            moveToFirst(Math.max(1,request.firstUnread));
+        } else {
+            int ticket=generation;
+            PROGRESS_IO.execute(() -> {
+                int first = Math.max(1,ThreadWatchRead.count(this,request.target)+1);
+                main.post(() -> { if(ticket==generation && active==this) moveToFirst(first); });
+            });
+        }
         return START_NOT_STICKY;
     }
+
+    private void moveToFirst(int number) {
+        while (position < lines.size() && lines.get(position).number < number) position++;
+        lastMarked = number - 1;
+        positioned = true;
+        if (position >= lines.size() && !followsReload())
+            Toast.makeText(this,"読み上げる未読レスがありません",Toast.LENGTH_SHORT).show();
+        speak();
+    }
+
+    private boolean followsReload() {
+        return follow != null && FeatureSwitches.prefs(this).getBoolean(FOLLOW,false);
+    }
+
+    private static int chunkEnd(String text, int offset, int limit) {
+        int end=Math.min(text.length(),offset+limit);
+        if (end == text.length()) return end;
+        for (int index=end-1;index>=offset+limit/2;index--) {
+            if ("。！？!?\n、".indexOf(text.charAt(index))>=0) return index+1;
+        }
+        return Character.isHighSurrogate(text.charAt(end-1)) ? end-1 : end;
+    }
+
     private void speak(){
-        if(!ready)return;
-        android.content.SharedPreferences p=FeatureSwitches.prefs(this);
-        if (position >= lines.size() && follow != null && p.getBoolean(FOLLOW,false)) {
+        if(!ready || !positioned || paused || utterance != null)return;
+        SharedPreferences prefs=FeatureSwitches.prefs(this);
+        if (position >= lines.size() && followsReload()) {
             try {
-                List<String> more = follow.refresh();
-                if (more != null) {
-                    lines.addAll(more);
-                    if (more.isEmpty()) {
-                        main.removeCallbacks(refresh);
-                        main.postDelayed(refresh, 2000);
-                        return;
-                    }
-                } else follow = null;
+                List<Post> more = follow.refresh();
+                if (more == null) follow = null;
+                else lines.addAll(more);
             } catch (Exception error) {
                 android.util.Log.w("Haiagaru", "Unable to read new responses", error);
                 follow = null;
             }
         }
         while(position<lines.size()){
-            if(offset==0) currentText=clean(lines.get(position),p);
+            if(offset==0) {
+                currentText=position==prefetchedPosition ? prefetchedText : lines.get(position).text(prefs);
+                prefetchedPosition=-1;prefetchedText=null;
+            }
             if(offset<currentText.length()){
-                int end=Math.min(currentText.length(),offset+(voicevox!=null?200:TextToSpeech.getMaxSpeechInputLength()));
-                if(end<currentText.length()&&Character.isHighSurrogate(currentText.charAt(end-1)))end--;
+                int limit = voicevox == null ? TextToSpeech.getMaxSpeechInputLength() : (firstVoicevoxChunk ? 28 : 120);
+                int end=chunkEnd(currentText,offset,limit);
                 String text=currentText.substring(offset,end);
                 utterance="reply-"+generation+"-"+position+"-"+offset;
+                chunkStart=offset;
                 offset=end;
                 if (voicevox != null) {
-                    voicevox.play(text,this::speak,()->{Toast.makeText(this,"VOICEVOXで読み上げできませんでした。音声モデルの設定を確認してください",Toast.LENGTH_LONG).show();stopSelf();});
+                    firstVoicevoxChunk=false;
+                    voicevox.play(text,this::finishedChunk,()->{Toast.makeText(this,"VOICEVOXで読み上げできませんでした。音声モデルの設定を確認してください",Toast.LENGTH_LONG).show();stopSelf();});
+                    prefetchVoicevox(prefs);
                     return;
                 }
-                tts.setSpeechRate(Math.max(50,Math.min(200,p.getInt(RATE,100)))/100f);
-                tts.setPitch(Math.max(50,Math.min(200,p.getInt(PITCH,100)))/100f);
+                tts.setSpeechRate(Math.max(50,Math.min(200,prefs.getInt(RATE,100)))/100f);
+                tts.setPitch(Math.max(50,Math.min(200,prefs.getInt(PITCH,100)))/100f);
                 if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,utterance)==TextToSpeech.SUCCESS)return;
+                utterance=null;
+                stopSelf();
+                return;
             }
             position++;offset=0;currentText="";
         }
-        if (follow != null && p.getBoolean(FOLLOW,false)) {
-            main.removeCallbacks(refresh);
-            main.postDelayed(refresh, 2000);
-        } else stopSelf();
+        if (followsReload()) main.postDelayed(refresh,2000); else stopSelf();
+    }
+
+    private void prefetchVoicevox(SharedPreferences prefs) {
+        if (offset < currentText.length()) {
+            voicevox.prefetch(currentText.substring(offset,chunkEnd(currentText,offset,120)));
+        } else if (whole && position+1 < lines.size()) {
+            prefetchedPosition=position+1;
+            prefetchedText=lines.get(prefetchedPosition).text(prefs);
+            if (!prefetchedText.isEmpty()) voicevox.prefetch(prefetchedText.substring(0,chunkEnd(prefetchedText,0,120)));
+        }
+    }
+
+    private void finishedChunk() {
+        if (utterance == null) return;
+        utterance = null;
+        if (offset >= currentText.length()) {
+            Post post=lines.get(position);
+            if (post.number > lastMarked && target != null) {
+                lastMarked=post.number;
+                ThreadWatchRead.Location completed=target;
+                PROGRESS_IO.execute(() -> ThreadWatchRead.markThrough(this,completed,post.number));
+            }
+            position++; offset=0; currentText="";
+            if (!whole) { stopSelf(); return; }
+        }
+        speak();
     }
     static String clean(String text,android.content.SharedPreferences p){
-        if(p.getBoolean(URLS,true))text=text.replaceAll("(?i)https?://\\S+","");
+        if(p.getBoolean(URLS,true))text=SPEECH_URL.matcher(text).replaceAll("");
         if(p.getBoolean(DATES,true))text=text.replaceAll("(?<![0-9])(?:[0-9]{2,4}/)?[0-9]{1,2}/[0-9]{1,2}(?:[（(].{1,4}[）)])?|(?<![0-9])[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?(?:\\.[0-9]+)?","");
         if(p.getBoolean(LAUGHTER,true))text=text.replaceAll("[wWｗＷ]{2,}","");
         return text.trim();
     }
     @Override public IBinder onBind(Intent intent){return null;}
-    @Override public void onDestroy(){ready=false;if(voicevox!=null)voicevox.close();main.removeCallbacksAndMessages(null);if(tts!=null){tts.stop();tts.shutdown();}unregisterReceiver(screen);super.onDestroy();}
+    @Override public void onDestroy(){if(active==this)active=null;generation++;ready=false;if(voicevox!=null)voicevox.close();main.removeCallbacksAndMessages(null);if(tts!=null){tts.stop();tts.shutdown();}unregisterReceiver(screen);getApplication().unregisterActivityLifecycleCallbacks(lifecycle);super.onDestroy();}
 }

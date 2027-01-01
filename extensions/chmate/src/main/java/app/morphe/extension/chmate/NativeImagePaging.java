@@ -27,7 +27,7 @@ public final class NativeImagePaging {
     private static final class Swipe {
         float x,y,threshold,claim;
         int next,previous;
-        boolean claimed,cancelling,multiTouch;
+        boolean claimed,cancelling,multiTouch,doubleBack,verticalClose;
         MediaViewerBackGesture back;
         boolean horizontalPriority;
     }
@@ -151,9 +151,15 @@ public final class NativeImagePaging {
             if(activity==null)return false;
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
                 SWIPES.remove(container);
-                if((!enabled(activity)&&!disabled(activity))||isNativeActivity(activity)&&mixed(activity)&&!disabled(activity)||pageCount(fragment)<2)return false;
+                boolean doubleBack=MediaViewerBackGesture.enabled(activity);
+                if(isNativeActivity(activity) && (mixed(activity) || activity.getIntent().getBooleanExtra(MediaViewerNavigation.THREAD_EXTRA,false))) return false;
+                if (!doubleBack && (!enabled(activity) || pageCount(fragment)<2)) return false;
             }
-            return touch(container,activity,container,event,container::dispatchTouchEvent,step->{
+            Runnable close=()->{
+                try { closeViewer(fragment); }
+                catch (ReflectiveOperationException error) { android.util.Log.w("Haiagaru","Cannot close image overlay",error); }
+            };
+            return touch(container,activity,container,event,container::dispatchTouchEvent,close,step->{
                 Object binding=NativeFields.find(fragment.getClass(),"d").get(fragment);
                 Object pager=NativeFields.find(binding.getClass(),"m").get(binding);
                 int index=NativeFields.find(pager.getClass(),"b").getInt(pager);
@@ -162,12 +168,15 @@ public final class NativeImagePaging {
                 int next=index+step;
                 if(next<0||next>=count){
                     // Same native callback as the viewer's Back action; it closes only the overlay.
-                    Method close=fragment.getClass().getDeclaredMethod("e",fragment.getClass());
-                    close.setAccessible(true);
-                    close.invoke(null,fragment);
+                    if (!MediaViewerBackGesture.enabled(activity)) close.run();
                 }else invokePage(fragment,"e",next,true);
             });
         }catch(ReflectiveOperationException|RuntimeException ignored){return false;}
+    }
+    private static void closeViewer(Object fragment)throws ReflectiveOperationException {
+        Method close=fragment.getClass().getDeclaredMethod("e",fragment.getClass());
+        close.setAccessible(true);
+        close.invoke(null,fragment);
     }
     private static int pageCount(Object fragment)throws ReflectiveOperationException{
         Object lazy=NativeFields.find(fragment.getClass(),"s").get(fragment);
@@ -190,10 +199,11 @@ public final class NativeImagePaging {
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
                 SWIPES.remove(activity);
                 ArrayList<String> links=activity.getIntent().getStringArrayListExtra("links");
-                if((!enabled(activity)&&!disabled(activity))||mixed(activity)&&!disabled(activity)||links==null||links.size()<2)return false;
+                if (mixed(activity)) return false;
+                if (!MediaViewerBackGesture.enabled(activity) && (!enabled(activity) || links==null || links.size()<2)) return false;
             }else if(!SWIPES.containsKey(activity))return false;
             View root=activity.getWindow().getDecorView();
-            return touch(activity,activity,root,event,activity::dispatchTouchEvent,step->{
+            return touch(activity,activity,root,event,activity::dispatchTouchEvent,activity::finish,step->{
                 boolean old;
                 try{old=activity.getClass().getDeclaredField("f").getType()==int.class;}
                 catch(NoSuchFieldException not191){old=false;}
@@ -201,8 +211,9 @@ public final class NativeImagePaging {
                 int next=index+step;
                 ArrayList<String> links=activity.getIntent().getStringArrayListExtra("links");
                 if(links==null||index<0||index>=links.size())return;
-                if(next<0||next>=links.size())activity.finish();
-                else invokePage(activity,old?"d":"a",next,false);
+                if(next<0||next>=links.size()) {
+                    if (!MediaViewerBackGesture.enabled(activity)) activity.finish();
+                } else invokePage(activity,old?"d":"a",next,false);
             });
         }catch(ReflectiveOperationException|RuntimeException ignored){return false;}
     }
@@ -214,7 +225,7 @@ public final class NativeImagePaging {
     }
     private interface Cancel {boolean dispatch(MotionEvent event);}
     private interface Page {void move(int step)throws ReflectiveOperationException;}
-    private static boolean touch(Object key,Activity activity,View surface,MotionEvent event,Cancel cancel,Page page)
+    private static boolean touch(Object key,Activity activity,View surface,MotionEvent event,Cancel cancel,Runnable close,Page page)
             throws ReflectiveOperationException {
         int action=event.getActionMasked();
         Swipe swipe=SWIPES.get(key);
@@ -223,14 +234,16 @@ public final class NativeImagePaging {
             float x=event.getRawX(),y=event.getRawY();
             if(MediaViewerNavigation.zoomed(surface)||MediaViewerNavigation.controlAt(activity.getWindow().getDecorView(),x,y))return false;
             SharedPreferences prefs=VideoViewerSettings.prefs(activity);
-            swipe=new Swipe();swipe.x=x;swipe.y=y;swipe.next=direction(prefs,NEXT);swipe.previous=direction(prefs,PREVIOUS);
+            swipe=new Swipe();swipe.x=x;swipe.y=y;
+            swipe.doubleBack=MediaViewerBackGesture.enabled(activity);
+            swipe.verticalClose = swipe.doubleBack && !MediaViewerBackGesture.hasAssignedBack(activity);
+            swipe.next=enabled(activity)?direction(prefs,NEXT):LEFT;
+            swipe.previous=enabled(activity)?direction(prefs,PREVIOUS):RIGHT;
             if(disabled(activity))swipe.next=swipe.previous=0;
             swipe.horizontalPriority=true;
             swipe.threshold=48*surface.getResources().getDisplayMetrics().density;
             swipe.claim=ViewConfiguration.get(activity).getScaledTouchSlop();
-            // In 242 an embedded viewer must close its overlay, not the thread Activity.
-            swipe.back=isNativeActivity(activity)?new MediaViewerBackGesture(activity)
-                    :new MediaViewerBackGesture(activity,activity::onBackPressed);
+            swipe.back=new MediaViewerBackGesture(activity,close,key);
             swipe.back.dispatch(event);
             SWIPES.put(key,swipe);return false;
         }
@@ -240,7 +253,7 @@ public final class NativeImagePaging {
         if(swipe.multiTouch){if(action==MotionEvent.ACTION_UP)SWIPES.remove(key);return swipe.claimed;}
         float dx=event.getRawX()-swipe.x,dy=event.getRawY()-swipe.y;
         boolean pageFlick=swipe.horizontalPriority&&step(axis(dx,dy,swipe.claim),swipe.next,swipe.previous)!=0;
-        if(!pageFlick&&swipe.back.dispatch(event)){SWIPES.remove(key);return true;}
+        if((swipe.doubleBack||!pageFlick)&&swipe.back.dispatch(event)){SWIPES.remove(key);return true;}
         // Claim before the old horizontal pager crosses its own drag threshold.
         // This also prevents an unassigned direction from silently changing pages.
         if(action==MotionEvent.ACTION_MOVE&&!swipe.claimed&&axis(dx,dy,swipe.claim)!=0){
@@ -251,9 +264,12 @@ public final class NativeImagePaging {
         if(action!=MotionEvent.ACTION_UP)return swipe.claimed;
         SWIPES.remove(key);
         if(!swipe.claimed)return false;
-        int step=step(axis(dx,dy,swipe.threshold),swipe.next,swipe.previous);
-        if(step!=0){
-            if(!pageFlick&&swipe.back.active()){
+        int finalAxis=axis(dx,dy,swipe.threshold);
+        int step=step(finalAxis,swipe.next,swipe.previous);
+        if (step==0 && swipe.verticalClose && (finalAxis==UP || finalAxis==DOWN)) {
+            if (MediaViewerBackGesture.allowBack(activity,key,event.getDownTime())) close.run();
+        } else if(step!=0){
+            if((swipe.doubleBack||!pageFlick)&&swipe.back.active()){
                 MediaViewerBackGesture back=swipe.back;
                 surface.post(()->{if(!back.returned()&&surface.isShown()&&!activity.isFinishing())
                     try{page.move(step);}catch(ReflectiveOperationException|RuntimeException ignoredError){}});

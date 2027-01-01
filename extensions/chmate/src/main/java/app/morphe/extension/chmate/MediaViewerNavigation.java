@@ -426,7 +426,7 @@ public final class MediaViewerNavigation {
                 // Legacy 191/226 also own their still-image paging and close gestures.
                 // The mixed-media handler must not cancel their native drag-to-close.
                 SWIPES.remove(activity);
-                if(!zoomed(activity.getWindow().getDecorView())&&!controlAt(activity.getWindow().getDecorView(),event.getRawX(),event.getRawY())){
+                if(!MediaViewerBackGesture.enabled(activity)&&!zoomed(activity.getWindow().getDecorView())&&!controlAt(activity.getWindow().getDecorView(),event.getRawX(),event.getRawY())){
                     MediaViewerBackGesture back=new MediaViewerBackGesture(activity);
                     STILL_BACK.put(activity,back);back.dispatch(event);
                 }
@@ -452,8 +452,7 @@ public final class MediaViewerNavigation {
         int action=event.getActionMasked();Swipe swipe=SWIPES.get(activity);
         // Validate installation/version once per gesture, not on every MOVE frame.
         if(action!=MotionEvent.ACTION_DOWN&&swipe==null)return false;
-        boolean dedicated=activity instanceof VideoViewerActivity||activity instanceof GifViewerActivity;
-        boolean doubleBack=dedicated&&VideoViewerSettings.prefs(activity).getBoolean(MediaViewerBackGesture.DOUBLE_BACK,false);
+        boolean doubleBack=MediaViewerBackGesture.enabled(activity);
         boolean paging=!NativeImagePaging.disabled(activity)&&Haiagaru.mediaViewerAvailable()
                 &&VideoViewerSettings.prefs(activity).getBoolean(activity.getIntent().getBooleanExtra(THREAD_EXTRA,false)
                         ?VideoViewerSettings.THREAD_MEDIA:VideoViewerSettings.MEDIA_SWIPE,!activity.getIntent().getBooleanExtra(THREAD_EXTRA,false));
@@ -480,7 +479,7 @@ public final class MediaViewerNavigation {
                     ||controlAt(activity.getWindow().getDecorView(),swipe.x,swipe.y)
                     ||activity instanceof VideoViewerActivity&&((VideoViewerActivity)activity).isVideoToolbarTouch(swipe.x,swipe.y)
                     ||surface==null&&zoomed(activity.getWindow().getDecorView());
-            if(!swipe.blocked){swipe.back=new MediaViewerBackGesture(activity,activity::finish,dedicated);swipe.back.dispatch(event);}
+            if(!swipe.blocked){swipe.back=new MediaViewerBackGesture(activity);swipe.back.dispatch(event);}
             SWIPES.put(activity,swipe);return false;
         }
         if(swipe==null)return false;
@@ -492,9 +491,9 @@ public final class MediaViewerNavigation {
         int axis=NativeImagePaging.axis(dx,dy,ViewConfiguration.get(activity).getScaledTouchSlop());
         boolean pageFlick=swipe.canPage&&(swipe.splitAxes&&axis!=0
                 ||swipe.horizontalPriority&&NativeImagePaging.step(axis,swipe.next,swipe.previous)!=0);
-        if(!pageFlick&&swipe.back!=null&&swipe.back.dispatch(event)){SWIPES.remove(activity);return true;}
+        if((doubleBack||!pageFlick)&&swipe.back!=null&&swipe.back.dispatch(event)){SWIPES.remove(activity);return true;}
         if(!swipe.canPage){if(action==MotionEvent.ACTION_UP)SWIPES.remove(activity);return false;}
-        boolean backPriority=!pageFlick&&swipe.back!=null&&swipe.back.active();
+        boolean backPriority=(doubleBack||!pageFlick)&&swipe.back!=null&&swipe.back.active();
         // Whole-thread paging has the same four directions in every version.
         // The configured native Back recognizer above still gets first refusal.
         int step=swipe.custom?NativeImagePaging.step(NativeImagePaging.axis(dx,dy,threshold),swipe.next,swipe.previous)
@@ -516,9 +515,9 @@ public final class MediaViewerNavigation {
                         final Swipe completed=swipe;
                         // Native recognizers post completion to the main Handler.
                         activity.getWindow().getDecorView().post(()->{
-                            if(!completed.back.returned()&&!activity.isFinishing()&&!activity.isDestroyed())move(activity,step,completed.selected,completed.custom,sameResponse);
+                            if(!completed.back.returned()&&!activity.isFinishing()&&!activity.isDestroyed())move(activity,step,completed.selected,completed.custom&&!doubleBack,sameResponse);
                         });
-                    }else move(activity,step,swipe.selected,swipe.custom,sameResponse);
+                    }else move(activity,step,swipe.selected,swipe.custom&&!doubleBack,sameResponse);
                 }return true;}
         }
         return swipe.dragging;

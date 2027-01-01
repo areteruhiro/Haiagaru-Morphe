@@ -2445,8 +2445,8 @@ internal val haiagaruBytecodePatch = bytecodePatch {
         patchDistributedIntegrityComparisons(
             includeAllObfuscatedClasses = packageMetadata.versionName == "0.8.10.191 dev"
         )
-        if (packageMetadata.versionName == "0.8.10.226 dev") {
-            patchExcludeListIntegrityDivide226()
+        if (packageMetadata.versionName in setOf("0.8.10.226 dev","0.8.10.242 dev")) {
+            patchExcludeListIntegrityDivide(packageMetadata.versionName)
         }
         patchCommonAdSdkInitialization()
 
@@ -4635,6 +4635,63 @@ private fun BytecodePatchContext.patchLegacyAutoReload(version: String) {
     }
     eventMethod.addInstructionsWithLabels(0,
         "invoke-static {p0, p1}, $extension->event(Ljava/lang/Object;Ljava/lang/Object;)V")
+    if (!v241) {
+        // Keep the stock controller and its controls when 191 compatibility is OFF.
+        // Only the automatic viewport movement is suppressed by the no-follow option.
+        val collector = mutableClassDefBy("Ljp/syoboi/a2chMate/ui/reslist/ResListFragment\$accessensureViewModelStore\$2\$6\$1;")
+            .methods.single { it.name=="invokeSuspend" }
+        val scrollIndex=collector.implementation!!.instructions.indexOfFirst {
+            (it as? ReferenceInstruction)?.reference.toString()=="Landroidx/recyclerview/widget/RecyclerView;->scrollToPosition(I)V"
+        }
+        check(scrollIndex>=0)
+        val afterScroll=collector.implementation!!.instructions.elementAt(scrollIndex+1)
+        collector.addInstructionsWithLabels(scrollIndex,"""
+            invoke-static {}, $extension->allowNativeInitialScroll()Z
+            move-result v1
+            if-eqz v1, :skip_native_scroll
+        """.trimIndent(),ExternalLabel("skip_native_scroll",afterScroll))
+        val update=fragment.methods.single { it.name=="b" && it.parameterTypes.size==10 && it.parameterTypes[1]=="Lo/zzacr;" }
+        val tailChecks=update.implementation!!.instructions.withIndex().filter {
+            it.value.opcode==Opcode.INSTANCE_OF && (it.value as? ReferenceInstruction)?.reference.toString().startsWith("Lo/zzaef")
+        }
+        check(tailChecks.size==2)
+        // Only the two tests that choose the tailing layout strategy are altered.
+        for ((i,instruction) in tailChecks.asReversed()) {
+            val register=(instruction as TwoRegisterInstruction).registerA
+            update.addInstructions(i+1,"""
+                invoke-static {v$register}, $extension->nativeFollow(Z)Z
+                move-result v$register
+            """.trimIndent())
+        }
+        val render=fragment.methods.single {
+            it.name=="a" && it.parameterTypes.size==8 &&
+                it.parameterTypes[2]=="Lo/zzadf;" && it.parameterTypes[5]=="Z"
+        }
+        render.addInstructions(0,"""
+            move-object/from16 v0, p0
+            move/from16 v1, p5
+            invoke-static {v0,v1}, $extension->nativeLayoutScroll(Ljava/lang/Object;Z)Z
+            move-result v1
+            move/16 p5,v1
+        """.trimIndent())
+        // Native read-position persistence can synchronously emit the expensive HOME flow
+        // during onPause. Capture is already complete here; defer only the native save.
+        val save=fragment.methods.single { it.name=="v" && it.parameterTypes.isEmpty() && it.returnType=="V" }
+        val saveIndex=save.implementation!!.instructions.indexOfFirst {
+            (it as? ReferenceInstruction)?.reference.toString()==
+                "Ljp/syoboi/a2chMate/ui/reslist/ResListFragmentViewModel;->e(Ljp/syoboi/a2chMate/ui/reslist/ResListFragmentViewModel;Lo/setShouldShowSkipTime;)V"
+        }
+        check(saveIndex>=0)
+        val pause=fragment.methods.single { it.name=="onPause" && it.parameterTypes.isEmpty() }
+        val superPause=pause.implementation!!.instructions.withIndex().single {
+            it.value.opcode==Opcode.INVOKE_SUPER && (it.value as? ReferenceInstruction)?.reference.toString().endsWith("->onPause()V")
+        }.index
+        pause.addInstruction(superPause+1,"invoke-static {}, Lapp/morphe/extension/chmate/NativeReadPause;->end()V")
+        pause.addInstruction(superPause,"invoke-static {}, Lapp/morphe/extension/chmate/NativeReadPause;->begin()V")
+        val call=save.implementation!!.instructions.elementAt(saveIndex) as FiveRegisterInstruction
+        save.replaceInstruction(saveIndex,
+            "invoke-static {v${call.registerC},v${call.registerD}}, Lapp/morphe/extension/chmate/NativeReadPause;->defer(Ljava/lang/Object;Ljava/lang/Object;)V")
+    }
     println("$version auto reload: native scrolling and timed refresh")
 }
 
@@ -8342,7 +8399,8 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.patchDistributedIntegr
 
 /** The exclusion screen derives a zero numerator divided by an integrity-dependent value.
  * Its result is the first (zero) flag of the native Compose content constructor. */
-private fun app.morphe.patcher.patch.BytecodePatchContext.patchExcludeListIntegrityDivide226() {
+private fun app.morphe.patcher.patch.BytecodePatchContext.patchExcludeListIntegrityDivide(version:String) {
+    val modern=version=="0.8.10.242 dev"
     val method = mutableClassDefBy("Ljp/syoboi/chmate2/feature/excludelist/ExcludeListSettingActivity;")
         .methods.single { it.name == "onCreate" && it.parameterTypes == listOf("Landroid/os/Bundle;") }
     val code = method.implementation!!.instructions.toList()
@@ -8351,15 +8409,17 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.patchExcludeListIntegr
         val divide = code[i] as? ThreeRegisterInstruction ?: return@single false
         val multiply = code[i - 1] as? NarrowLiteralInstruction ?: return@single false
         val next = (code[i + 1] as? ReferenceInstruction)?.reference
-        divide.opcode == Opcode.DIV_INT && divide.registerA == 0 && divide.registerB == 6 &&
-            divide.registerC == 0 && code[i - 1].opcode == Opcode.MUL_INT_LIT16 &&
-            multiply.narrowLiteral == 0x466 && next.toString() == "Lo/PAGNativeAdsLoadListener;"
+        divide.opcode == Opcode.DIV_INT && divide.registerB == 6 &&
+            divide.registerA == (if(modern) 2 else 0) && divide.registerC == divide.registerA &&
+            code[i - 1].opcode == Opcode.MUL_INT_LIT16 &&
+            multiply.narrowLiteral == (if(modern) 0x55c else 0x466) &&
+            next.toString() == (if(modern) "Lo/zzbiczzbd;" else "Lo/PAGNativeAdsLoadListener;")
     }
     check(code.take(index).any {
         it.opcode == Opcode.CONST_4 && it is OneRegisterInstruction &&
             it.registerA == 6 && (it as NarrowLiteralInstruction).narrowLiteral == 0
     })
-    method.replaceInstruction(index, "const/16 v0, 0x0")
+    method.replaceInstruction(index, "const/16 v${if(modern) 2 else 0}, 0x0")
 }
 
 private fun app.morphe.patcher.patch.BytecodePatchContext.patchLegacyImageUploadTempName() {

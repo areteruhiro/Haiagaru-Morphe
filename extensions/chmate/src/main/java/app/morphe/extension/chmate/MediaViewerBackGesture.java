@@ -10,21 +10,21 @@ import java.lang.reflect.*;
 public final class MediaViewerBackGesture {
     static final String DOUBLE_BACK="mediaViewerDoubleBack";
     private static final java.util.Map<Object,Long> ARMED=new java.util.WeakHashMap<>();
-    private final Activity activity;
+    private static final java.util.Map<Object,Long> LAST_STROKE=new java.util.WeakHashMap<>();
+    private long stroke;
     private Object recognizer;
     private Method touch;
     private boolean returned;
     MediaViewerBackGesture(Activity activity){this(activity,activity::finish);}
     MediaViewerBackGesture(Activity activity,Runnable onBack){
-        this(activity,onBack,false);
+        this(activity,onBack,activity);
     }
-    MediaViewerBackGesture(Activity activity,Runnable onBack,boolean dedicated){
-        this.activity=activity;
+    MediaViewerBackGesture(Activity activity,Runnable onBack,Object surface){
         SharedPreferences prefs=PreferenceManager.getDefaultSharedPreferences(activity);
         int back=prefs.getInt("gestureBack",0);
         if(back==0||!prefs.getBoolean("gesture",true))return;
         try{
-            Class<?> type=Class.forName(VideoViewerGestures.recognizerClassName(),false,activity.getClassLoader());
+            Class<?> type=Class.forName(HaiagaruSettingsGestures.recognizerClassName(),false,activity.getClassLoader());
             for(Constructor<?> constructor:type.getConstructors()){
                 Class<?>[] p=constructor.getParameterTypes();
                 if(p.length!=2||p[0]!=android.content.Context.class||!p[1].isInterface())continue;
@@ -36,8 +36,7 @@ public final class MediaViewerBackGesture {
                     if(args!=null&&args.length==3&&args[0] instanceof Integer&&(Integer)args[0]==back){
                         returned=true;
                         if(activity instanceof VideoViewerActivity)((VideoViewerActivity)activity).endHoldSpeed();
-                        if (dedicated) finishDedicated(activity,onBack);
-                        else if (allowBack(activity, activity)) onBack.run();
+                        if (allowBack(activity,surface,stroke)) onBack.run();
                     }return null;
                 });
                 recognizer=constructor.newInstance(activity,listener);break;
@@ -50,19 +49,34 @@ public final class MediaViewerBackGesture {
             }
         }catch(ReflectiveOperationException|RuntimeException error){recognizer=null;touch=null;}
     }
-    static void finishDedicated(Activity activity,Runnable close){
-        if (allowBack(activity, activity)) close.run();
+    static boolean enabled(android.content.Context context) {
+        return VideoViewerSettings.prefs(context).getBoolean(DOUBLE_BACK,false);
+    }
+    static boolean hasAssignedBack(Activity activity) {
+        SharedPreferences prefs=PreferenceManager.getDefaultSharedPreferences(activity);
+        return prefs.getBoolean("gesture",true) && prefs.getInt("gestureBack",0)!=0;
+    }
+    static void finishDedicated(Activity activity,Runnable close,long stroke){
+        if (allowBack(activity,activity,stroke)) close.run();
     }
 
     static boolean allowBack(android.content.Context context, Object surface) {
-        if (!VideoViewerSettings.prefs(context).getBoolean(DOUBLE_BACK, false)) {
+        return allowBack(context,surface,0);
+    }
+
+    static boolean allowBack(android.content.Context context,Object surface,long stroke) {
+        if (!enabled(context)) {
             ARMED.remove(surface);
+            LAST_STROKE.remove(surface);
             return true;
         }
         long now=android.os.SystemClock.uptimeMillis();
+        if (stroke != 0) {
+            Long last = LAST_STROKE.put(surface,stroke);
+            if (last != null && last == stroke) return false;
+        }
         Long previous = ARMED.get(surface);
-        if (previous != null && now - previous < 120) return false;
-        if (previous != null && now - previous <= 1000) {
+        if (previous != null && now - previous <= 1500) {
             ARMED.remove(surface);
             return true;
         }
@@ -80,6 +94,7 @@ public final class MediaViewerBackGesture {
     boolean returned(){return returned;}
     boolean active(){return recognizer!=null&&touch!=null;}
     boolean dispatch(MotionEvent event){
+        if(event.getActionMasked()==MotionEvent.ACTION_DOWN)stroke=event.getDownTime();
         if(active())try{touch.invoke(recognizer,event);}catch(ReflectiveOperationException|RuntimeException error){recognizer=null;touch=null;}
         return returned;
     }

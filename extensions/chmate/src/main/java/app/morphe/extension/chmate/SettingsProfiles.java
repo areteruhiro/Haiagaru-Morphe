@@ -43,15 +43,16 @@ public final class SettingsProfiles {
         numberKey(ThreadSpeech.RATE,50,200);defaultValue(ThreadSpeech.RATE,100);
         numberKey(ThreadSpeech.PITCH,50,200);defaultValue(ThreadSpeech.PITCH,100);
         booleanKey(PriorityThreadWords.ALWAYS);defaultValue(PriorityThreadWords.ALWAYS,true);
+        stringKey(SpeechDictionary.KEY);defaultValue(SpeechDictionary.KEY,"{}");
         stringKey(ThreadSpeech.ENGINE);defaultValue(ThreadSpeech.ENGINE,"");
         stringKey(VoicevoxRuntime.MODEL);defaultValue(VoicevoxRuntime.MODEL,"");
         numberKey(VoicevoxRuntime.STYLE,-1,20000);defaultValue(VoicevoxRuntime.STYLE,-1);
         stringKey(PriorityThreadWords.SCOPES);defaultValue(PriorityThreadWords.SCOPES,"{}");
         for(String key:new String[]{SiteMomentumSort.PRIORITY_ENABLED, NgIdLongPress.ENABLED, BackgroundPostingUi.PREVIEW,
-                HiddenNgMenu.HIDE_ANCHOR_NG, NativeUploadHistory.MULTI_HISTORY, VideoViewerSettings.HOLD_SPEED_LOCK, ThreadSpeech.ENABLED, ThreadSpeech.SCREEN_OFF, ThreadSpeech.FOLLOW}) {
+                HiddenNgMenu.HIDE_ANCHOR_NG, NativeUploadHistory.MULTI_HISTORY, VideoViewerSettings.HOLD_SPEED_LOCK, ThreadSpeech.ENABLED, ThreadSpeech.SCREEN_OFF, ThreadSpeech.FOLLOW, ThreadSpeech.FROM_READ}) {
             booleanKey(key);defaultValue(key,false);
         }
-        for(String key:new String[]{ThreadSpeech.URLS,ThreadSpeech.DATES,ThreadSpeech.LAUGHTER,ThreadSpeech.WHOLE,"archiveFitWidth"}) {
+        for(String key:new String[]{ThreadSpeech.URLS,ThreadSpeech.DATES,ThreadSpeech.LAUGHTER,ThreadSpeech.WHOLE,ThreadSpeech.SKIP_NAME,ThreadSpeech.BACKGROUND,"archiveFitWidth"}) {
             booleanKey(key);defaultValue(key,true);
         }
         numberKey("previewFileLimitMb",0,1024);defaultValue("previewFileLimitMb",0);

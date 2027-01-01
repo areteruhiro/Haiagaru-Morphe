@@ -591,7 +591,11 @@ public final class SiteBoardGateway {
         if(key==null)return null;start();return origin()+"/m/"+key+uri.getRawPath()+".jpg";
     }
     /** Copy/share conversion does not activate a disabled board or start the gateway. */
-    synchronized String originalUrl(String address){
+    String originalUrl(String address){
+        if(address==null||!(address.startsWith("http://127.0.0.1:")||address.startsWith("https://127.0.0.1:")))return address;
+        return originalLocalUrl(address);
+    }
+    private synchronized String originalLocalUrl(String address){
         try{URI uri=URI.create(address);if(!"127.0.0.1".equals(uri.getHost())||uri.getUserInfo()!=null||uri.getRawQuery()!=null||!("http".equals(uri.getScheme())||"https".equals(uri.getScheme())))return address;
             Matcher thread=RoutePatterns.OPEN_THREAD.matcher(uri.getRawPath());
             Matcher board=RoutePatterns.LOCAL_BOARD.matcher(uri.getRawPath());

@@ -520,14 +520,14 @@ public final class VideoViewerActivity extends HaiagaruComposeActivity {
         if(controls instanceof HaiagaruMediaController&&((HaiagaruMediaController)controls).containsControlTouch(x,y))return true;
         return toolbar != null && toolbar.contains(x,y);
     }
-    void performVideoGesture(String key) {
+    void performVideoGesture(String key,long stroke) {
         if(gifFallback!=null){
             if("gestureTop".equals(key)){gifFallback.seekTo(0);return;}
             if("gestureBottom".equals(key)){gifFallback.seekTo(Math.max(0,gifFallback.getDuration()-1));return;}
             if("gestureFullScreen".equals(key)){toggleControls();return;}
         }
         switch (key) {
-            case "gestureBack": MediaViewerBackGesture.finishDedicated(this,this::finish); break;
+            case "gestureBack": MediaViewerBackGesture.finishDedicated(this,this::finish,stroke); break;
             case "gestureCloseTab": finish(); break;
             case "gestureTop": if (prepared) seekAbsolute(0); break;
             case "gestureBottom": if (prepared) seekAbsolute(Math.max(0, video.getDuration() - 1)); break;

@@ -14,6 +14,7 @@ public final class VideoViewerGestures {
     private boolean tracking, intercepted;
     private boolean closed;
     private boolean cancelling;
+    private long stroke;
 
     // Replaced by the optional patch after fingerprinting the target APK.
     public static String recognizerClassName() { return ""; }
@@ -59,6 +60,7 @@ public final class VideoViewerGestures {
         try {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 tracking = false; intercepted = false;
+                stroke = event.getDownTime();
                 SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
                 if (!prefs.getBoolean("gesture", true)) return false;
                 int[] location = new int[2]; surface.getLocationOnScreen(location);
@@ -97,7 +99,7 @@ public final class VideoViewerGestures {
         String[] keys = {"gestureBack", "gestureForward", "gestureTop", "gestureBottom", "gestureRefresh",
                 "gestureFullScreen", "gestureSetting", "gestureCloseTab", NgEditGesture.KEY};
         for (String key : keys) if (prefs.getInt(key, 0) == code) {
-            activity.performVideoGesture(key); return;
+            activity.performVideoGesture(key,stroke); return;
         }
     }
 

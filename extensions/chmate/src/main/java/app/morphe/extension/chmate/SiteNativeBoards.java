@@ -5,6 +5,9 @@ import android.content.Context;import java.lang.reflect.*;import java.util.*;imp
 /** Adds real native BBS descriptors, so native BbsPreference/dialog/import/grouping remain in use. */
 public final class SiteNativeBoards {
  private static final Map<String,Object> MODELS=new HashMap<>();
+ private static final Map<Class<?>,Constructor<?>> PROVIDER_CTORS=new HashMap<>();
+ private static final Map<String,String> PROVIDER_FLAGS=new HashMap<>();
+ static { for(String kind:SiteBoardMenuProtocol.KINDS) PROVIDER_FLAGS.put(kind,SiteBoardGateway.siteFlag(kind)); }
  static String[] nativeImageAttachments(String[] original){
   if(original==null||original.length==0)return original;
   boolean candidate=false;for(String url:original)if(animanchImage(url)){candidate=true;break;}
@@ -161,13 +164,17 @@ public final class SiteNativeBoards {
  static synchronized Iterator<?> providers(Iterator<?> original,SiteBoardGateway gateway){
   ArrayList<Object> result=new ArrayList<>();original.forEachRemaining(result::add);if(result.isEmpty())return result.iterator();
   try{
-   Class<?> type=result.get(0).getClass();Constructor<?> ctor=null;
-   for(Constructor<?> c:type.getDeclaredConstructors()){Class<?>[] p=c.getParameterTypes();if(p.length==14&&p[0]==android.content.SharedPreferences.class&&p[6]==Pattern.class&&p[7]==Pattern.class){ctor=c;break;}}
-   if(ctor==null)throw new ReflectiveOperationException("Native BBS constructor changed");ctor.setAccessible(true);Class<?>[] params=ctor.getParameterTypes();
+   Class<?> type=result.get(0).getClass();Constructor<?> ctor=PROVIDER_CTORS.get(type);
+   if(ctor==null) {
+    for(Constructor<?> c:type.getDeclaredConstructors()){Class<?>[] p=c.getParameterTypes();if(p.length==14&&p[0]==android.content.SharedPreferences.class&&p[6]==Pattern.class&&p[7]==Pattern.class){ctor=c;break;}}
+    if(ctor==null)throw new ReflectiveOperationException("Native BBS constructor changed");
+    ctor.setAccessible(true);PROVIDER_CTORS.put(type,ctor);
+   }
+   Class<?>[] params=ctor.getParameterTypes();
    for(String kind:SiteBoardMenuProtocol.KINDS){
     // The native menu updater consumes this same registry. Keep unchecked
     // providers out of its board catalogue; Haiagaru settings can re-enable them.
-    if(!gateway.siteEnabled(kind))continue;
+    if(!gateway.prefs.getBoolean(PROVIDER_FLAGS.get(kind),false))continue;
     String address=gateway.siteMenuUrl(kind),name=SiteBoardMenuProtocol.title(kind),home=SiteBoardMenuProtocol.home(kind);Pattern pattern=gateway.sitePattern(kind);String signature=type.getName()+":"+kind+":"+address+":"+pattern.pattern();
     Object model=MODELS.get(signature);if(model==null){
      Object options=params[11].getDeclaredConstructor().newInstance();Object decoder=java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{params[12]},(proxy,method,args)->{

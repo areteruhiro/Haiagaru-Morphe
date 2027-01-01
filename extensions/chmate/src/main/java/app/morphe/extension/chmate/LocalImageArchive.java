@@ -48,10 +48,18 @@ public final class LocalImageArchive {
     private static String identity(String raw){
         if(raw==null)return "";
         String source=ImageVpnController.imageIdentity(originalUrl(raw));
-        try{source=SiteBoardGateway.get(context).originalUrl(source);}catch(Exception ignored){}
+        if(source.startsWith("http://127.0.0.1:")||source.startsWith("https://127.0.0.1:"))try{source=SiteBoardGateway.get(context).originalUrl(source);}catch(Exception ignored){}
         return source.replace("https://bbs.animanch.com/arc/img/","https://bbs.animanch.com/img/");
     }
-    private static String key(String raw){return PatrolImageRules.hash(identity(raw));}
+    private static final Map<String,String> KEYS=Collections.synchronizedMap(new LinkedHashMap<String,String>(128,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,String> entry){return size()>2048;}
+    });
+    private static String key(String raw){
+        // Ordinary remote URLs have stable identities. Relay URLs can be reassigned.
+        if(raw==null||raw.contains("127.0.0.1")||raw.contains("localhost"))return PatrolImageRules.hash(identity(raw));
+        String cached=KEYS.get(raw);if(cached!=null)return cached;
+        String key=PatrolImageRules.hash(identity(raw));KEYS.put(raw,key);return key;
+    }
     static String[] project(Object model,String[] original){
         if(original==null||context==null)return original;String[] result=original;
         if(enabled()&&original.length>0)ImgurAlbumAttachments.watchLocal(model);

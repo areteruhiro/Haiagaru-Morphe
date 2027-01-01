@@ -429,8 +429,13 @@ public final class ExtraQuickFilters {
     public static void register(Object fragment) {
         OWNERS.removeIf(ref -> ref.get()==null||ref.get()==fragment);
         OWNERS.add(new WeakReference<>(fragment));
-        try { Activity activity=(Activity)call(fragment,"getActivity",new Class<?>[0]);if(activity!=null)updateOptions(activity); }
-        catch(Exception ignored){}
+        try {
+            Activity activity=(Activity)call(fragment,"getActivity",new Class<?>[0]);
+            if(activity!=null) {
+                updateOptions(activity);
+                ThreadSpeech.prepareVisibleThread(activity,(View)call(fragment,"getView",new Class<?>[0]));
+            }
+        } catch(Exception ignored){}
     }
     private static final class State {
         Object rawSnapshot, appliedSnapshot;
@@ -988,18 +993,20 @@ public final class ExtraQuickFilters {
         if (target != null && !target.url.equals(NativeThreadContext.url(board, version, target.number))) return false;
         String thread = NativeThreadContext.url(board, version, 1);
         List<?> rows = speechRows(fragment, false);
-        List<String> text = new ArrayList<>();
+        List<ThreadSpeech.Post> text = new ArrayList<>();
         boolean whole = target != null || FeatureSwitches.prefs(activity).getBoolean(ThreadSpeech.WHOLE, true);
-        int start = target == null ? 1 : target.number;
+        int start = target != null ? target.number
+                : FeatureSwitches.prefs(activity).getBoolean(ThreadSpeech.FROM_READ,false)
+                        ? ReadingPosition.visibleFirstUnread(fragment) : 1;
         int last = 0;
         for (Object row : rows) if (response(row)) {
             int number = number(row);
             last = Math.max(last, number);
-            if (number >= start && (whole || text.isEmpty())) addSpeechLine(text, row);
+            addSpeechLine(text, row, number);
         }
         if (text.isEmpty()) return false;
         ThreadSpeech.Follow follow = thread == null ? null : new SpeechTail(fragment, version, thread, last);
-        ThreadSpeech.start(activity, text, follow);
+        ThreadSpeech.start(activity, text, follow, ThreadWatchRead.Location.from(board,version), start, whole);
         return true;
     }
 
@@ -1008,9 +1015,10 @@ public final class ExtraQuickFilters {
         return PopularReplies.fullList(field(a, legacy(a) ? "K" : middle(a) ? "J" : "o"));
     }
 
-    private static void addSpeechLine(List<String> text, Object row) throws Exception {
-        String raw = (String) field(row, legacyResponse(row) ? "c" : middleResponse(row) ? "d" : "h");
-        if (raw != null) text.add(android.text.Html.fromHtml(raw).toString());
+    private static void addSpeechLine(List<ThreadSpeech.Post> text, Object row, int number) throws Exception {
+        boolean middle = middleResponse(row);
+        String raw = (String) field(row, legacyResponse(row) ? "c" : middle ? "d" : "h");
+        if (raw != null) text.add(new ThreadSpeech.Post(number,(String)field(row,middle ? "m" : "n"),raw));
     }
 
     private static final class SpeechTail implements ThreadSpeech.Follow {
@@ -1025,7 +1033,7 @@ public final class ExtraQuickFilters {
             this.last = last;
         }
 
-        @Override public List<String> refresh() throws Exception {
+        @Override public List<ThreadSpeech.Post> refresh() throws Exception {
             Object fragment = reader.get();
             if (fragment == null || call(fragment,"getView",new Class<?>[0]) == null
                     || !thread.equals(NativeThreadContext.url(NativeThreadContext.board(fragment,version),version,1)))
@@ -1039,13 +1047,13 @@ public final class ExtraQuickFilters {
                 first--;
             }
             if (first == rows.size()) return Collections.emptyList();
-            List<String> text = new ArrayList<>();
+            List<ThreadSpeech.Post> text = new ArrayList<>();
             for (int index = first; index < rows.size(); index++) {
                 Object row = rows.get(index);
                 if (!response(row)) continue;
                 int number = number(row);
                 if (number <= last) continue;
-                addSpeechLine(text, row);
+                addSpeechLine(text, row, number);
                 last = number;
             }
             return text;

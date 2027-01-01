@@ -39,3 +39,5 @@
 # Realm reads only imported backup copies; JNI requires the original binding shape.
 -keep class io.realm.internal.** { *; }
 -keep class io.realm.log.** { *; }
+
+-keep class app.morphe.extension.chmate.NativeReadPause { public static void begin(); public static void end(); public static void defer(java.lang.Object, java.lang.Object); }

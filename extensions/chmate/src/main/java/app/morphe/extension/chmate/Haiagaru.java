@@ -771,7 +771,7 @@ public final class Haiagaru {
         if(itemId==ThreadWatch.ACTION){ThreadWatch.show(fragment);return true;}
         if (itemId == ThreadSpeech.TOOLBAR) {
             Activity activity = toolbarActivity(fragment);
-            if (activity != null) ExtraQuickFilters.speakCurrentThread(activity, fragment);
+            if (activity != null) ThreadSpeech.toolbar(activity,fragment);
             return true;
         }
         if (itemId == ToolbarIcons.AUTO_NG_EXCLUSIONS) {
@@ -971,7 +971,7 @@ public final class Haiagaru {
     }
 
     /** Board badges prefer MemReadCountManager over the persisted read_count. */
-    private static void refreshMarkedReadMemory(Activity activity, List<ReadSnapshot> rows) throws Exception {
+    private static void refreshMarkedReadMemory(Context activity, List<ReadSnapshot> rows) throws Exception {
             String version = chMateVersion();
             Object manager;
             String boardsName;
@@ -1003,6 +1003,15 @@ public final class Haiagaru {
                                 .invoke(board, row.created, row.count);
                     }
                 }
+    }
+
+    static void publishSpeechRead(Context context, long key, String board, long created, int count) {
+        try {
+            refreshMarkedReadMemory(context, java.util.Collections.singletonList(new ReadSnapshot(board,created,count)));
+        } catch (Exception error) { android.util.Log.d("Haiagaru","Speech read-count cache unavailable",error); }
+        try {
+            notifyMarkedThreadsRead(java.util.Collections.singletonList(new long[]{key,count}));
+        } catch (Exception error) { android.util.Log.d("Haiagaru","Speech read-count event unavailable",error); }
     }
 
     /** Mirror ChMate's ThreadChanged event after the direct database update. */

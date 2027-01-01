@@ -175,8 +175,28 @@ public final class LegacyAutoReload {
     }
 
     public static boolean enabled242() {
-        return Haiagaru.legacyAutoReloadEnabled()
-                || Haiagaru.autoReloadOption(SOUND) || Haiagaru.autoReloadOption(NO_FOLLOW);
+        return Haiagaru.legacyAutoReloadEnabled();
+    }
+
+    /** The native controller remains running so its controls stay visible. */
+    public static boolean nativeFollow(boolean original) {
+        return original && !nativeKeepPosition();
+    }
+    private static boolean nativeKeepPosition() {
+        return !Haiagaru.legacyAutoReloadEnabled() && Haiagaru.autoReloadOption(NO_FOLLOW);
+    }
+    public static boolean allowNativeInitialScroll() { return !nativeKeepPosition(); }
+    public static boolean nativeLayoutScroll(Object fragment,boolean original) {
+        return original && !(nativeKeepPosition() && nativeRunning(fragment));
+    }
+    private static boolean nativeRunning(Object fragment) {
+        try {
+            Object flow=field(model242(fragment),"t");
+            Object state=method(flow.getClass(),"d").invoke(flow);
+            if(state==null)return false;
+            String name=state.getClass().getName();
+            return name.equals("o.zzaef$RemoteActionCompatParcelizer") || name.equals("o.zzaef$IconCompatParcelizer");
+        } catch(Exception unavailable) { return false; }
     }
 
     public static int intervalSeconds() { return Haiagaru.autoReloadIntervalSeconds(); }
@@ -338,7 +358,17 @@ public final class LegacyAutoReload {
                 || kind.equals("o.zzacz$read") || kind.equals("o.zzacz$write"))
             LAST_COMPLETIONS.put(fragment, SystemClock.elapsedRealtime());
         Session session = SESSIONS.get(fragment);
-        if (session == null) return;
+        if (session == null) {
+            if (kind.equals("o.zzacz$r8lambdawJ5MHcSJed_CjC7r4OWD0UxyJsQ")
+                    && !Haiagaru.legacyAutoReloadEnabled() && Haiagaru.autoReloadOption(SOUND)
+                    && !Boolean.TRUE.equals(readCacheFlag(event)) && nativeRunning(fragment)) {
+                try {
+                    View view=(View)field(fragment,"n");
+                    if(view!=null) playNativeSound(view.getContext());
+                } catch(Exception unavailable) { Log.w("HaiagaruAutoReload","Native sound unavailable",unavailable); }
+            }
+            return;
+        }
         if (kind.equals(session.startEvent)) {
             session.timing.loading();
             session.loadingSince = SystemClock.elapsedRealtime();
@@ -355,6 +385,15 @@ public final class LegacyAutoReload {
         } else if (kind.equals(session.finishedEvent) || kind.equals(session.invalidEvent)) {
             stop(fragment);
         }
+    }
+
+    private static void playNativeSound(Context context) {
+        AudioManager audio=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
+        if(audio==null||audio.getRingerMode()!=AudioManager.RINGER_MODE_NORMAL)return;
+        String saved=SettingsProfiles.prefs(context).getString(SOUND_URI,"");
+        Uri uri=saved==null||saved.isEmpty()?RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION):Uri.parse(saved);
+        Ringtone ringtone=RingtoneManager.getRingtone(context,uri);
+        if(ringtone!=null)ringtone.play();
     }
 
     private static Object readCacheFlag(Object event) {

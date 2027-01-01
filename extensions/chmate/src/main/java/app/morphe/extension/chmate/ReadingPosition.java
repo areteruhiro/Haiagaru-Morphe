@@ -120,6 +120,36 @@ public final class ReadingPosition {
         }
     }
 
+    static int visibleFirstUnread(Object fragment) {
+        try {
+            View root=(View)call(fragment,"getView",new Class<?>[0]);
+            View list=FilterPosition.findListForBinding(root);
+            if (!(list instanceof ViewGroup)) return 0;
+            ViewGroup group=(ViewGroup) list;
+            Object adapter=call(list,"getAdapter",new Class<?>[0]);
+            if (adapter==null) return 0;
+            Method item=list instanceof ListView?adapter.getClass().getMethod("getItem",int.class):FilterPosition.findItem(adapter);
+            item.setAccessible(true);
+            int count=((Number)call(adapter,list instanceof ListView?"getCount":"getItemCount",new Class<?>[0])).intValue();
+            for (int index=0;index<group.getChildCount();index++) {
+                View child=group.getChildAt(index);
+                if (!markerText(child,"ここまで読んだ")) continue;
+                int row=list instanceof ListView?((ListView)list).getPositionForView(child)
+                        :((Number)call(list,"getChildAdapterPosition",new Class<?>[]{View.class},child)).intValue();
+                if (row<0 || row>=count || response(item.invoke(adapter,row))!=null) continue;
+                for (int next=row+1;next<count;next++) {
+                    Object post=response(item.invoke(adapter,next));
+                    if (post!=null) return number(post);
+                }
+                for (int previous=row-1;previous>=0;previous--) {
+                    Object post=response(item.invoke(adapter,previous));
+                    if (post!=null) return number(post)+1;
+                }
+            }
+        } catch (Exception unavailable) { /* Use the native bookmark when the marker is offscreen. */ }
+        return 0;
+    }
+
     static boolean markerText(View view, String marker) {
         if (view.getVisibility() != View.VISIBLE) return false;
         if (view instanceof TextView) {
