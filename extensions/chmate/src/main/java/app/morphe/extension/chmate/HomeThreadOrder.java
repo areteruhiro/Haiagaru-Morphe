@@ -284,16 +284,23 @@ public final class HomeThreadOrder {
             Map<String,Integer> inherited=ranks(mode);
             ArrayList<Object> result=new ArrayList<>();ArrayList<Object> group=new ArrayList<>();
             Comparator<Object> order=Comparator.comparingInt(row->inherited.getOrDefault(keys.key(row),Integer.MAX_VALUE));
+            boolean boardSections=false;
             for(Object row:source){
                 String id=keys.key(row);
                 if(id==null||isBoard(id)){
+                    if (!boardSections && boardDivider(row,id)) boardSections=true;
                     if(!inherited.isEmpty())group.sort(order);
                     result.addAll(group);group.clear();result.add(row);
                 }
                 else group.add(row);
             }
             if(!inherited.isEmpty())group.sort(order);
-            result.addAll(group);return result;
+            result.addAll(group);
+            if (boardSections && respectFolds) {
+                expandedForDisplay.set(result);
+                return refold(result,mode);
+            }
+            return result;
         }
         source = uniqueRows(source, keys);
         // Search results are handled at the HOME projection boundary. Do not walk

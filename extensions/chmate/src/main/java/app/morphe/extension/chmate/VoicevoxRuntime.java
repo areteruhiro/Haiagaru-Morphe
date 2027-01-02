@@ -14,8 +14,9 @@ import java.io.*;
 import java.net.*;
 import java.security.MessageDigest;
 import java.util.*;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.*;
 
 /** Official VOICEVOX CORE, ONNX Runtime and VVM assets, installed on demand. */
@@ -26,7 +27,15 @@ final class VoicevoxRuntime {
     private static final String BASE = "https://github.com/";
     private static final long CORE_BYTES = 25367032L, DICT_BYTES = 23646843L;
     private static final String DICT = "open_jtalk_dic_utf_8-1.11";
-    private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    static final String KEEP_MODEL_SECONDS = "threadSpeechVoicevoxKeepModelSeconds";
+    static final int DEFAULT_KEEP_MODEL_SECONDS = 30;
+    static final int MAX_KEEP_MODEL_SECONDS = 900;
+    private static final ScheduledThreadPoolExecutor WORK = new ScheduledThreadPoolExecutor(1);
+    static { WORK.setRemoveOnCancelPolicy(true); }
+    private static final Object MODEL_LIFETIME = new Object();
+    private static ScheduledFuture<?> pendingRelease;
+    private static int modelUsers, releaseGeneration;
+    private static boolean memoryCallbacksRegistered;
     private static volatile int warmGeneration;
     private static volatile boolean warming;
     private static DexClassLoader loader;
@@ -38,6 +47,7 @@ final class VoicevoxRuntime {
     private final ArrayDeque<Clip> queue = new ArrayDeque<>();
     private Clip active;
     private boolean paused;
+    private boolean holdingModel;
 
     private final class Clip {
         final String text, key, model;
@@ -57,6 +67,80 @@ final class VoicevoxRuntime {
     }
 
     VoicevoxRuntime(Context context) { app = context.getApplicationContext(); }
+
+    static int keepModelSeconds(android.content.SharedPreferences prefs) {
+        return Math.max(0,Math.min(MAX_KEEP_MODEL_SECONDS,
+                prefs.getInt(KEEP_MODEL_SECONDS,DEFAULT_KEEP_MODEL_SECONDS)));
+    }
+
+    private static void registerMemoryCallbacks(Context app) {
+        synchronized (MODEL_LIFETIME) {
+            if (memoryCallbacksRegistered) return;
+            app.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+                @Override public void onConfigurationChanged(android.content.res.Configuration config) {}
+                @Override public void onLowMemory() { releaseIdleModelUnderPressure(); }
+                @Override public void onTrimMemory(int level) {
+                    if (level==TRIM_MEMORY_RUNNING_LOW || level==TRIM_MEMORY_RUNNING_CRITICAL
+                            || level>=TRIM_MEMORY_MODERATE) releaseIdleModelUnderPressure();
+                }
+            });
+            memoryCallbacksRegistered=true;
+        }
+    }
+
+    private static void releaseIdleModelUnderPressure() {
+        synchronized (MODEL_LIFETIME) {
+            if (modelUsers!=0) return;
+            warmGeneration++;
+            scheduleModelRelease(0);
+        }
+    }
+
+    static void applyKeepModelSetting(Context context) {
+        scheduleModelRelease(keepModelSeconds(FeatureSwitches.prefs(context)));
+    }
+
+    private static void cancelReleaseLocked() {
+        releaseGeneration++;
+        if (pendingRelease!=null) pendingRelease.cancel(false);
+        pendingRelease=null;
+    }
+
+    private static void scheduleModelRelease(int seconds) {
+        synchronized (MODEL_LIFETIME) {
+            if (modelUsers!=0) return;
+            cancelReleaseLocked();
+            int generation=releaseGeneration;
+            pendingRelease=WORK.schedule(()->{
+                synchronized (MODEL_LIFETIME) {
+                    if (modelUsers!=0 || generation!=releaseGeneration) return;
+                    pendingRelease=null;
+                }
+                releaseModel();
+            },seconds,TimeUnit.SECONDS);
+        }
+    }
+
+    private void useModel() {
+        registerMemoryCallbacks(app);
+        synchronized (MODEL_LIFETIME) {
+            warmGeneration++;
+            cancelReleaseLocked();
+            if (!holdingModel) {
+                holdingModel=true;
+                modelUsers++;
+            }
+        }
+    }
+
+    private void idleModel() {
+        synchronized (MODEL_LIFETIME) {
+            if (!holdingModel) return;
+            holdingModel=false;
+            modelUsers--;
+            applyKeepModelSetting(app);
+        }
+    }
     static boolean supported() {
         return Build.VERSION.SDK_INT >= 26 && android.os.Process.is64Bit()
                 && (Build.SUPPORTED_64_BIT_ABIS.length > 0)
@@ -294,9 +378,15 @@ final class VoicevoxRuntime {
     static void warm(Context context) {
         if (warming || !selected(context)) return;
         Context app=context.getApplicationContext();
+        registerMemoryCallbacks(app);
         String model=FeatureSwitches.prefs(app).getString(MODEL,"");
-        int ticket=++warmGeneration;
-        warming=true;
+        int ticket;
+        synchronized (MODEL_LIFETIME) {
+            if (warming || modelUsers!=0) return;
+            ticket=++warmGeneration;
+            warming=true;
+            cancelReleaseLocked();
+        }
         WORK.execute(() -> {
             int priority=android.os.Process.getThreadPriority(android.os.Process.myTid());
             try {
@@ -308,11 +398,9 @@ final class VoicevoxRuntime {
             } finally {
                 android.os.Process.setThreadPriority(priority);
                 warming=false;
+                if (ticket==warmGeneration) applyKeepModelSetting(app);
             }
         });
-        new Handler(Looper.getMainLooper()).postDelayed(() -> WORK.execute(() -> {
-            if (ticket==warmGeneration) releaseModel();
-        }),30000);
     }
 
     private String synthesisKey(String text) {
@@ -340,7 +428,7 @@ final class VoicevoxRuntime {
     }
 
     void play(String text, Runnable done, Runnable failed) {
-        warmGeneration++;
+        useModel();
         paused=false;
         if (active!=null) release(active);
         Clip clip=queue.peekFirst();
@@ -398,6 +486,7 @@ final class VoicevoxRuntime {
                 active=null;
                 release(clip);
                 done.run();
+                if(active==null)idleModel();
             });
             player.setOnErrorListener((p,w,e) -> { fail(clip); return true; });
             player.setOnPreparedListener(p -> {
@@ -437,7 +526,6 @@ final class VoicevoxRuntime {
     }
     void close() {
         stop();
-        WORK.execute(VoicevoxRuntime::releaseModel);
     }
     private static void releaseModel() {
         try {
@@ -452,6 +540,7 @@ final class VoicevoxRuntime {
         paused=false;
         if (active!=null) { release(active); active=null; }
         clearQueue();
+        idleModel();
     }
     private void clearQueue() {
         while (!queue.isEmpty()) release(queue.removeFirst());

@@ -2,6 +2,8 @@ package app.morphe.patches.chmate
 
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
@@ -118,5 +120,56 @@ internal fun BytecodePatchContext.patchSiteNativeBoards(version: String) {
     }else settings.methods.add(MutableMethod(ImmutableMethod(settings.type,"onResume",emptyList(),"V",0x1,emptySet(),emptySet(),ImmutableMethodImplementation(1,emptyList(),emptyList(),emptyList()))).apply{
         addInstructions(0,"invoke-super {p0}, ${settings.superclass}->onResume()V\n$refreshCall\nreturn-void")
     })
+    // Only native list fragments notify the Reddit route after they become visible.
+    val boardFragment = mutableClassDefBy(if(old) "Lo/r8lambdaGCnF6WpW_bFarRe7yCX2B6KzQ;" else if(middle) "Lo/Yhp5;" else "Ljp/syoboi/a2chMate/ui/threadlist/ThreadListFragment;")
+    val itemClick = boardFragment.methods.single {
+        when {
+            old -> it.name == "Wx_" && it.parameterTypes == listOf("Landroid/widget/ListView;", "Landroid/view/View;", "I", "J")
+            middle -> it.name == "a" && it.parameterTypes == listOf("Landroid/widget/ListView;", "Landroid/view/View;", "I", "J") && it.returnType == "V"
+            else -> it.name == "d" && it.parameterTypes == listOf(boardFragment.type, "Lo/zzavp;") && it.returnType == "V"
+        }
+    }
+    val clickCode = itemClick.implementation!!.instructions.toList()
+    val index: Int
+    val fragmentRegister: String
+    val address: Int
+    val consumed: Int
+    if (old || middle) {
+        val urlCall = clickCode.indices.single {
+            (clickCode[it] as? ReferenceInstruction)?.reference.toString() ==
+                "${url.type}->b(J)Ljava/lang/String;"
+        }
+        check(clickCode[urlCall + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
+        index = urlCall + 2
+        address = (clickCode[urlCall + 1] as OneRegisterInstruction).registerA
+        fragmentRegister = if (old) "p0" else "v0"
+        consumed = if (old) 2 else 6
+    } else {
+        index = clickCode.indices.single {
+            (clickCode[it] as? ReferenceInstruction)?.reference.toString() ==
+                "Lo/TTRewardVideoActivity1;->a(Landroid/app/Activity;Landroidx/fragment/app/Fragment;IJLjava/lang/String;ZII)V"
+        }
+        address = 6
+        fragmentRegister = "p0"
+        consumed = 0
+    }
+    itemClick.addInstructionsWithLabels(index, """
+        invoke-static {$fragmentRegister, v$address}, Lapp/morphe/extension/chmate/RedditIntegration;->openDirectoryLink(Ljava/lang/Object;Ljava/lang/String;)Z
+        move-result v$consumed
+        if-eqz v$consumed, :standard
+        return-void
+    """.trimIndent(), ExternalLabel("standard", clickCode[index]))
+    val responseFragment = mutableClassDefBy(if(old) "Lo/pa;" else "Ljp/syoboi/a2chMate/ui/reslist/ResListFragment;")
+    listOf(boardFragment to "boardResumed", responseFragment to "threadResumed").forEach { (fragment, hookName) ->
+        val resumeMethod = fragment.methods.singleOrNull { it.name == "onResume" && it.parameterTypes.isEmpty() && it.returnType == "V" }
+        val call = "invoke-static/range {p0 .. p0}, Lapp/morphe/extension/chmate/RedditIntegration;->$hookName(Ljava/lang/Object;)V"
+        if(resumeMethod != null) {
+            resumeMethod.implementation!!.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }.map { it.index }.asReversed().forEach { resumeMethod.addInstructions(it, call) }
+        } else {
+            fragment.methods.add(MutableMethod(ImmutableMethod(fragment.type,"onResume",emptyList(),"V",0x1,emptySet(),emptySet(),ImmutableMethodImplementation(1,emptyList(),emptyList(),emptyList()))).apply {
+                addInstructions(0,"invoke-super {p0}, ${fragment.superclass}->onResume()V\n$call\nreturn-void")
+            })
+        }
+    }
     println("Native additional boards: $version typed provider iteration + native settings refresh; no class scan")
 }

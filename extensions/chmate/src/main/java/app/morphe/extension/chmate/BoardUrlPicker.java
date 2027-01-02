@@ -93,6 +93,7 @@ public final class BoardUrlPicker {
     }
     static Intent destination(Context c,String url,boolean custom){
         String address=validUrl(url);
+        if(RedditProtocol.webUrl(address)!=null&&RedditIntegration.enabled(c))return new Intent(Intent.ACTION_VIEW,Uri.parse(address)).setClass(c,OpenUrlActivity.class);
         String local=SiteNativeBoards.localUrl(address);if(local!=null)address=local;
         Uri uri=OpenUrlActivity.normalizeEdge(Uri.parse(address));
         Intent intent=new Intent(Intent.ACTION_VIEW,uri);

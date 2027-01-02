@@ -89,14 +89,14 @@ public final class DeleteReadThreads {
         }
     }
 
-    private static Object fragmentManager(Activity activity) throws Exception {
+    static Object fragmentManager(Activity activity) throws ReflectiveOperationException {
         ClassLoader loader = activity.getClass().getClassLoader();
         Class<?> owner = Class.forName("androidx.fragment.app.FragmentActivity", false, loader);
         Class<?> result = Class.forName("androidx.fragment.app.FragmentManager", false, loader);
         return noArgMethod(owner, "getSupportFragmentManager", result).invoke(activity);
     }
 
-    private static Method fragmentsMethod(Object manager) throws Exception {
+    static Method fragmentsMethod(Object manager) throws ReflectiveOperationException {
         Class<?> owner = Class.forName("androidx.fragment.app.FragmentManager", false,
                 manager.getClass().getClassLoader());
         return noArgMethod(owner, "getFragments", List.class);
@@ -107,7 +107,7 @@ public final class DeleteReadThreads {
      * activity method or an arbitrary list field (which may contain back-stack tabs).
      * An ambiguous/changed API fails closed before any deletion confirmation.
      */
-    private static Method noArgMethod(Class<?> owner, String name, Class<?> result) throws Exception {
+    private static Method noArgMethod(Class<?> owner, String name, Class<?> result) throws NoSuchMethodException {
         try {
             Method named = owner.getMethod(name);
             if (named.getReturnType() == result && !Modifier.isStatic(named.getModifiers())) return named;

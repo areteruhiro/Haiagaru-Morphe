@@ -50,7 +50,13 @@ public final class MediaViewerBackGesture {
         }catch(ReflectiveOperationException|RuntimeException error){recognizer=null;touch=null;}
     }
     static boolean enabled(android.content.Context context) {
-        return VideoViewerSettings.prefs(context).getBoolean(DOUBLE_BACK,false);
+        Activity activity=NativeToolTabs.activity(context);
+        if(activity==null)return false;
+        String type=activity.getClass().getName();
+        boolean viewer=activity instanceof VideoViewerActivity||activity instanceof GifViewerActivity
+                ||activity instanceof YouTubeViewerActivity
+                ||"jp.syoboi.a2chMate.activity.ImagesViewer2Activity".equals(type);
+        return viewer&&VideoViewerSettings.prefs(activity).getBoolean(DOUBLE_BACK,false);
     }
     static boolean hasAssignedBack(Activity activity) {
         SharedPreferences prefs=PreferenceManager.getDefaultSharedPreferences(activity);

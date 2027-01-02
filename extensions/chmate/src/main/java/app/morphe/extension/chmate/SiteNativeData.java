@@ -28,6 +28,7 @@ final class SiteNativeData {
         StringBuilder out=new StringBuilder();
         for(SiteBoardProtocol.Entry e:page.entries){
             Document doc=Jsoup.parseBodyFragment(e.body);doc.outputSettings().prettyPrint(false);
+            if(board.kind.equals(RedditProtocol.KIND))redditWhitespace(doc.body());
             for(Element a:doc.select("a[href]")){String target=links.apply(a.attr("href"));if(target!=null)a.attr("href",target);}
             // ChMate's DAT renderer handles <br>, but discards HTML paragraph boundaries.
             if(board.kind.equals("animanch"))animanchParagraphs(doc.body());
@@ -36,6 +37,10 @@ final class SiteNativeData {
             }
             String body=doc.body().html().replace("\r\n","<br>").replace("\r","<br>").replace("\n","<br>");
             if(board.kind.equals("animanch"))body=body.trim();
+            if(board.kind.equals(RedditProtocol.KIND)){
+                body=body.replaceAll("(?i)(?:<br\\s*/?>(?:\\s|&nbsp;)*){2,}","<br>")
+                        .replaceAll("(?i)^(?:\\s|&nbsp;|<br\\s*/?>)+|(?:\\s|&nbsp;|<br\\s*/?>)+$","").trim();
+            }
             Matcher matches=DAT_REFERENCE.matcher(body);StringBuffer fixed=new StringBuffer();
             while(matches.find()){
                 Integer begin=numbers.get(matches.group(1)),end=matches.group(2)==null?null:numbers.get(matches.group(2));
@@ -44,13 +49,23 @@ final class SiteNativeData {
             }matches.appendTail(fixed);body=fixed.toString();
             for(String image:e.media){String target=media.apply(image);if(target!=null){
                 boolean animanch=board.kind.equals("animanch");
-                if(!animanch||!body.isEmpty()&&!body.endsWith("<br>"))body+="<br>";
+                if(board.kind.equals(RedditProtocol.KIND)){
+                    if(!body.isEmpty()&&!body.endsWith("<br>"))body+="<br>";
+                }else if(!animanch||!body.isEmpty()&&!body.endsWith("<br>"))body+="<br>";
                 body+="<a href=\""+Entities.escape(target)+"\">"+Entities.escape(animanch?image:target)+"</a>";
             }}
             String date=e.date;if(!board.kind.equals("animanch"))date+=" No."+e.original;
             out.append(header(e.name)).append("<><>").append(header(date)).append("<>").append(body).append("<>");
             if(numbers.get(e.original)==1)out.append(header(page.title));out.append('\n');
         }return wire(out.toString());
+    }
+    private static void redditWhitespace(Element root){
+        for(Element parent:root.getAllElements()){
+            boolean pre=false;
+            for(Element e=parent;e!=null;e=e.parent())if(e.normalName().equals("pre")){pre=true;break;}
+            if(pre)continue;
+            for(TextNode node:parent.textNodes())node.text(node.getWholeText().replaceAll("[\\t\\r\\n\\f ]+"," "));
+        }
     }
     private static Node adjacent(Node node,boolean next){
         for(Node sibling=next?node.nextSibling():node.previousSibling();sibling!=null;sibling=next?sibling.nextSibling():sibling.previousSibling())

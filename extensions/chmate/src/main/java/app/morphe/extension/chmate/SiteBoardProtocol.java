@@ -18,6 +18,7 @@ final class SiteBoardProtocol {
         }
         String threadUrl(String id){
             if(!THREAD_NUMBER.matcher(id).matches())throw new IllegalArgumentException("Invalid thread");
+            if(kind.equals(RedditProtocol.KIND))return RedditProtocol.threadUrl(this,id);
             if(kind.equals("animanch"))return AnimanchProtocol.ORIGIN+"/board/"+id+"/";
             if(kind.equals("2ch2"))return "https://"+host+"/test/read.cgi/"+path+"/"+id+"/i";
             if(kind.equals("futaba"))return url+"res/"+id+".htm";
@@ -39,6 +40,7 @@ final class SiteBoardProtocol {
     private static final Pattern FORMATTED_COUNT = Pattern.compile("(?:[0-9]{1,6}|[0-9]{1,3}(?:,[0-9]{3}){1,2})");
     private static final Pattern BAKUSAI_COUNT = Pattern.compile("[0-9]{1,5}");
     private static final Pattern BAKUSAI_TITLE_COUNT = Pattern.compile("[｜|]([0-9]{1,5}|[0-9]{1,3}(?:,[0-9]{3})+)[ ]*レス[｜|]");
+    private static final Pattern BAKUSAI_NEWS_RANK_TAB = Pattern.compile("tab([0-9]{1,6})");
     private static final Pattern BAKUSAI_REPLY_DESKTOP = Pattern.compile("res([1-9][0-9]{0,5})");
     private static final Pattern BAKUSAI_REPLY_MOBILE = Pattern.compile("res([1-9][0-9]{0,5})_block");
     private static final Pattern FUTABA_REPLY_NUMBER = Pattern.compile("No\\.([1-9][0-9]{0,11})");
@@ -48,7 +50,7 @@ final class SiteBoardProtocol {
     private static final Pattern FUTABA_MIRROR_DAT = Pattern.compile("/(img|may)/b/dat/([1-9][0-9]{0,11})\\.dat");
     private static final Pattern FUTABA_MIRROR_READ = Pattern.compile("/test/read\\.cgi/(img|may)/b/([1-9][0-9]{0,11})(?:/[0-9ln-]*)?");
     private static final Pattern FUTABA_PATH = Pattern.compile("/([a-zA-Z0-9_-]+)/(?:futaba\\.(?:htm|php)|res/([1-9][0-9]{0,11})\\.htm)?");
-    private static final Pattern BAKUSAI_PATH = Pattern.compile("/thr_(?:tl|res)/(acode=[0-9]{1,3}/ctgid=[0-9]{1,6}/bid=[0-9]{1,8}/)(?:tid=([1-9][0-9]{0,11})/)?(?:p=[1-9][0-9]{0,2}/)?(?:tp=[0-9]+/)?");
+    private static final Pattern BAKUSAI_PATH = Pattern.compile("/thr_(?:tl|res)/(acode=[0-9]{1,3}/ctgid=[0-9]{1,6}/bid=[0-9]{1,8}/)(?:tid=([1-9][0-9]{0,11})/)?(?:ttgid=[0-9]{1,8}/)?(?:p=[1-9][0-9]{0,2}/)?(?:tp=[0-9]+/)?");
     private static final Pattern FUTABA_HOST = Pattern.compile("[a-z0-9-]+\\.2chan\\.net");
     private static final Pattern ANIMANCH_CATEGORY = Pattern.compile("/category[1-9][0-9]{0,3}/");
 
@@ -79,8 +81,10 @@ final class SiteBoardProtocol {
     }
 
     static Board address(String raw)throws IOException{
+        if (RedditDirectory.URL.equals(raw.trim())) return RedditDirectory.board();
         try{
             URI u=URI.create(raw.trim());String host=u.getHost(),path=u.getRawPath();
+            if(RedditProtocol.host(host))return RedditProtocol.address(raw);
             String tanukiBoard=TanukiProtocol.boardForHost(host);
             if(tanukiBoard!=null&&u.getUserInfo()==null&&u.getPort()==-1
                     &&("http".equalsIgnoreCase(u.getScheme())||"https".equalsIgnoreCase(u.getScheme()))){
@@ -129,6 +133,13 @@ final class SiteBoardProtocol {
             }
             if(host.equals("bakusai.com")&&u.getRawQuery()==null){
                 if(path.equals("/yamibaito/"))return new Board("bakusai","https://bakusai.com/yamibaito/",host,"yamibaito/",null);
+                Matcher ranking=Pattern.compile("/(thr_newreslist|news_rankall)/acode=([0-9]{1,3})/").matcher(path);
+                if(ranking.matches()){
+                    boolean news=ranking.group(1).equals("news_rankall");String tab="",fragment="";
+                    if(news&&u.getRawFragment()!=null){Matcher selected=BAKUSAI_NEWS_RANK_TAB.matcher(u.getRawFragment());if(selected.matches()){tab="tab="+selected.group(1)+"/";fragment="#tab"+selected.group(1);}}
+                    return new Board("bakusai","https://bakusai.com"+path+fragment,host,
+                            (news?"newsrank=":"newres=")+ranking.group(2)+"/"+tab,null);
+                }
                 Matcher m=BAKUSAI_PATH.matcher(path);
                 if(!m.matches())throw new IllegalArgumentException();
                 return new Board("bakusai","https://bakusai.com/thr_tl/"+m.group(1),host,m.group(1),m.group(2));
@@ -191,6 +202,7 @@ final class SiteBoardProtocol {
     private static final Safelist SAFE=new Safelist().addTags("a","br","b","strong","i","em","s","del","blockquote","p","span")
             .addAttributes("a","href").addProtocols("a","href","http","https");
     static List<Topic> topics(Board board,String html)throws IOException{
+        if(board.kind.equals(RedditProtocol.KIND))return RedditProtocol.topics(board,html);
         if(board.kind.equals(TanukiProtocol.KIND))return TanukiProtocol.topics(board,html);
         if(board.kind.equals("2ch2"))return twoch2Topics(html);
         if(board.kind.equals("animanch")){
@@ -276,6 +288,7 @@ final class SiteBoardProtocol {
         Matcher match=OFFER_COUNT.matcher(tail.toString().replace('\u00a0',' ').trim());return match.matches()?match.group(1):null;
     }
     static ThreadPage thread(Board board,String id,String html)throws IOException{
+        if(board.kind.equals(RedditProtocol.KIND))return RedditProtocol.thread(board,id,html);
         if(board.kind.equals("animanch")){
             AnimanchProtocol.Page page=AnimanchProtocol.thread(html,board.threadUrl(id));ArrayList<Entry> entries=new ArrayList<>();
             for(AnimanchProtocol.Reply r:page.replies)entries.add(new Entry(Integer.toString(r.number),r.name,r.date,r.html,r.images));
@@ -435,11 +448,13 @@ final class SiteBoardProtocol {
         return null;
     }
     private static String bakusaiBoardPath(Board board) {
+        if(BakusaiNewReplies.isBoard(board))return board.path;
         return board.path.substring(board.path.indexOf('/') + 1);
     }
     static boolean sameBoard(Board board,Board other){
         if(!board.kind.equals(other.kind))return false;
         if(board.url.equals(other.url))return true;
+        if(BakusaiNewReplies.isBoard(board)||BakusaiNewReplies.isBoard(other))return false;
         // Bakusai regional paths can refer to the same ctgid/bid board.
         return board.kind.equals("bakusai") && bakusaiBoardPath(board).equals(bakusaiBoardPath(other));
     }

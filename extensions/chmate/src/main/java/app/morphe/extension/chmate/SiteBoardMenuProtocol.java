@@ -4,18 +4,46 @@ import java.io.IOException;import java.util.*;import org.json.*;import org.jsoup
 
 /** Public board menus only; no posts or executable site code are retained. */
 final class SiteBoardMenuProtocol {
- static final String[] KINDS={"edge","kenmo","bakusai","futaba","animanch",TanukiProtocol.KIND,"2ch2"};
- static String title(String kind){return kind.equals("2ch2")?"たぬき（2ch2）":kind.equals(TanukiProtocol.KIND)?"たぬき板":kind.equals("edge")?"エッヂ":kind.equals("kenmo")?"オルグ板":kind.equals("bakusai")?"爆サイ":kind.equals("futaba")?"ふたば":"あにまん";}
- static String home(String kind){return kind.equals("2ch2")?"https://b.2ch2.net/zatsudan/":kind.equals(TanukiProtocol.KIND)?TanukiProtocol.HOME:kind.equals("edge")?"https://bbs.eddibb.cc/liveedge/":kind.equals("kenmo")?"https://kenmo.org/":kind.equals("bakusai")?"https://bakusai.com/":kind.equals("futaba")?"https://www.2chan.net/":AnimanchProtocol.ORIGIN+"/";}
- static final String[] REGIONS={"hokkaido","hokubukyusyu","hokuriku","kansai","kitakanto","kitatohoku","koshinetstu","minamikanto","minamitohoku","nanbukyusyu","okinawa","sanin","sanyo","shikoku","tokai"};
- static final String[] REGION_NAMES={"北海道","北部九州","北陸","関西","北関東","北東北","甲信越","南関東","南東北","南部九州","沖縄","山陰","山陽","四国","東海"};
+ static final String[] KINDS={"edge","kenmo","bakusai","futaba","animanch",TanukiProtocol.KIND,"2ch2",RedditProtocol.KIND};
+ static String title(String kind){return kind.equals(RedditProtocol.KIND)?RedditDirectory.TITLE:kind.equals("2ch2")?"たぬき（2ch2）":kind.equals(TanukiProtocol.KIND)?"たぬき板":kind.equals("edge")?"エッヂ":kind.equals("kenmo")?"オルグ板":kind.equals("bakusai")?"爆サイ":kind.equals("futaba")?"ふたば":"あにまん";}
+ static String home(String kind){return kind.equals(RedditProtocol.KIND)?RedditProtocol.HOME:kind.equals("2ch2")?"https://b.2ch2.net/zatsudan/":kind.equals(TanukiProtocol.KIND)?TanukiProtocol.HOME:kind.equals("edge")?"https://bbs.eddibb.cc/liveedge/":kind.equals("kenmo")?"https://kenmo.org/":kind.equals("bakusai")?"https://bakusai.com/":kind.equals("futaba")?"https://www.2chan.net/":AnimanchProtocol.ORIGIN+"/";}
+ static final String[] REGIONS={"hokkaido","hokubukyusyu","hokuriku","kansai","kitakanto","kitatohoku","koshinetstu","minamikanto","minamitohoku","nanbukyusyu","okinawa","sanin","sanyo","shikoku","tokai",null,null,null,null};
+ static final String[] REGION_NAMES={"北海道","北部九州","北陸","関西","北関東","北東北","甲信越","南関東","南東北","南部九州","沖縄","山陰","山陽","四国","東海","東京","愛知","大阪","福岡"};
+ private static final int[] AREA_CODES={1,20,6,18,15,14,4,17,2,16,11,12,8,9,19,3,5,7,10};
+ static final int[] BAKUSAI_NEWS_RANK_IDS={1098,1147,1177,1149,5071,2494,5868,1150};
+ private static final String[] BAKUSAI_NEWS_RANK_NAMES={"事件事故","スポーツ","芸能","政治経済","感染症","国際","グラビア","総合"};
+ static String bakusaiRankingName(int code){
+  for(int i=0;i<AREA_CODES.length;i++)if(AREA_CODES[i]==code)return "最新書き込みランキング（"+REGION_NAMES[i]+"）";
+  return "最新書き込みランキング（地域 "+code+"）";
+ }
+ static String bakusaiNewsRankingName(int code){
+  for(int i=0;i<AREA_CODES.length;i++)if(AREA_CODES[i]==code)return "ニュースランキング（"+REGION_NAMES[i]+"）";
+  return "ニュースランキング（地域 "+code+"）";
+ }
+ static String bakusaiNewsCategoryName(int id){
+  for(int i=0;i<BAKUSAI_NEWS_RANK_IDS.length;i++)if(BAKUSAI_NEWS_RANK_IDS[i]==id)return BAKUSAI_NEWS_RANK_NAMES[i];
+  return "カテゴリ "+id;
+ }
+ static String bakusaiNewsRankingName(int code,int id){
+  String region="地域 "+code;for(int i=0;i<AREA_CODES.length;i++)if(AREA_CODES[i]==code){region=REGION_NAMES[i];break;}
+  return "ニュースランキング（"+region+"／"+bakusaiNewsCategoryName(id)+"）";
+ }
+ static List<Choice> bakusaiMenu(int region,List<Choice> boards){
+  int code=AREA_CODES[region];
+  List<Choice> result=new ArrayList<>(boards.size()+2+BAKUSAI_NEWS_RANK_IDS.length);
+  result.add(new Choice(bakusaiRankingName(code),"https://bakusai.com/thr_newreslist/acode="+code+"/","ランキング"));
+  result.add(new Choice(bakusaiNewsRankingName(code),"https://bakusai.com/news_rankall/acode="+code+"/","ランキング"));
+  for(int id:BAKUSAI_NEWS_RANK_IDS)result.add(new Choice(bakusaiNewsRankingName(code,id),"https://bakusai.com/news_rankall/acode="+code+"/#tab"+id,"ランキング"));
+  result.addAll(boards);
+  return result;
+ }
  static final class Choice {final String name,url,group;Choice(String name,String url,String group){this.name=name;this.url=url;this.group=group;}@Override public String toString(){return name+(group.isEmpty()?"":"（"+group+"）");}}
  static String source(String kind,int region)throws IOException{
   if(kind.equals("edge")||kind.equals(TanukiProtocol.KIND)||kind.equals("2ch2"))return home(kind);
   if(kind.equals("kenmo"))return "https://kenmo.org/bbsmenu.html";
   if(kind.equals("futaba"))return "https://www.2chan.net/bbsmenu.html";
   if(kind.equals("animanch"))return "https://bbs-menu.pages.dev/animanch_bbsmenu/bbsmenu.json";
-  if(kind.equals("bakusai")&&region>=0&&region<REGIONS.length)return "https://bbs-menu.pages.dev/bakusai_bbsmenu/"+REGIONS[region]+"_bbsmenu.json";
+  if(kind.equals("bakusai")&&region>=0&&region<REGIONS.length&&REGIONS[region]!=null)return "https://bbs-menu.pages.dev/bakusai_bbsmenu/"+REGIONS[region]+"_bbsmenu.json";
   throw new IOException("未対応の板一覧です");
  }
  static List<Choice> parse(String kind,String content)throws IOException{

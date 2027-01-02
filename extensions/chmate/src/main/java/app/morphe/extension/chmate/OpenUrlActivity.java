@@ -25,6 +25,32 @@ public final class OpenUrlActivity extends Activity {
                 return;
             }
 
+            if (RedditIntegration.enabled(this) && "127.0.0.1".equals(uri.getHost())) {
+                RedditDirectory.Link shortcut=SiteBoardGateway.get(this).directoryLink(this,uri.toString());
+                if(shortcut!=null&&!RedditProtocol.needsResolution(shortcut.url)){
+                    if(shortcut.action==RedditDirectory.Link.Action.ADD_COMMUNITY){
+                        resolvingReddit=true;
+                        RedditIntegration.showAdd(this,this::finish);
+                    } else RedditIntegration.openDirectoryEntry(this,shortcut);
+                    return;
+                }
+            }
+            if (RedditProtocol.webUrl(uri.toString())!=null) {
+                if (!RedditIntegration.enabled(this)) { ExternalBoardAuth.openBrowser(this,uri.toString()); return; }
+                if (RedditIntegration.openReadingAction(this,uri.toString())) return;
+                String local=SiteNativeBoards.localUrl(uri.toString());
+                if(local==null){
+                    String address=uri.toString();
+                    if(RedditProtocol.needsResolution(address)){openRedditPost(address);return;}
+                    try {
+                        SiteBoardProtocol.Board board=RedditProtocol.address(address);
+                        RedditIntegration.registerBoard(this,board);
+                        local=SiteNativeBoards.localUrl(address);
+                    }catch(java.io.IOException invalid){ /* Other Reddit pages can be opened from the web reader. */ }
+                    if(local==null){RedditIntegration.open(this,address);return;}
+                }
+                uri=Uri.parse(local);
+            }
             Intent target = new Intent(Intent.ACTION_VIEW, uri);
             if ("hissi.org".equalsIgnoreCase(uri.getHost())
                     && uri.getPath()!=null && uri.getPath().startsWith("/read.php/")) {
@@ -64,10 +90,31 @@ public final class OpenUrlActivity extends Activity {
             Log.e(TAG, "Could not open URL in ChMate", error);
         } finally {
             // Asynchronous Animanch resolution completes and closes the activity itself.
-            if(!resolvingAnimanch)finish();
+            if(!resolvingAnimanch&&!resolvingReddit)finish();
         }
     }
     private boolean resolvingAnimanch;
+
+    private boolean resolvingReddit;
+    private void openRedditPost(String address){
+        resolvingReddit=true;
+        new Thread(()->{
+            try {
+                SiteBoardProtocol.Board board=RedditProtocol.resolvePost(address);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    RedditIntegration.openRegisteredLink(this,board.threadUrl(board.thread));
+                    finish();
+                });
+            }catch(java.io.IOException error){
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    android.widget.Toast.makeText(this,"Reddit投稿を取得できませんでした。"+error.getMessage(),android.widget.Toast.LENGTH_LONG).show();
+                    finish();
+                });
+            }
+        },"Haiagaru-reddit-link").start();
+    }
 
     private static boolean isWebScheme(String scheme) {
         return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);

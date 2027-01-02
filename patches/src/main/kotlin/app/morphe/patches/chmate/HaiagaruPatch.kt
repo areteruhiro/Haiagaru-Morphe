@@ -6374,6 +6374,7 @@ val haiagaruPatch = resourcePatch(
             "haiagaru_auto_ng_exclusions" to "自動NG除外ID",
             "haiagaru_thread_watch" to "このスレの新着通知",
             "haiagaru_thread_speech" to "読み上げ",
+            "haiagaru_reddit" to "Reddit(実験的)",
             "haiagaru_stock_posting" to "標準アプリで書き込むを開く",
             "haiagaru_response_select" to "選択（レス複数選択）",
             "haiagaru_thread_tab_groups" to "グループ化",
@@ -6415,6 +6416,7 @@ val haiagaruPatch = resourcePatch(
                     "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75zM20.71,7.04a1,1 0,0 0,0 -1.41l-2.34,-2.34a1,1 0,0 0,-1.41 0l-1.83,1.83 3.75,3.75zM13,19h8v2h-8z"
                 "haiagaru_refresh_open_tabs" ->
                     "M3,3h8v2H5v6H3zM13,3h8v8h-2V5h-6zM3,13h2v6h6v2H3zM19,13h2v8h-8v-2h6zM16,8v4h-4l1.6,-1.6A3,3 0,1 0,15 13h2a5,5 0,1 1,-2.3,-4.2z"
+                "haiagaru_reddit" -> "M3,4h18v14H7l-4,4zM5,6v11.2L6.2,16H19V6zM8,9h8v2H8zM8,13h6v2H8z"
                 "haiagaru_thread_speech" -> "M3,9v6h4l5,5V4L7,9H3zM14,8v8a4,4 0,0 0,0 -8zM14,4v2a6,6 0,0 1,0 12v2a8,8 0,0 0,0 -16z"
                 "haiagaru_thread_watch" ->
                     "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.1 -1.6,-5.6 -4.5,-6.3V4c0,-0.8 -0.7,-1.5 -1.5,-1.5S10.5,3.2 10.5,4v0.7C7.6,5.4 6,7.9 6,11v5l-2,2v1h16v-1z"
@@ -6615,6 +6617,14 @@ val haiagaruPatch = resourcePatch(
             // Separate filters keep custom hosts and paths from being combined.
             // External checker apps discover renamed installations by URL handlers.
             // Never encode a distribution package name into this contract.
+            for (host in listOf("www.reddit.com", "reddit.com", "old.reddit.com", "sh.reddit.com", "m.reddit.com", "np.reddit.com")) {
+                for (path in listOf("/r/", "/comments/", "/gallery/")) {
+                    document.addOpenUrlFilter(openUrlActivity, listOf("http", "https"), host,
+                        path = path, pathAttribute = "android:pathPrefix")
+                }
+            }
+            document.addOpenUrlFilter(openUrlActivity, listOf("http", "https"), "redd.it",
+                path = "/", pathAttribute = "android:pathPrefix")
             for ((host, path) in listOf(
                 "bbs.animanch.com" to "/board/",
                 "bbs.animanch.com" to "/category",
@@ -6710,6 +6720,12 @@ val haiagaruPatch = resourcePatch(
                 setAttributeNS(ANDROID_XML_NAMESPACE, "android:theme",
                     "@android:style/Theme.Translucent.NoTitleBar")
                 setAttributeNS(ANDROID_XML_NAMESPACE, "android:windowSoftInputMode", "adjustResize")
+            })
+            application.appendChild(document.createElement("activity").apply {
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.RedditWebActivity")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:exported","false")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:theme","@android:style/Theme.Material.Light.NoActionBar")
+                setAttributeNS(ANDROID_XML_NAMESPACE,"android:windowSoftInputMode","adjustResize")
             })
             application.appendChild(document.createElement("activity").apply {
                 setAttributeNS(ANDROID_XML_NAMESPACE,"android:name","app.morphe.extension.chmate.MediaUploadWebActivity")

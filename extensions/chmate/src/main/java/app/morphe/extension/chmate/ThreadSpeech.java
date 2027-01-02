@@ -153,6 +153,7 @@ public final class ThreadSpeech extends Service {
                     }).setNegativeButton("キャンセル",null).show();
         });
         layout.addView(prefetch);
+        if (VoicevoxRuntime.supported()) addVoicevoxRetention(activity,layout,prefs);
         Button chooseEngine = new Button(activity);
         chooseEngine.setText("使用する音声合成エンジン");
         chooseEngine.setOnClickListener(v -> {
@@ -192,6 +193,35 @@ public final class ThreadSpeech extends Service {
         Button start=new Button(activity);start.setText("開いているスレを読み上げる");start.setOnClickListener(v->ExtraQuickFilters.speakCurrentThread(activity));layout.addView(start);
         Button stop=new Button(activity);stop.setText("読み上げを停止してクリア");stop.setOnClickListener(v->clear(activity));layout.addView(stop);
         return layout;
+    }
+
+    private static void addVoicevoxRetention(Activity activity,LinearLayout layout,SharedPreferences prefs) {
+        String title="VOICEVOX音声モデルをメモリに保持する時間";
+        int[] seconds={0,30,60,120,300,900};
+        String[] labels={"すぐに解放","30秒","1分","2分","5分","15分"};
+        Button setting=new Button(activity);
+        setting.setTag(SettingLinkEntry.KEY_TAG,VoicevoxRuntime.KEEP_MODEL_SECONDS);
+        Runnable update=()->{
+            int current=VoicevoxRuntime.keepModelSeconds(prefs);
+            String value=current==0?labels[0]:current%60==0?(current/60)+"分":current+"秒";
+            setting.setText(title+"　"+value);
+        };
+        update.run();
+        setting.setOnClickListener(view->{
+            int current=VoicevoxRuntime.keepModelSeconds(prefs),selected=-1;
+            for(int i=0;i<seconds.length;i++)if(seconds[i]==current)selected=i;
+            new HaiagaruDialog.Builder(activity).setTitle(title)
+                    .setSingleChoiceItems(labels,selected,(dialog,index)->{
+                        prefs.edit().putInt(VoicevoxRuntime.KEEP_MODEL_SECONDS,seconds[index]).apply();
+                        VoicevoxRuntime.applyKeepModelSetting(activity);
+                        update.run();
+                        dialog.dismiss();
+                    }).setNegativeButton("閉じる",null).show();
+        });
+        layout.addView(setting);
+        TextView explanation=new TextView(activity);
+        explanation.setText("停止や終了のあと、音声モデルを保持する時間です。保持中は次の読み上げを早く始められます。端末のメモリが不足したときは、使用していないモデルを先に解放します。");
+        layout.addView(explanation);
     }
     private static void addScale(LinearLayout layout, Activity activity, android.content.SharedPreferences prefs,
                                  String key, String name) {

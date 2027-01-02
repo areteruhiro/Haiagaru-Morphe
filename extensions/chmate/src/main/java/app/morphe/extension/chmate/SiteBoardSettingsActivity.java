@@ -23,6 +23,7 @@ public final class SiteBoardSettingsActivity extends Activity {
         ScrollView scroll=new ScrollView(this);rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);int gap=(int)(16*getResources().getDisplayMetrics().density);rows.setPadding(gap,gap,gap,gap);scroll.addView(rows);setContentView(scroll);
         Button back=new Button(this);back.setText("掲示板設定へ戻る");back.setOnClickListener(v->finish());rows.addView(back);
         TextView help=new TextView(this);help.setText("標準の「掲示板設定」にある「エッヂ」「オルグ板」「爆サイ」「ふたば」「あにまん」「たぬき（2ch2）」で「使用する」をオンにし、「板一覧を取得/更新」を押してください。板一覧に追加されます。これらのサイト設定は初期ONです。\nここでは認証や個別の板・スレURLの手動登録を行えます。たぬき（2ch2）はテキストの新規スレ作成と返信に対応しています。");rows.addView(help);
+        RedditIntegration.addSettings(this,rows);
         Button add=new Button(this);add.setText("板・スレのURLを登録");add.setOnClickListener(v->add());rows.addView(add);
         Button ranking=new Button(this);ranking.setText("ふたばの勢いランキング（ふたぽ）");ranking.setOnClickListener(v->FutabaRanking.show(this));rows.addView(ranking);
         Button listLimit=new Button(this);listLimit.setText("スレ一覧の表示件数（ふたば・爆サイ／板別）");listLimit.setOnClickListener(v->selectListLimitBoard());rows.addView(listLimit);

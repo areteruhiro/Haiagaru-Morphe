@@ -28,6 +28,7 @@ import org.json.JSONObject;
 final class ExternalPostingDialog {
     static final String TANUKI_LABEL = "たぬき板の公式投稿フォームを開く";
     static final String LABEL = "公式投稿フォームを開く";
+    static final String REDDIT_LABEL = "Reddit書き込み専用ビューアを開く";
     private static final Map<Object, Binding> EDITORS = new WeakHashMap<>();
 
     static SiteBoardProtocol.Board replyTarget(String address) {
@@ -42,29 +43,33 @@ final class ExternalPostingDialog {
     private static final class Binding {
         final WeakReference<View> root;
         final WeakReference<EditText> draft;
+        final WeakReference<EditText> subject;
         final SiteBoardProtocol.Board board;
         final String page;
         final String label;
         boolean open;
 
-        Binding(View root, EditText draft, SiteBoardProtocol.Board board) {
+        Binding(View root, EditText draft, EditText subject, SiteBoardProtocol.Board board) {
             this.root = new WeakReference<>(root);
             this.draft = new WeakReference<>(draft);
+            this.subject = new WeakReference<>(subject);
             this.board = board;
-            page = board.replyFormUrl(board.thread);
-            label = TanukiProtocol.KIND.equals(board.kind) ? TANUKI_LABEL : LABEL;
+            page = board.thread==null?board.url:board.replyFormUrl(board.thread);
+            label = RedditProtocol.KIND.equals(board.kind)?REDDIT_LABEL
+                    :TanukiProtocol.KIND.equals(board.kind)?TANUKI_LABEL:LABEL;
         }
     }
 
-    static void bind(Object fragment, Object model, View root, EditText draft, SiteBoardProtocol.Board board) {
-        Binding binding = new Binding(root, draft, board);
+    static void bind(Object fragment, Object model, View root, EditText draft, EditText subject, SiteBoardProtocol.Board board) {
+        Binding binding = new Binding(root, draft, subject, board);
         EDITORS.put(fragment, binding);
         EDITORS.put(model, binding);
     }
 
     static boolean intercept(Object owner) {
         Binding binding = EDITORS.get(owner);
-        if (binding == null || !TanukiProtocol.KIND.equals(binding.board.kind)) return false;
+        if (binding == null || !(TanukiProtocol.KIND.equals(binding.board.kind)
+                || RedditProtocol.KIND.equals(binding.board.kind))) return false;
         return show(binding);
     }
 
@@ -89,6 +94,12 @@ final class ExternalPostingDialog {
         if (origin.isEmpty()) return false;
         SiteBoardProtocol.Board board = binding.board;
         String body = draft.getText().toString();
+        if(RedditProtocol.KIND.equals(board.kind)){
+            if(!RedditIntegration.enabled(activity))return false;
+            EditText subject=binding.subject.get();
+            RedditIntegration.openComposer(activity,board,subject==null?null:subject.getText().toString(),body);
+            return true;
+        }
 
         WebView web = new WebView(activity);
         WebSettings settings = web.getSettings();

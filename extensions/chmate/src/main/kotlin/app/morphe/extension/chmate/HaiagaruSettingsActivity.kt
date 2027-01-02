@@ -173,6 +173,7 @@ internal class SettingsScreenController(
     @Composable
     fun Content() {
         var focusLabel by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.highlight").orEmpty()) }
+        var scrolledToFocus by rememberSaveable { mutableStateOf(false) }
         var selectedSource by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.category")) }
         var query by rememberSaveable { mutableStateOf(intent.getStringExtra("haiagaru.settings.search").orEmpty().take(160)) }
         var categoryQuery by rememberSaveable { mutableStateOf("") }
@@ -242,9 +243,18 @@ internal class SettingsScreenController(
         fun containsLabel(row: BoundSetting): Boolean = row.label == focusLabel ||
             row.children.orEmpty().any { containsLabel(it) }
         LaunchedEffect(selected, categoryRows, focusLabel) {
-            if (focusLabel.isBlank() || selected < 0 || categoryRows.isEmpty()) return@LaunchedEffect
+            if (focusLabel.isBlank() || scrolledToFocus || selected < 0 || categoryRows.isEmpty()) return@LaunchedEffect
             val index = categoryRows.indexOfFirst { containsLabel(it) }
-            if (index >= 0) categoryList.scrollToItem(index)
+            if (index >= 0) {
+                categoryList.scrollToItem(index)
+                scrolledToFocus = true
+            }
+        }
+        LaunchedEffect(focusLabel, scrolledToFocus) {
+            if (focusLabel.isNotBlank() && scrolledToFocus) {
+                delay(2400)
+                focusLabel = ""
+            }
         }
         // Snapshot native toggle values on every preference refresh, even while the
         // asynchronous search index is being rebuilt. Keep the same controls/listeners.
@@ -264,7 +274,10 @@ internal class SettingsScreenController(
                 .mapNotNull { action -> action.searchRank(searchQuery)?.let { it to action } }
                 .sortedBy { it.first }.map { it.second } else emptyList()
         }
-        val update: () -> Unit = { revision++ }
+        val update: () -> Unit = {
+            focusLabel = ""
+            revision++
+        }
         val appearanceTitle = if (english) "Settings interface" else "設定画面の表示方式"
         val appearanceResult = !embedded && selected < 0 && searchQuery.isNotBlank() &&
             SettingsSections.matches("$appearanceTitle 表示方式 ChMate UI Haiagaru UI（初期） Settings interface", searchQuery)
@@ -296,7 +309,10 @@ internal class SettingsScreenController(
         val back = {
             if (selected >= 0 && categoryQuery.isNotEmpty()) categoryQuery = ""
             else if (selected >= 0 && embedded) activity.finish()
-            else if (selected >= 0) selectedSource = null
+            else if (selected >= 0) {
+                focusLabel = ""
+                selectedSource = null
+            }
             else if (query.isNotEmpty()) query = "" else activity.finish()
         }
         if (!embedded) BackHandler { back() }
@@ -467,6 +483,7 @@ internal class SettingsScreenController(
                                 val destination = option.control.getTag(SettingsSection.SEARCH_OPEN_TAG) as? Runnable
                                 if (destination != null) destination.run()
                                 else {
+                                    scrolledToFocus = false
                                     focusLabel = option.label
                                     selectedSource = group.source
                                     categoryQuery = ""

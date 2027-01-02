@@ -100,7 +100,7 @@ public final class ThreadCommands {
             if (!thread) FilterPosition.dismissPostingPopups(stockTarget, root);
             StockChmatePosting.target(fragment, stockTarget, body);
             EditText name = (EditText) field(binding, nameName);
-            attachSiteImage(fragment,model,root,body,stockTarget);
+            attachSiteImage(fragment,model,root,body,(EditText)field(binding,versionTitleField(fragment)),stockTarget);
             FutabaPostingPopup.bind(fragment, model, root, body, name,
                     (EditText) field(binding, versionTitleField(fragment)), stockTarget, thread);
             ThreadPostingNames.bind(name,stockTarget,thread);
@@ -130,10 +130,11 @@ public final class ThreadCommands {
     private static String versionTitleField(Object fragment){
         return fragment.getClass().getName().equals("o.p9ExternalSyntheticLambda6")?"u":"q";
     }
-    private static void attachSiteImage(Object fragment,Object model,View root,EditText body,String url){
+    private static void attachSiteImage(Object fragment,Object model,View root,EditText body,EditText title,String url){
         if(url==null||root.findViewWithTag("haiagaru.site.image")!=null
                 ||root.findViewWithTag("haiagaru.site.web-post")!=null)return;
         final boolean animanch;
+        final boolean reddit;
         final String target;
         final SiteBoardProtocol.Board officialReply;
         try {
@@ -142,10 +143,15 @@ public final class ThreadCommands {
             int separator = target.indexOf(':');
             SiteBoardProtocol.Board board = gateway.boards.get(target.substring(0, separator));
             animanch = "animanch".equals(board.kind);
-            officialReply = ExternalPostingDialog.replyTarget(gateway.originalUrl(url));
+            reddit=RedditProtocol.KIND.equals(board.kind)&&!RedditDirectory.isDirectory(board);
+            if(reddit){
+                String id=target.substring(separator+1);
+                officialReply=new SiteBoardProtocol.Board(board.kind,board.url,board.host,board.path,
+                        "new".equals(id)?null:SiteThreadIds.original(id));
+            }else officialReply = ExternalPostingDialog.replyTarget(gateway.originalUrl(url));
             if (TanukiProtocol.KIND.equals(board.kind) && officialReply == null) return;
         } catch (Exception otherBoard) { return; }
-        if (officialReply != null) ExternalPostingDialog.bind(fragment, model, root, body, officialReply);
+        if (officialReply != null) ExternalPostingDialog.bind(fragment, model, root, body, title, officialReply);
         View anchor=body;
         while(anchor.getParent() instanceof ViewGroup){ViewGroup parent=(ViewGroup)anchor.getParent();
             if(parent instanceof LinearLayout&&((LinearLayout)parent).getOrientation()==LinearLayout.VERTICAL){
@@ -153,10 +159,11 @@ public final class ThreadCommands {
                     boolean tanuki = TanukiProtocol.KIND.equals(officialReply.kind);
                     Button official = new Button(root.getContext());
                     official.setTag("haiagaru.site.web-post");
-                    official.setText(tanuki ? ExternalPostingDialog.TANUKI_LABEL : ExternalPostingDialog.LABEL);
+                    official.setText(reddit?ExternalPostingDialog.REDDIT_LABEL
+                            :tanuki?ExternalPostingDialog.TANUKI_LABEL:ExternalPostingDialog.LABEL);
                     official.setOnClickListener(v -> ExternalPostingDialog.show(fragment));
                     parent.addView(official, parent.indexOfChild(anchor), new LinearLayout.LayoutParams(-1, -2));
-                    if (tanuki) return;
+                    if (tanuki||reddit) return;
                 }
                 Button button=new Button(root.getContext());button.setTag("haiagaru.site.image");button.setText(siteImageLabel(root.getContext(),target));SITE_IMAGE_BUTTONS.put(target,new WeakReference<>(button));
                 button.setOnClickListener(v->root.getContext().startActivity(new android.content.Intent(root.getContext(),SitePostingImageActivity.class).putExtra("postingUrl",url)));

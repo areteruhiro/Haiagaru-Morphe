@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.widget.AbsListView;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -16,6 +17,8 @@ import java.util.WeakHashMap;
 /** Loads one additional Bakusai catalogue page after reaching the end of the board. */
 public final class BakusaiListPaging {
     private static final WeakHashMap<Activity, ArrayList<Binding>> BOARDS = new WeakHashMap<>();
+    private static final WeakHashMap<View, RedditBinding> REDDIT = new WeakHashMap<>();
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
 
     private BakusaiListPaging() {}
 
@@ -30,15 +33,26 @@ public final class BakusaiListPaging {
             Bundle args = (Bundle) fragment.getClass().getMethod("getArguments").invoke(fragment);
             SiteBoardGateway gateway = SiteBoardGateway.running();
             if (activity == null || gateway == null) return;
-            String key = gateway.bakusaiBoardKey(args == null ? null : args.getString("_data"));
+            String data = args == null ? null : args.getString("_data");
+            String key = gateway.bakusaiBoardKey(data);
+            String reddit = gateway.redditBoardKey(data);
             Object bid = args == null ? null : args.get("bid");
-            if (key == null && bid != null) {
+            if (key == null && reddit == null && bid != null) {
                 String address = Uri.decode(bid.toString());
-                key = gateway.bakusaiBoardKey(address.contains("://") ? address : "http://" + address);
+                String url = address.contains("://") ? address : "http://" + address;
+                key = gateway.bakusaiBoardKey(url);
+                reddit = gateway.redditBoardKey(url);
             }
-            if (key == null && activity.getClass().getName().equals("jp.syoboi.a2chMate.activity.ThreadListActivity")
-                    && activity.getIntent() != null)
+            if (key == null && reddit == null && activity.getClass().getName().equals("jp.syoboi.a2chMate.activity.ThreadListActivity")
+                    && activity.getIntent() != null) {
                 key = gateway.bakusaiBoardKey(activity.getIntent().getDataString());
+                reddit = gateway.redditBoardKey(activity.getIntent().getDataString());
+            }
+            if(reddit!=null){
+                REDDIT.put(root,new RedditBinding(fragment,reddit));
+                redditListingChanged(reddit);
+                return;
+            }
             if (key == null) return;
             View list = FilterPosition.findListForBinding(root);
             if (list == null) return;
@@ -48,6 +62,31 @@ public final class BakusaiListPaging {
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             // Native board navigation is still available if its layout cannot be bound.
         }
+    }
+
+    private static final class RedditBinding {
+        final WeakReference<Object> fragment;
+        final String key;
+        boolean queued;
+        RedditBinding(Object fragment,String key){this.fragment=new WeakReference<>(fragment);this.key=key;}
+    }
+
+    static void redditListingChanged(String key){
+        MAIN.post(()->{
+            for (java.util.Map.Entry<View,RedditBinding> entry:REDDIT.entrySet()) {
+                View root=entry.getKey();
+                RedditBinding binding=entry.getValue();
+                if(root==null||!binding.key.equals(key)||binding.queued||!root.isAttachedToWindow())continue;
+                binding.queued=true;
+                root.postDelayed(()->{
+                    binding.queued=false;
+                    SiteBoardGateway gateway=SiteBoardGateway.running();
+                    if(root.isAttachedToWindow()&&root.isShown()&&root.hasWindowFocus()&&gateway!=null
+                            &&gateway.redditListingChanged(key))
+                        OpenTabsRefresh.refreshWatchedFragment(binding.fragment.get());
+                },400);
+            }
+        });
     }
 
     public static void touch(Activity activity, MotionEvent event) {
@@ -67,6 +106,7 @@ public final class BakusaiListPaging {
         private float downY;
         private boolean tracking;
         private boolean sent;
+        private int requestedCount = -1;
         private long armedUntil;
 
         Binding(Object fragment, Activity activity, View list, SiteBoardGateway gateway, String key) {
@@ -78,6 +118,7 @@ public final class BakusaiListPaging {
             dragThreshold = 24 * list.getResources().getDisplayMetrics().density;
             list.addOnAttachStateChangeListener(this);
             list.getViewTreeObserver().addOnScrollChangedListener(this);
+            list.post(this::checkEnd);
         }
 
         void touch(MotionEvent event) {
@@ -87,6 +128,7 @@ public final class BakusaiListPaging {
                 case MotionEvent.ACTION_DOWN:
                     armedUntil = 0;
                     sent = false;
+                    requestedCount = -1;
                     downY = event.getRawY();
                     tracking = view.getGlobalVisibleRect(hit)
                             && hit.contains((int) event.getRawX(), (int) downY);
@@ -113,14 +155,33 @@ public final class BakusaiListPaging {
         }
 
         private void checkEnd() {
-            if (sent || armedUntil <= SystemClock.elapsedRealtime()) return;
             View view = list.get();
             if (view == null || !view.isShown() || !view.hasWindowFocus()
-                    || view.getHeight() <= 0 || view.canScrollVertically(1)) return;
+                    || view.getHeight() <= 0) return;
+            int count = view instanceof AbsListView ? ((AbsListView) view).getCount() : -1;
+            if (count < 0) {
+                try {
+                    Object adapter = view.getClass().getMethod("getAdapter").invoke(view);
+                    if (adapter != null)
+                        count = (Integer) adapter.getClass().getMethod("getItemCount").invoke(adapter);
+                } catch (ReflectiveOperationException | RuntimeException unavailable) {
+                    // Fall back to the gesture-based end check.
+                }
+            }
+            boolean nearEnd = view instanceof AbsListView && count > 0
+                    && ((AbsListView) view).getLastVisiblePosition() >= count - 3;
+            if (!(view instanceof AbsListView) && count > 0) nearEnd = !view.canScrollVertically(1);
+            if (count >= 0) {
+                if (!nearEnd || requestedCount == count) return;
+            } else if (sent || armedUntil <= SystemClock.elapsedRealtime() || view.canScrollVertically(1)) return;
             Object owner = fragment.get();
             if (owner == null || !pages.queueNext(key)) return;
             sent = true;
-            if (!OpenTabsRefresh.refreshWatchedFragment(owner)) pages.cancelNext(key);
+            requestedCount = count;
+            if (!OpenTabsRefresh.refreshWatchedFragment(owner)) {
+                pages.cancelNext(key);
+                requestedCount = -1;
+            }
         }
 
         @Override public void onViewAttachedToWindow(View view) {}

@@ -293,7 +293,7 @@ class HaiagaruDialog private constructor(private val spec: Builder) :
                         val customized = if (spec.settingsForm) remember(version, it) {
                             SettingsProfiles.customizedKeys(spec.activity)
                         } else emptySet()
-                        CompositionLocalProvider(LocalSettingHighlight provides spec.settingHighlight,
+                        CompositionLocalProvider(LocalSettingHighlight provides (if (revision == 0) spec.settingHighlight else ""),
                             LocalCustomizedSettings provides customized) {
                             ModelContent(it, version, insideScroll = true) { refresh() }
                         }

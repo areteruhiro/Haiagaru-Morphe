@@ -567,6 +567,7 @@ public final class Haiagaru {
         Object result=addToolbarChoice(toolbarModel, EDDI_ARCHIVE_TOOLBAR_ID, "haiagaru_edge_archive");
         result=addToolbarChoice(result,ResponseNotes.MENU,"haiagaru_response_notes");
         result=addToolbarChoice(result,BoardUrlPicker.ACTION,"haiagaru_board_url_picker");
+        result=addToolbarChoice(result,RedditIntegration.ACTION,"haiagaru_reddit");
         for(int slot=0;slot<DirectBoardShortcut.COUNT;slot++) result=addToolbarChoice(result,DirectBoardShortcut.ACTION+slot,DirectBoardShortcut.resource(slot));
         return addToolbarChoice(result,OpenTabsRefresh.ACTION,"haiagaru_refresh_open_tabs");
     }
@@ -596,6 +597,7 @@ public final class Haiagaru {
         result=addToolbarChoice(result,OpenTabsRefresh.ACTION,"haiagaru_refresh_open_tabs");
         result=addToolbarChoice(result,ResponseNotes.MENU,"haiagaru_response_notes");
         result=addToolbarChoice(result,BoardUrlPicker.ACTION,"haiagaru_board_url_picker");
+        result=addToolbarChoice(result,RedditIntegration.ACTION,"haiagaru_reddit");
         for(int slot=0;slot<DirectBoardShortcut.COUNT;slot++) result=addToolbarChoice(result,DirectBoardShortcut.ACTION+slot,DirectBoardShortcut.resource(slot));
         try {
             String version = applicationContext.getPackageManager().getPackageInfo(applicationContext.getPackageName(), 0).versionName;
@@ -761,6 +763,7 @@ public final class Haiagaru {
         if ((itemId == 2 || itemId == StockChmatePosting.ACTION)
                 && BackgroundPostingUi.blockEditorWhileSending(toolbarActivity(fragment), itemId == 2 ? fragment : null)) return true;
         if(itemId==BoardUrlPicker.ACTION){BoardUrlPicker.show(toolbarActivity(fragment));return true;}
+        if(itemId==RedditIntegration.ACTION){RedditIntegration.toolbar(fragment);return true;}
         if(DirectBoardShortcut.handles(itemId)){DirectBoardShortcut.open(toolbarActivity(fragment),itemId-DirectBoardShortcut.ACTION);return true;}
         if(itemId==ResponseNotes.MENU){ResponseNotes.open(toolbarActivity(fragment),null);return true;}
         if(MultiResponseNg.click(fragment,itemId))return true;
@@ -3767,7 +3770,7 @@ public final class Haiagaru {
         android.widget.Button settingLinks=new android.widget.Button(activity);settingLinks.setText("設定リンクを作成");basics.addView(settingLinks);
         settingLinks.setOnClickListener(v->activity.startActivity(new Intent(activity,SettingLinkActivity.class)));
         Switch doubleBack = addSwitch(gestures, activity,
-                text("戻るジェスチャーを2回で実行", "Require two Back gestures"),
+                text("画像・動画ビューア内で戻るジェスチャーを2回で実行", "Require two Back gestures in image and video viewers"),
                 SettingsProfiles.rowValue(preferences, MediaViewerBackGesture.DOUBLE_BACK, false));
         doubleBack.setTag(SettingLinkEntry.KEY_TAG, MediaViewerBackGesture.DOUBLE_BACK);
         live.toggle(doubleBack, MediaViewerBackGesture.DOUBLE_BACK);
@@ -3904,6 +3907,7 @@ public final class Haiagaru {
         externalBoards.setText(text("外部板一覧", "External board list"));
         externalBoards.setOnClickListener(view -> activity.startActivity(new Intent(activity, SiteBoardSettingsActivity.class)));
         sites.addView(externalBoards);
+        RedditIntegration.addSettings(activity,sites);
         SiteBoardGateway siteGateway = SiteBoardGateway.get(activity);
         for (String kind : SiteBoardMenuProtocol.KINDS) {
             Switch site = addSwitch(sites, activity,

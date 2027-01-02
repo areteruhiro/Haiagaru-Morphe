@@ -160,7 +160,7 @@ public final class XPostPreviewTouch {
                 return true;
             }
             if(action==MotionEvent.ACTION_UP && !press.moved
-                    && (press.link instanceof GigaLink || press.link instanceof SettingsOptionLinks.OptionLink || (press.link instanceof SiteCards.SiteLink ? Haiagaru.siteCardsEnabled() : Haiagaru.xPostPreviewEnabled()))
+                    && (press.link instanceof RedditReadingActions.ActionLink || press.link instanceof GigaLink || press.link instanceof SettingsOptionLinks.OptionLink || (press.link instanceof SiteCards.SiteLink ? Haiagaru.siteCardsEnabled() : Haiagaru.xPostPreviewEnabled()))
                     && event.getEventTime()-event.getDownTime()<ViewConfiguration.getLongPressTimeout()
                     && sameLink(press.link,hit(view,event)))press.link.onClick(view);
         }
@@ -169,6 +169,8 @@ public final class XPostPreviewTouch {
     private static boolean sameLink(PostLink first, PostLink second) {
         if (first instanceof MachiMailChecker.MailLink && second instanceof MachiMailChecker.MailLink)
             return ((MachiMailChecker.MailLink) first).sameTarget((MachiMailChecker.MailLink) second);
+        if (first instanceof RedditReadingActions.ActionLink && second instanceof RedditReadingActions.ActionLink)
+            return first.getURL().equals(second.getURL());
         return first == second || first instanceof GigaLink && second instanceof GigaLink
                 && first.getURL().equals(second.getURL());
     }
@@ -190,8 +192,12 @@ public final class XPostPreviewTouch {
             if (offset >= spans.getSpanStart(link) && offset < spans.getSpanEnd(link)) return link;
         }
         for (URLSpan link : spans.getSpans(offset,offset,URLSpan.class))
-            if (offset>=spans.getSpanStart(link) && offset<spans.getSpanEnd(link)
-                    && MediaUploadWebPolicy.gigaShare(link.getURL())) return new GigaLink(link.getURL());
+            if (offset>=spans.getSpanStart(link) && offset<spans.getSpanEnd(link)) {
+                if (RedditReadingActions.isActionUrl(link.getURL())) return new RedditReadingActions.ActionLink(link.getURL());
+                if (MediaUploadWebPolicy.gigaShare(link.getURL())) return new GigaLink(link.getURL());
+            }
+        RedditReadingActions.ActionLink redditAction=RedditReadingActions.hitLabel(view,text,offset);
+        if(redditAction!=null)return redditAction;
         int left=Math.max(0,offset-180), right=Math.min(text.length(),offset+180);
         if (android.text.TextUtils.indexOf(text,".gigafile.nu/",left,right)>=0) {
             java.util.regex.Matcher url=GIGA_URL.matcher(text).region(left,right);

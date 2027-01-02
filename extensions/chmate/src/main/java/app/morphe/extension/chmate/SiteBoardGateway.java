@@ -49,7 +49,7 @@ public final class SiteBoardGateway {
         return "enabled".equals(key)||"boards".equals(key)||BLOCK_BAKUSAI_COOKIES.equals(key)||EXTEND_BAKUSAI_LIST_TIMEOUT.equals(key)||EXTEND_BAKUSAI_THREAD_TIMEOUT.equals(key)||BAKUSAI_THREAD_TIMEOUT_SECONDS.equals(key)||BAKUSAI_PARTIAL_PREVIEW.equals(key)||CACHE_BAKUSAI_THREAD_PAGES.equals(key)||NOTIFY_BAKUSAI_THREAD_FETCH.equals(key)||BACKGROUND_BAKUSAI_THREAD_FETCH.equals(key)||PACE_BAKUSAI_LIST.equals(key)||BAKUSAI_LIST_INTERVAL.equals(key)||key.startsWith("boardEnabled:")||key.startsWith("listLimit:")||key.startsWith("cookies:")
             ||key.startsWith("bbs.haiagaru_")&&key.endsWith(".enable");
     }
-    static final String KEY_PATTERN="h(?:[bfat])?[a-f0-9]{32}";
+    static final String KEY_PATTERN="h(?:[bfatr])?[a-f0-9]{32}";
     private static final Pattern SAVED_BOARD_KEY = Pattern.compile(KEY_PATTERN);
     private static final Pattern SITE_THREAD_ID = Pattern.compile("[1-9][0-9]{0,11}");
     private static final Pattern ANIMANCH_CATEGORY = Pattern.compile("/category[1-9][0-9]{0,3}/");
@@ -63,7 +63,7 @@ public final class SiteBoardGateway {
         private static final Pattern MEDIA_PATH=Pattern.compile("/m/("+KEY_PATTERN+")/((?:arc/)?img)/([1-9][0-9]{0,11})/([1-9][0-9]{0,11})\\.jpg");
         private static final Pattern STORED_MEDIA=Pattern.compile("/m/([a-f0-9]{64})\\.jpg");
         private static final Pattern BOARD_ROUTE=Pattern.compile("/("+KEY_PATTERN+")/(subject\\.txt|SETTING\\.TXT|dat/([0-9]{1,12})\\.dat)");
-        private static final Pattern MENU_CATALOGUE=Pattern.compile("/haiagaru-menu-(edge|bakusai|futaba|animanch|tanuki|2ch2)/");
+        private static final Pattern MENU_CATALOGUE=Pattern.compile("/haiagaru-menu-(edge|bakusai|futaba|animanch|tanuki|2ch2|reddit)/");
         private static final Pattern QUOTE_REFERENCE=Pattern.compile(">>[1-9][0-9]{0,5}");
     }
     private static volatile SiteBoardGateway instance;
@@ -212,7 +212,7 @@ public final class SiteBoardGateway {
         boolean enableNewSites=false;
         boolean explicitlyDisabled=prefs.contains("enabled")&&!enabled();
         for(String kind:SiteBoardMenuProtocol.KINDS)if(!prefs.contains(siteFlag(kind))){
-            boolean initial=!explicitlyDisabled&&!TanukiProtocol.KIND.equals(kind);
+            boolean initial=!explicitlyDisabled&&!TanukiProtocol.KIND.equals(kind)&&!RedditProtocol.KIND.equals(kind);
             migration.putBoolean(siteFlag(kind),initial);enableNewSites|=initial;changed=true;
         }
         // The per-site options are the new opt-in boundary. Seed the transport too
@@ -322,6 +322,9 @@ public final class SiteBoardGateway {
     }
 
     private static String boardName(SiteBoardProtocol.Board board, String name) {
+        if (BakusaiNewReplies.isBoard(board)) return BakusaiNewReplies.boardName(board);
+        if(RedditDirectory.isDirectory(board))return RedditDirectory.TITLE;
+        if(RedditProtocol.KIND.equals(board.kind))return "r/"+board.path;
         if(!SiteBoardProtocol.futabaTag(board).isEmpty()){
             if(name.isEmpty()||name.equals(board.host)||name.equals(board.host+"/"+board.path+"/")||name.equals("追加掲示板")||name.startsWith("http")||name.equals("ふたば "+board.host))
                 name="二次元裏";
@@ -408,6 +411,12 @@ public final class SiteBoardGateway {
     }
     private boolean boardEnabled(SiteBoardProtocol.Board board){
         for(Map.Entry<String,SiteBoardProtocol.Board> row:boards.entrySet())if(row.getValue().url.equals(board.url)&&boardEnabled(row.getKey()))return true;
+        if ("bakusai".equals(board.kind) && board.thread != null) {
+            String url=board.threadUrl(board.thread);
+            for (Map.Entry<String,SiteBoardProtocol.Board> row:boards.entrySet())
+                if (BakusaiNewReplies.isBoard(row.getValue()) && boardEnabled(row.getKey())
+                        && url.equals(BakusaiNewReplies.source(prefs,row.getValue(),board.thread))) return true;
+        }
         if(board.thread!=null&&board.threadUrl(board.thread).equals(newsSources.get(board.thread)))for(String key:boards.keySet())if(newsBoard(key)&&boardEnabled(key))return true;return false;
     }
     synchronized void enabled(boolean value)throws IOException{
@@ -492,6 +501,17 @@ public final class SiteBoardGateway {
             if(!registered)selected=register(source.url,TanukiProtocol.boardName(source));
         }
         if(selected==null&&source.thread!=null&&source.threadUrl(source.thread).equals(newsSources.get(source.thread)))for(String key:keys)if(newsBoard(key)&&boardEnabled(key)){selected=key;break;}
+        if(selected==null&&"bakusai".equals(source.kind)&&source.thread!=null){
+            String url=source.threadUrl(source.thread);
+            for(String key:keys){
+                SiteBoardProtocol.Board ranking=boards.get(key);
+                if(BakusaiNewReplies.isBoard(ranking)&&boardEnabled(key)
+                        &&url.equals(BakusaiNewReplies.source(prefs,ranking,source.thread))){
+                    selected=key;
+                    break;
+                }
+            }
+        }
         if(selected==null&&source.path.equals("yamibaito/"))for(String key:keys)if(newsBoard(key)&&boardEnabled(key)){selected=key;break;}
         if(selected==null&&source.kind.equals("animanch")&&source.thread!=null&&siteEnabled("animanch")){
             // A thread URL does not encode its category. Use a dedicated root board,
@@ -605,11 +625,24 @@ public final class SiteBoardGateway {
                  if(source!=null&&source.kind.equals("animanch"))return AnimanchProtocol.ORIGIN+"/"+image.group(2)+"/"+image.group(3)+"/"+image.group(4);
             }
             if(thread.matches()){
-                SiteBoardProtocol.Board target=boards.get(thread.group(1));if(target==null)return address;String id=sourceThread(thread.group(2));if(isRanking(target)){String result=rankingSource(id);return result==null?address:result;}if(newsBoard(thread.group(1)))return newsSources.containsKey(id)?newsSources.get(id):address;String result=target.threadUrl(id);
+                SiteBoardProtocol.Board target=boards.get(thread.group(1));if(target==null)return address;String id=sourceThread(thread.group(2));if(RedditDirectory.isDirectory(target)){RedditDirectory.Link link=RedditDirectory.link(Haiagaru.applicationContextForExtension(),this,id);return link==null?address:link.url;}if(isRanking(target)){String result=rankingSource(id);return result==null?address:result;}if(newsBoard(thread.group(1)))return newsSources.containsKey(id)?newsSources.get(id):address;String result=target.threadUrl(id);
+                if(BakusaiNewReplies.isBoard(target)){
+                    String source=BakusaiNewReplies.source(prefs,target,id);
+                    return source==null?address:source;
+                }
                 if(target.kind.equals("animanch")&&thread.group(3)!=null&&thread.group(3).matches("[1-9][0-9]{0,5}"))result+="#res"+thread.group(3);return result;
             }
             if(board.matches()&&boards.containsKey(board.group(1)))return boards.get(board.group(1)).url;
         }catch(Exception invalid){/* Leave unrelated/malformed copied text intact. */}return address;
+    }
+    RedditDirectory.Link directoryLink(Context context,String address) {
+        try {
+            URI uri=URI.create(address);
+            if (!"127.0.0.1".equals(uri.getHost()) || uri.getPort()!=port || uri.getRawUserInfo()!=null) return null;
+            Matcher route=RoutePatterns.OPEN_THREAD.matcher(uri.getRawPath());
+            if (!route.matches() || !RedditDirectory.isDirectory(boards.get(route.group(1))) || !boardEnabled(route.group(1))) return null;
+            return RedditDirectory.link(context,this,sourceThread(route.group(2)));
+        } catch (IOException | IllegalArgumentException invalid) { return null; }
     }
     private String origin(){return "http://127.0.0.1:"+port;}
     private String savedBoards()throws IOException{JSONArray rows=new JSONArray();try{for(Map.Entry<String,SiteBoardProtocol.Board> e:boards.entrySet())rows.put(new JSONObject().put("key",e.getKey()).put("url",e.getValue().url).put("name",names.get(e.getKey())).put("folder",folders.get(e.getKey())));}catch(JSONException invalid){throw new IOException("板を保存できません",invalid);}return rows.toString();}
@@ -724,6 +757,8 @@ public final class SiteBoardGateway {
                 if(!path.endsWith("/bbs.cgi"))throw new IOException("Unknown post endpoint");
                 String charset=type.toLowerCase(Locale.ROOT).contains("utf-8")?"UTF-8":"windows-31j";Map<String,String> form=form(body,charset);
                 SiteBoardProtocol.Board board=boards.get(form.get("bbs"));if(board==null||!boardEnabled(form.get("bbs")))throw new IOException("未登録または使用しない板です");
+                if(RedditDirectory.isDirectory(board)){postError(client,"Redditの登録一覧です。投稿先の板またはスレを開いてください。");return;}
+                if(RedditProtocol.KIND.equals(board.kind)){RedditIntegration.openPosting(board,form.get("key"),form.getOrDefault("subject",""),form.getOrDefault("MESSAGE",""));postError(client,"Reddit書き込み専用ビューアで内容を確認して送信してください。");return;}
                 if(isRanking(board)){postError(client,"勢いランキングからは投稿できません。元の板のスレを開いてください。");return;}
                 post(client,board,form);return;
             }
@@ -756,6 +791,9 @@ public final class SiteBoardGateway {
             if(!boardEnabled(key)){send(client,403,"text/plain; charset=UTF-8","この板の「使用する」がオフです".getBytes("UTF-8"));return;}
             if(route.group(2).equals("SETTING.TXT"))data=SiteNativeData.wire("BBS_TITLE="+names.get(key).replace('\n',' ')+"\nBBS_NONAME_NAME=名無しさん\nBBS_UNICODE=pass\n");
             else if(route.group(2).equals("subject.txt")){
+                if(RedditDirectory.isDirectory(board)){
+                    send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.subject(RedditDirectory.topics(Haiagaru.applicationContextForExtension(),this)));return;
+                }
                 if(isRanking(board)){send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.subject(rankingTopics()));return;}
                 if(board.kind.equals("futaba")&&board.host.equals("www.2chan.net")&&board.path.equals("script"))throw new IOException("ふたばの「配布」はスクリプト配布ページのため、スレ一覧はありません。元のURLをブラウザで開いてください");
                 if ("bakusai".equals(board.kind)) {
@@ -774,6 +812,21 @@ public final class SiteBoardGateway {
             }
             else{
                 String id=sourceThread(route.group(3));
+                if(RedditDirectory.isDirectory(board)){
+                    RedditDirectory.Link link=RedditDirectory.link(Haiagaru.applicationContextForExtension(),this,id);
+                    if(link==null){send(client,404,"text/plain",new byte[0]);return;}
+                    if(RedditProtocol.needsResolution(link.url)){
+                        SiteBoardProtocol.Board resolved=RedditProtocol.resolvePost(link.url);
+                        SiteBoardProtocol.ThreadPage post=RedditProtocol.thread(resolved,resolved.thread,RedditProtocol.fetch(resolved.threadUrl(resolved.thread)));
+                        post=RedditProtocol.checkOrder(Haiagaru.applicationContextForExtension(),key,resolved,id,post);
+                        send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.dat(resolved,post,value->value,value->value));
+                        return;
+                    }
+                    String href=org.jsoup.nodes.Entities.escape(link.url);
+                    SiteBoardProtocol.Entry entry=new SiteBoardProtocol.Entry("1","Reddit","","<a href=\""+href+"\">登録先を開く</a>",Collections.emptyList());
+                    SiteBoardProtocol.ThreadPage directoryEntry=new SiteBoardProtocol.ThreadPage(link.topic.title,Collections.singletonList(entry));
+                    send(client,200,"text/plain; charset=Shift_JIS",SiteNativeData.dat(board,directoryEntry,value->value,value->value));return;
+                }
                 if(isRanking(board)){
                     String url=rankingSource(id);if(url==null)throw new IOException("スレ一覧を更新してください");
                     SiteBoardProtocol.Board source=SiteBoardProtocol.address(url);
@@ -806,10 +859,17 @@ public final class SiteBoardGateway {
                             throw failure;
                         }
                     }
+                } else if(RedditProtocol.KIND.equals(sourceBoard.kind)) {
+                    page=RedditProtocol.loadThread(sourceBoard,id);
                 } else {
                     String html = page(sourceBoard.kind.equals("2ch2")?sourceBoard.dataUrl(id):sourceBoard.replyFormUrl(id));
                     if (board.kind.equals("animanch")) rememberAnimanchPage(id, html);
                     page = thread(sourceBoard, id, html);
+                }
+                if(RedditProtocol.KIND.equals(sourceBoard.kind)){
+                    page=RedditProtocol.checkOrder(Haiagaru.applicationContextForExtension(),key,sourceBoard,id,page);
+                    page=RedditProtocol.part(sourceBoard,page,id,origin()+"/test/read.cgi/"+key+"/");
+                    page=RedditProtocol.readingActions(sourceBoard,id,page);
                 }
                 SiteBoardProtocol.Board linkBoard = sourceBoard;
                 if (!page.entries.isEmpty()) {
@@ -818,7 +878,7 @@ public final class SiteBoardGateway {
                     SiteThreadMetadata.remember(key, id, created);
                 }
                 data=SiteNativeData.dat(board,page,source->{if(board.kind.equals("animanch"))return origin()+"/m/"+key+URI.create(source).getPath()+".jpg";return source;},
-                        source->{String other=SiteBoardProtocol.threadIn(linkBoard,source);if(other==null)return source;try{String targetKey=key;if(board.kind.equals("animanch")){String targetCategory=animanchCategories().get(other);if(targetCategory==null)return source;targetKey=null;for(Map.Entry<String,SiteBoardProtocol.Board> entry:boards.entrySet())if(boardEnabled(entry.getKey())&&entry.getValue().kind.equals("animanch")&&entry.getValue().path.equals(targetCategory)){targetKey=entry.getKey();break;}if(targetKey==null)return source;}return origin()+"/test/read.cgi/"+targetKey+"/"+SiteThreadIds.nativeId(other)+"/";}catch(IOException invalid){return source;}});
+                        source->{if(RedditProtocol.KIND.equals(board.kind)&&source.contains("?haiagaru_view="))return source;String other=SiteBoardProtocol.threadIn(linkBoard,source);if(other==null)return source;try{String targetKey=key;if(board.kind.equals("animanch")){String targetCategory=animanchCategories().get(other);if(targetCategory==null)return source;targetKey=null;for(Map.Entry<String,SiteBoardProtocol.Board> entry:boards.entrySet())if(boardEnabled(entry.getKey())&&entry.getValue().kind.equals("animanch")&&entry.getValue().path.equals(targetCategory)){targetKey=entry.getKey();break;}if(targetKey==null)return source;}return origin()+"/test/read.cgi/"+targetKey+"/"+SiteThreadIds.nativeId(other)+"/";}catch(IOException invalid){return source;}});
             }
             send(client,200,"text/plain; charset=Shift_JIS",data);
         }catch(Exception error){
@@ -827,12 +887,23 @@ public final class SiteBoardGateway {
             String detail=readFailure(error);
             String message=error instanceof BakusaiAccessError?detail:detail.isEmpty()?"取得できませんでした。認証・通信・対応形式を確認してください。":detail+"\n取得できませんでした。認証・通信・対応形式を確認してください。";
             send(client,503,"text/plain; charset=UTF-8",message.getBytes("UTF-8"));
-            SiteReadFailureUi.show(error);
+            if(error instanceof RedditProtocol.Unavailable)RedditIntegration.unavailable((RedditProtocol.Unavailable)error);
+            else SiteReadFailureUi.show(error);
         }catch(Exception ignored){}}
         finally{clients.remove(client);try{client.close();}catch(IOException ignored){}}
     }
     private byte[] subject(String key, SiteBoardProtocol.Board board, BakusaiReadProgress progress) throws IOException {
         if (progress != null) return bakusaiSubject(key, board, progress);
+        if (RedditProtocol.KIND.equals(board.kind)) {
+            List<SiteBoardProtocol.Topic> saved=RedditIntegration.savedTopics(Haiagaru.applicationContextForExtension(),board);
+            try {
+                List<SiteBoardProtocol.Topic> fetched=RedditProtocol.listing(board,key);
+                return SiteNativeData.subject(RedditIntegration.mergeTopics(saved,fetched));
+            } catch (RedditProtocol.Unavailable error) {
+                if(saved.isEmpty())throw error;
+                return SiteNativeData.subject(saved);
+            }
+        }
         String listing = page(board.kind.equals("2ch2")?board.url+"subject.txt":board.indexUrl());
         List<SiteBoardProtocol.Topic> topics;
         if ("futaba".equals(board.kind)) {
@@ -860,6 +931,10 @@ public final class SiteBoardGateway {
         try {
             String url = read.previous == null ? board.indexUrl() : read.previous.next;
             Document listing = Jsoup.parse(page(url, progress), board.indexUrl());
+            if (BakusaiNewReplies.isBoard(board)) {
+                List<SiteBoardProtocol.Topic> topics=BakusaiNewReplies.read(prefs,board,listing,listLimit(key));
+                return SiteNativeData.subject(topics);
+            }
             if (read.previous == null && (board.path.equals("yamibaito/")
                     || SiteBoardProtocol.webDestination(board, listing) != null)) {
                 prefs.edit().putBoolean("yamiBoard:" + key, true).apply();
@@ -868,22 +943,8 @@ public final class SiteBoardGateway {
             prefs.edit().remove("yamiBoard:" + key).apply();
             int limit = listLimit(key);
             snapshot = BakusaiCatalogue.read(board, listing, read.previous, limit);
-            // A catalogue page commonly contains only 30 threads. Fetch the remaining
-            // pages here so loading does not depend on a particular list's scroll callbacks.
-            Set<String> visited = new HashSet<>();
-            visited.add(url);
-            while (snapshot.next != null && snapshot.topics.size() < limit && visited.add(snapshot.next)) {
-                if (!boardEnabled(key)) break;
-                progress.remaining((limit - snapshot.topics.size() + 29) / 30);
-                try {
-                    Document next = Jsoup.parse(page(snapshot.next, progress), board.indexUrl());
-                    snapshot = BakusaiCatalogue.read(board, next, snapshot, limit);
-                } catch (IOException unavailable) {
-                    // Preserve the pages already obtained and allow a later retry.
-                    progress.listFailed();
-                    break;
-                }
-            }
+            // Return the first page immediately. The list binding requests subsequent
+            // pages near the end of the displayed catalogue.
             progress.remaining(0);
             SiteThreadMetadata.listing(Haiagaru.applicationContextForExtension(), this, key, snapshot.topics);
             return SiteNativeData.subject(snapshot.topics);
@@ -899,17 +960,32 @@ public final class SiteBoardGateway {
     static SiteBoardGateway running() { return instance; }
 
     String bakusaiBoardKey(String url) {
+        return externalBoardKey(url,"bakusai");
+    }
+
+    String redditBoardKey(String url) {
+        return externalBoardKey(url,RedditProtocol.KIND);
+    }
+
+    boolean redditListingChanged(String key) {
+        SiteBoardProtocol.Board board=boards.get(key);
+        return board!=null&&boardEnabled(key)&&RedditProtocol.KIND.equals(board.kind)
+                &&RedditProtocol.listingUpdate(board)>0;
+    }
+
+    private String externalBoardKey(String url,String kind) {
         if (url == null) return null;
         try {
             String local = url.startsWith(origin() + "/") ? url
                     : url.startsWith("https://bakusai.com/") || url.startsWith("http://bakusai.com/")
+                            || RedditProtocol.webUrl(url)!=null
                             ? localUrl(url) : null;
             if (local == null) return null;
             Matcher route = RoutePatterns.LOCAL_BOARD.matcher(URI.create(local).getPath());
             if (!route.matches()) return null;
             String key = route.group(1);
             SiteBoardProtocol.Board board = boards.get(key);
-            return board != null && "bakusai".equals(board.kind) && boardEnabled(key) ? key : null;
+            return board != null && kind.equals(board.kind) && boardEnabled(key) ? key : null;
         } catch (IOException | IllegalArgumentException unavailable) {
             return null;
         }
@@ -937,7 +1013,9 @@ public final class SiteBoardGateway {
         Matcher route = RoutePatterns.BOARD_ROUTE.matcher(path);
         if (!route.matches() || "SETTING.TXT".equals(route.group(2))) return 0;
         SiteBoardProtocol.Board board = gateway.boards.get(route.group(1));
-        if (board == null || !"bakusai".equals(board.kind)) return 0;
+        if (board == null) return 0;
+        if (RedditProtocol.KIND.equals(board.kind)) return Math.max(original, 55000);
+        if (!"bakusai".equals(board.kind)) return 0;
         if (route.group(3) == null) {
             return gateway.prefs.getBoolean(EXTEND_BAKUSAI_LIST_TIMEOUT, false)
                     ? Math.max(original, BAKUSAI_READ_TIMEOUT_MS) : 0;
@@ -956,6 +1034,7 @@ public final class SiteBoardGateway {
     }
 
     private String page(String url, BakusaiReadProgress progress) throws IOException {
+        if(RedditProtocol.webUrl(url)!=null)return RedditProtocol.fetch(url);
         Response response = progress == null ? transport.get(url) : transport.get(url, progress);
         if (response.status != 200) {
             boolean tanuki = TanukiProtocol.allowedOrigin(URI.create(url));
@@ -981,6 +1060,8 @@ public final class SiteBoardGateway {
         }return topics;
     }
     long creationTime(String key,String id)throws IOException{SiteBoardProtocol.Board board=boards.get(key);if(board==null||!boardEnabled(key))throw new IOException("使用しない板です");
+        // Reddit publishes creation dates with the list. Never download every thread just for its date.
+        if (RedditProtocol.KIND.equals(board.kind)) return SiteThreadMetadata.cachedCreation(key,id);
         if (TanukiProtocol.KIND.equals(board.kind)) return TanukiProtocol.creationTime(id, System.currentTimeMillis() / 1000);
         if(isRanking(board)){String url=rankingSource(id);if(url==null)throw new IOException("スレ一覧を更新してください");board=SiteBoardProtocol.address(url);id=board.thread;}
         board=newsSource(key,id,board);return SiteThreadDates.opening(board,id,page(board.dataUrl(id)));}
@@ -1051,10 +1132,21 @@ public final class SiteBoardGateway {
         return image.bytes;
     }
     String sourceUrl(String key,String id)throws IOException{SiteBoardProtocol.Board board=boards.get(key);if(board==null||!boardEnabled(key))throw new IOException("使用しない板です");
+        if(RedditDirectory.isDirectory(board)){
+            RedditDirectory.Link link=RedditDirectory.link(Haiagaru.applicationContextForExtension(),this,id);
+            if(link==null)throw new IOException("登録先が見つかりません");return link.url;
+        }
         if(isRanking(board)){String url=rankingSource(id);if(url==null)throw new IOException("スレ一覧を更新してください");return url;}
         return newsSource(key,id,board).threadUrl(id);}
     private boolean newsBoard(String key){SiteBoardProtocol.Board board=boards.get(key);return board!=null&&(board.path.equals("yamibaito/")||prefs.getBoolean("yamiBoard:"+key,false));}
-    private SiteBoardProtocol.Board newsSource(String key,String id,SiteBoardProtocol.Board original)throws IOException{if(!newsBoard(key))return original;String source=newsSources.get(id);if(source==null){newsTopics();source=newsSources.get(id);}if(source==null)throw new IOException("関連ニュースの元スレが見つかりません。一覧を更新してください");return SiteBoardProtocol.address(source);}
+    private SiteBoardProtocol.Board newsSource(String key,String id,SiteBoardProtocol.Board original)throws IOException{
+        if(BakusaiNewReplies.isBoard(original)){
+            String source=BakusaiNewReplies.source(prefs,original,id);
+            if(source==null)throw new IOException("最新書き込みランキングの元スレが見つかりません。一覧を更新してください");
+            return SiteBoardProtocol.address(source);
+        }
+        if(!newsBoard(key))return original;String source=newsSources.get(id);if(source==null){newsTopics();source=newsSources.get(id);}if(source==null)throw new IOException("関連ニュースの元スレが見つかりません。一覧を更新してください");return SiteBoardProtocol.address(source);
+    }
     private synchronized void saveNews(String id,String url)throws IOException{if(url.equals(newsSources.get(id)))return;newsSources.put(id,url);while(newsSources.size()>256)newsSources.remove(newsSources.keySet().iterator().next());try{if(!prefs.edit().putString("yamiSources",new JSONObject(newsSources).toString()).commit())throw new IOException("ニュースの元URLを保存できません");}catch(RuntimeException invalid){throw new IOException("ニュースの元URLを保存できません",invalid);}}
     private synchronized void mergeNews(List<BakusaiNews.Item> items)throws IOException{boolean changed=false;for(BakusaiNews.Item item:items)if(!newsSources.containsKey(item.id)){newsSources.put(item.id,item.url);changed=true;}SharedPreferences.Editor edit=prefs.edit();while(newsSources.size()>256){String oldest=newsSources.keySet().iterator().next();newsSources.remove(oldest);edit.remove("yamiCount:"+oldest);}if(changed&&!edit.putString("yamiSources",new JSONObject(newsSources).toString()).commit())throw new IOException("ニュースの元URLを保存できません");}
     private List<SiteBoardProtocol.Topic> newsTopics()throws IOException{SitePostProtocol.Plan plan=BakusaiNews.request();Response response=transport.post(plan,plan.url);if(response.status!=200)throw new IOException("関連ニュースの取得エラー（HTTP "+response.status+"）");List<BakusaiNews.Item> items=BakusaiNews.catalogue(response.text());mergeNews(items);List<SiteBoardProtocol.Topic> topics=new ArrayList<>();for(BakusaiNews.Item item:items)topics.add(new SiteBoardProtocol.Topic(item.id,item.title,prefs.getInt("yamiCount:"+item.id,0)));return topics;}
@@ -1251,7 +1343,21 @@ public final class SiteBoardGateway {
     }
 
     List<SiteBoardMenuProtocol.Choice> menu(String kind,int region)throws IOException{
+        if(RedditProtocol.KIND.equals(kind)){
+            List<SiteBoardMenuProtocol.Choice> result=new ArrayList<>();
+            result.add(new SiteBoardMenuProtocol.Choice(RedditDirectory.TITLE,RedditDirectory.URL,RedditDirectory.TITLE));
+            for(Map.Entry<String,SiteBoardProtocol.Board> row:boards.entrySet()){
+                SiteBoardProtocol.Board board=row.getValue();
+                if(RedditProtocol.KIND.equals(board.kind)&&!RedditDirectory.isDirectory(board)&&boardEnabled(row.getKey()))result.add(new SiteBoardMenuProtocol.Choice("r/"+board.path,board.url,RedditDirectory.TITLE));
+            }
+            result.sort(Comparator.comparing(row->row.name));return result;
+        }
         if(kind.equals("edge")||kind.equals(TanukiProtocol.KIND)||kind.equals("2ch2"))return SiteBoardMenuProtocol.parse(kind,"");
+        if ("bakusai".equals(kind) && region >= 0 && region < SiteBoardMenuProtocol.REGIONS.length) {
+            List<SiteBoardMenuProtocol.Choice> entries=SiteBoardMenuProtocol.REGIONS[region]==null
+                    ? Collections.emptyList() : SiteBoardMenuProtocol.parse(kind,page(SiteBoardMenuProtocol.source(kind,region)));
+            return SiteBoardMenuProtocol.bakusaiMenu(region,entries);
+        }
         return SiteBoardMenuProtocol.parse(kind,page(SiteBoardMenuProtocol.source(kind,region)));
     }
     private String directCatalogue(List<SiteBoardMenuProtocol.Choice> entries)throws IOException{
@@ -1283,6 +1389,10 @@ public final class SiteBoardGateway {
         String token=form.get("haiagaruConfirm");if(token!=null){confirm(client,board,form,token);return;}
         String id=form.get("key");boolean creating=id==null||id.isEmpty()||id.equals("0");if(!creating){try{id=sourceThread(id);}catch(IOException invalid){postError(client,"投稿先が不正です");return;}}
         String alias=form.get("bbs"),attachmentKey=alias+":"+(creating?"new":id);PendingImage selected=attachments.get(attachmentKey);if(selected!=null&&android.os.SystemClock.elapsedRealtime()-selected.created>600000){attachments.remove(attachmentKey,selected);postError(client,"添付画像の選択から10分経過しました。画像を選び直してください");return;}
+        if(BakusaiNewReplies.isBoard(board)){
+            if(creating){postError(client,"新規スレを作るには元の板を開いてください");return;}
+            board=newsSource(alias,id,board);
+        }
         if(newsBoard(alias)){if(creating){postError(client,"関連ニュース一覧からの新規スレ作成には対応していません。元の板を開いてください");return;}board=newsSource(alias,id,board);}
         SitePostProtocol.Image image=selected==null?null:selected.image;
         if(TanukiProtocol.KIND.equals(board.kind)&&(creating||image!=null)){
@@ -1453,7 +1563,8 @@ public final class SiteBoardGateway {
         private Response bakusaiRead(Context context,String url,String userAgent,SiteBoardProtocol.Board opening,String id,
                 BakusaiReadProgress progress)throws IOException{
             try{
-                boolean listing = context == null && URI.create(url).getPath().startsWith("/thr_tl/");
+                String path=URI.create(url).getPath();
+                boolean listing = context == null && (path.startsWith("/thr_tl/")||path.startsWith("/thr_newreslist/")||path.startsWith("/news_rankall/"));
                 long delay = listing ? bakusaiListInterval() : BAKUSAI_READ_INTERVAL_MS;
                 return bakusaiReads.fetchWithInterval(delay, !listing || delay != 0,
                         progress == null ? null : progress::waiting, gate -> {
@@ -1514,9 +1625,12 @@ public final class SiteBoardGateway {
             boolean blockCookies=SiteAuthenticationPolicy.blockCookies(host,prefs.getBoolean(BLOCK_BAKUSAI_COOKIES,false));
             boolean useCookies=!tanuki&&!blockCookies&&prefs.getBoolean("cookies:"+host,false);
             boolean useSessionCookies=!blockCookies&&(tanuki||host.endsWith(".2chan.net")||host.endsWith(".2ch2.net")||host.equals("bakusai.com"));
+            boolean bakusaiNewsRanking = "bakusai.com".equals(host) && path.startsWith("/news_rankall/");
             String ua = tanuki ? ViewingUserAgent.nativeBoardAgent(Haiagaru.applicationContextForExtension())
-                    : overrideUa != null ? overrideUa : SiteAuthenticationPolicy.userAgent(host, useCookies,
-                            prefs.getString("browserUa", System.getProperty("http.agent", "Haiagaru")));
+                    : overrideUa != null ? overrideUa : bakusaiNewsRanking
+                            ? android.webkit.WebSettings.getDefaultUserAgent(Haiagaru.applicationContextForExtension())
+                            : SiteAuthenticationPolicy.userAgent(host, useCookies,
+                                    prefs.getString("browserUa", System.getProperty("http.agent", "Haiagaru")));
             if (ua != null) c.setRequestProperty("User-Agent", ua);
             if(useCookies){String cookie=CookieManager.getInstance().getCookie(address);if(cookie!=null&&!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}
             if(useSessionCookies&&c.getRequestProperty("Cookie")==null){String cookie=sessionCookies.header(uri);if(!cookie.isEmpty())c.setRequestProperty("Cookie",cookie);}

@@ -100,7 +100,7 @@ object HaiagaruUi {
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(rows, key = { System.identityHashCode(it.control) }) { row ->
                     Group {
-                        CompositionLocalProvider(LocalSettingHighlight provides highlight) {
+                        CompositionLocalProvider(LocalSettingHighlight provides if (revision == 0) highlight else "") {
                             BoundSettingRow(row) { revision++ }
                         }
                     }

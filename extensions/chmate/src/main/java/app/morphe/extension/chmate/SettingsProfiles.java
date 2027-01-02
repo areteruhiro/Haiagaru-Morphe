@@ -42,6 +42,8 @@ public final class SettingsProfiles {
         stringKey(SiteMomentumSort.PRIORITY_WORDS);defaultValue(SiteMomentumSort.PRIORITY_WORDS, "");
         numberKey(ThreadSpeech.RATE,50,200);defaultValue(ThreadSpeech.RATE,100);
         numberKey(ThreadSpeech.PREFETCH,0,10);defaultValue(ThreadSpeech.PREFETCH,ThreadSpeech.DEFAULT_PREFETCH);
+        numberKey(VoicevoxRuntime.KEEP_MODEL_SECONDS,0,VoicevoxRuntime.MAX_KEEP_MODEL_SECONDS);
+        defaultValue(VoicevoxRuntime.KEEP_MODEL_SECONDS,VoicevoxRuntime.DEFAULT_KEEP_MODEL_SECONDS);
         numberKey(ThreadSpeech.PITCH,50,200);defaultValue(ThreadSpeech.PITCH,100);
         booleanKey(PriorityThreadWords.ALWAYS);defaultValue(PriorityThreadWords.ALWAYS,true);
         stringKey(SpeechDictionary.KEY);defaultValue(SpeechDictionary.KEY,"{}");

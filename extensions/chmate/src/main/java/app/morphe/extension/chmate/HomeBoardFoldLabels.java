@@ -19,12 +19,25 @@ final class HomeBoardFoldLabels {
     private static final int TAG=0x48690141;
     static final String TITLE_CONTROL="homeBoardFoldToggleInTitle";
     private HomeBoardFoldLabels(){}
+    private static boolean supportsMode(int mode) { return mode == 101 || mode == 102; }
+
+    private static boolean hasBoardSections(List<?> rows) {
+        if (rows == null) return false;
+        for (Object row : rows) if (HomeThreadOrder.boardSection(row)) return true;
+        return false;
+    }
+
+    private static boolean showMenuControl(Object fragment, android.content.Context context) {
+        int mode = HomeThreadOrder.mode(fragment);
+        return context != null && supportsMode(mode)
+                && (mode == 102 || hasBoardSections(HomeThreadOrder.presented(mode)))
+                && !SettingsProfiles.prefs(context).getBoolean(TITLE_CONTROL, true);
+    }
     static void menu(Object fragment, android.view.Menu menu) {
         if (menu == null) return;
         android.view.MenuItem item = menu.findItem(TAG);
         android.content.Context context = Haiagaru.applicationContextForExtension();
-        boolean visible = context != null && HomeThreadOrder.mode(fragment) == 102
-                && !SettingsProfiles.prefs(context).getBoolean(TITLE_CONTROL, true);
+        boolean visible = showMenuControl(fragment, context);
         if (!visible) {
             if (item != null) item.setVisible(false);
             return;
@@ -42,8 +55,7 @@ final class HomeBoardFoldLabels {
         if (id != TAG) return false;
         // ChMate's popup can dispatch an item ID directly, bypassing the MenuItem listener.
         android.app.Activity activity = Haiagaru.toolbarActivity(fragment);
-        if (activity != null && HomeThreadOrder.mode(fragment) == 102
-                && !SettingsProfiles.prefs(activity).getBoolean(TITLE_CONTROL, true)) {
+        if (showMenuControl(fragment, activity)) {
             boolean enabled = toggle(fragment, activity);
             android.widget.Toast.makeText(activity, enabled ? "板名をタップで開閉：オン" : "板名をタップで開閉：オフ",
                     android.widget.Toast.LENGTH_SHORT).show();
@@ -57,7 +69,7 @@ final class HomeBoardFoldLabels {
         prefs.edit().putBoolean(HomeThreadOrder.FOLD_ON_TAP, enabled).apply();
         android.app.Activity activity = Haiagaru.toolbarActivity(fragment);
         if (activity != null) {
-            BrowsingHistory.refreshCategory(fragment, activity, 102);
+            BrowsingHistory.refreshCategory(fragment, activity, HomeThreadOrder.mode(fragment));
             activity.invalidateOptionsMenu();
         }
         refresh(fragment);
@@ -173,10 +185,12 @@ final class HomeBoardFoldLabels {
         void bind(){
             View value=list.get();Object owner=fragment.get();
             if(value==null||owner==null)return;
-            if(HomeThreadOrder.mode(owner)!=102){showTitleToggle(false);clearRows();return;}
-            List<?> rows=HomeThreadOrder.presented(value,102);if(rows==null)return;
-            boolean hasBoards=false;for(Object row:rows)if(HomeThreadOrder.boardSection(row)){hasBoards=true;break;}
+            int mode=HomeThreadOrder.mode(owner);
+            if(!supportsMode(mode)){showTitleToggle(false);clearRows();return;}
+            List<?> rows=HomeThreadOrder.presented(value,mode);
+            boolean hasBoards=hasBoardSections(rows);
             bindTitleToggle(owner,hasBoards);
+            if(!hasBoards){clearRows();return;}
             if(!SettingsProfiles.prefs(value.getContext()).getBoolean(HomeThreadOrder.FOLD_ON_TAP,true)){
                 clearRows();return;
             }
@@ -185,7 +199,7 @@ final class HomeBoardFoldLabels {
                 ListView lv=(ListView)value;int first=lv.getFirstVisiblePosition();
                 for(int i=0;i<lv.getChildCount();i++){
                     int position=first+i;if(position>=0&&position<lv.getCount())
-                        bindRow(owner,lv.getChildAt(i),lv.getItemAtPosition(position),visible);
+                        bindRow(owner,lv.getChildAt(i),lv.getItemAtPosition(position),mode,visible);
                 }
             }else if(value instanceof ViewGroup){
                 ViewGroup group=(ViewGroup)value;
@@ -193,7 +207,7 @@ final class HomeBoardFoldLabels {
                     Method positionMethod=value.getClass().getMethod("getChildAdapterPosition",View.class);
                     for(int i=0;i<group.getChildCount();i++){
                         View child=group.getChildAt(i);int position=((Number)positionMethod.invoke(value,child)).intValue();
-                        if(position>=0&&position<rows.size())bindRow(owner,child,rows.get(position),visible);
+                        if(position>=0&&position<rows.size())bindRow(owner,child,rows.get(position),mode,visible);
                     }
                 }catch(ReflectiveOperationException ignored){}
             }
@@ -238,15 +252,15 @@ final class HomeBoardFoldLabels {
             if(visible){params.width=0;params.weight=1;}
             title.setLayoutParams(params);
         }
-        private void bindRow(Object owner,View view,Object row,java.util.Set<TextView> visible){
+        private void bindRow(Object owner,View view,Object row,int mode,java.util.Set<TextView> visible){
             android.content.Context context=Haiagaru.applicationContextForExtension();
             if(context==null||!SettingsProfiles.prefs(context).getBoolean(HomeThreadOrder.FOLD_ON_TAP,true)
                     ||!HomeThreadOrder.boardSection(row))return;
             TextView title=firstText(view);if(title==null)return;
             visible.add(title);Bound state=bound.get(title);
-            if(state!=null&&state.row==row)return;
+            if(state!=null&&state.row==row&&state.mode==mode)return;
             if(state!=null)state.restore(title);
-            state=new Bound(owner,row);bound.put(title,state);state.install(title);
+            state=new Bound(owner,row,mode);bound.put(title,state);state.install(title);
         }
         @Override public void onViewAttachedToWindow(View v){registerObservers(v);bind();}
         @Override public void onViewDetachedFromWindow(View v){
@@ -258,12 +272,14 @@ final class HomeBoardFoldLabels {
 
     private static final class Bound {
         final Object row;
+        final int mode;
         final WeakReference<Object> fragment;
         final Touch touch=new Touch(this);
         boolean wasClickable;
         boolean installedClick;
-        Bound(Object owner,Object item) {
+        Bound(Object owner,Object item,int mode) {
             row=item;
+            this.mode=mode;
             fragment=new WeakReference<>(owner);
         }
         void install(TextView title) {
@@ -284,8 +300,9 @@ final class HomeBoardFoldLabels {
         void toggle(){
             android.content.Context context=Haiagaru.applicationContextForExtension();
             Object owner=fragment.get();
-            if(owner!=null&&context!=null&&SettingsProfiles.prefs(context).getBoolean(HomeThreadOrder.FOLD_ON_TAP,true))
-                HomeThreadOrder.setBoardSectionFolded(owner,row,102,!HomeThreadOrder.boardSectionFolded(row,102));
+            if(owner!=null&&context!=null&&HomeThreadOrder.mode(owner)==mode
+                    &&SettingsProfiles.prefs(context).getBoolean(HomeThreadOrder.FOLD_ON_TAP,true))
+                HomeThreadOrder.setBoardSectionFolded(owner,row,mode,!HomeThreadOrder.boardSectionFolded(row,mode));
         }
     }
     private static final class Touch implements View.OnTouchListener {
