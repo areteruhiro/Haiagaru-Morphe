@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-02T11:43:45",
-  "description": "# Haiagaru v1.90.0-dev.1 (2027-01-02)\n\n### 修正\n\n- Material Youのレス操作と折り返し設定を改善 [skip ci]\n\n- ジェスチャーと書き込み・全板検索を改善 [skip ci]\n\n- 読み上げ・自動リロードとクラッシュ対策を改善 [skip ci]\n\n\n### 追加機能\n\n## 追加機能\n- Reddit（実験的）を標準の板・スレ一覧に統合し、コミュニティや投稿の登録、閲覧、翻訳、公式Webビューアを追加しました。\n- Redditの投稿一覧とコメントの継続取得、URL形式の対応、登録済み投稿の一覧表示を改善しました。\n- 爆サイの地域別ニュースランキングでカテゴリタブを板一覧から開けるようにしました。\n\n## 改善\n- 爆サイの一覧ページングと新着レスの取得を改善しました。\n- VOICEVOX読み上げの先読み、モデル保持時間、メモリ解放を調整しました。\n- スレ一覧、設定画面、リンク処理、メディアビューア、書き込み操作の細かな不具合を修正しました。\n- 191／226／242向けの同じ機能・設定をビルドに含めました。\n\n- VOICEVOXによる読み上げと閲覧設定を改善 [skip ci]\n\n- VOICEVOXの先読み件数設定と再生待ち時間を改善 [skip ci]\n\n- スレ優先ワードと閲覧・投稿操作を改善 [skip ci]\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)\n- [Ko-fi（開発支援）](https://ko-fi.com/areteruhiro)",
-  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.90.0-dev.1/patches-1.90.0-dev.1.mpp",
+  "created_at": "2027-01-02T11:48:13",
+  "description": "# Haiagaru v1.90.0-dev.6 (2027-01-02)\n\n### 追加機能\n\n## 追加機能\n- Reddit（実験的）を標準の板・スレ一覧に統合し、コミュニティや投稿の登録、閲覧、翻訳、公式Webビューアを追加しました。\n- Redditの投稿一覧とコメントの継続取得、URL形式の対応、登録済み投稿の一覧表示を改善しました。\n- 爆サイの地域別ニュースランキングでカテゴリタブを板一覧から開けるようにしました。\n\n## 改善\n- 爆サイの一覧ページングと新着レスの取得を改善しました。\n- VOICEVOX読み上げの先読み、モデル保持時間、メモリ解放を調整しました。\n- スレ一覧、設定画面、リンク処理、メディアビューア、書き込み操作の細かな不具合を修正しました。\n- 191／226／242向けの同じ機能・設定をビルドに含めました。\n\n## 寄付による開発支援\n\n開発の継続を支援していただける場合は、以下から寄付を受け付けています。\n\n- [Amazon Gift Card](https://www.amazon.co.jp/gp/product/B004N3APGO) Send to (areteruhiro@gmail.com)\n- [PayPay](https://qr.paypay.ne.jp/p2p01_G2Yxqr33oRElpZsD)\n- [Ko-fi（開発支援）](https://ko-fi.com/areteruhiro)",
+  "download_url": "https://github.com/areteruhiro/Haiagaru-Morphe/releases/download/1.90.0-dev.6/patches-1.90.0-dev.6.mpp",
   "signature_download_url": "",
-  "version": "1.90.0-dev.1"
+  "version": "1.90.0-dev.6"
 }
