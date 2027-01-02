@@ -14,6 +14,9 @@ public final class ThreadSpeech extends Service {
     static final String FROM_RESPONSE = "ここから読み上げ";
     static final String RATE = "threadSpeechRate", PITCH = "threadSpeechPitch", ENGINE = "threadSpeechEngine";
     static final String FOLLOW = "threadSpeechFollowReload";
+    static final String PREFETCH = "threadSpeechVoicevoxPrefetch";
+    static final int DEFAULT_PREFETCH = 3;
+    private static final int MAX_PREFETCH = 10;
     static final String SKIP_NAME = "threadSpeechSkipName", FROM_READ = "threadSpeechFromRead",
             BACKGROUND = "threadSpeechBackground";
     private static final java.util.concurrent.ExecutorService PROGRESS_IO = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -66,9 +69,7 @@ public final class ThreadSpeech extends Service {
     private ThreadWatchRead.Location target;
     private boolean whole, positioned, paused, pausedInBackground;
     private int chunkStart, lastMarked;
-    private boolean firstVoicevoxChunk;
-    private String prefetchedText;
-    private int prefetchedPosition = -1;
+    private final Map<Integer,String> prefetchedText = new HashMap<>();
     private TextToSpeech tts;
     private VoicevoxRuntime voicevox;
     private int position, offset, generation;
@@ -128,6 +129,30 @@ public final class ThreadSpeech extends Service {
         layout.addView(dictionary);
         addScale(layout, activity, prefs, RATE, "読み上げ速度");
         addScale(layout, activity, prefs, PITCH, "読み上げピッチ");
+        Button prefetch = new Button(activity);
+        Runnable updatePrefetchTitle = () -> prefetch.setText("VOICEVOXで先読みするレス数　" + prefetchCount(prefs));
+        updatePrefetchTitle.run();
+        prefetch.setTag(SettingLinkEntry.KEY_TAG,PREFETCH);
+        prefetch.setOnClickListener(v -> {
+            LinearLayout content = new LinearLayout(activity);
+            content.setOrientation(LinearLayout.VERTICAL);
+            TextView explanation = new TextView(activity);
+            explanation.setText("現在のレスを読み上げながら、指定した数のレスまで順番に音声を準備します。長文は分割して準備します。0は次のレスの先読みを無効にします。数を増やすとメモリや処理負荷が増えます。");
+            content.addView(explanation);
+            LiveSettings.Range range = new LiveSettings.Range(activity);
+            range.setMax(MAX_PREFETCH);
+            range.setProgress(prefetchCount(prefs));
+            range.setContentDescription("VOICEVOXで先読みするレス数");
+            range.setValueLabel(value -> value + "レス");
+            content.addView(range);
+            new HaiagaruDialog.Builder(activity).setTitle("VOICEVOXで先読みするレス数").setView(content)
+                    .setPositiveButton("保存",(dialog,which) -> {
+                        prefs.edit().putInt(PREFETCH,range.getProgress()).apply();
+                        updatePrefetchTitle.run();
+                        if (active != null && active.voicevox != null && active.utterance != null) active.prefetchVoicevox(prefs);
+                    }).setNegativeButton("キャンセル",null).show();
+        });
+        layout.addView(prefetch);
         Button chooseEngine = new Button(activity);
         chooseEngine.setText("使用する音声合成エンジン");
         chooseEngine.setOnClickListener(v -> {
@@ -381,7 +406,7 @@ public final class ThreadSpeech extends Service {
         main.removeCallbacks(refresh);
         lines=request.posts;follow=request.follow;target=request.target;whole=request.whole;
         position=0;offset=0;generation++;currentText="";utterance=null;paused=false;pausedInBackground=false;positioned=false;lastMarked=0;
-        prefetchedText=null;prefetchedPosition=-1;firstVoicevoxChunk=true;
+        prefetchedText.clear();
         if(voicevox!=null)voicevox.stop();else if(ready&&tts!=null)tts.stop();
         if (request.firstUnread >= 1 || target == null) {
             moveToFirst(Math.max(1,request.firstUnread));
@@ -432,18 +457,17 @@ public final class ThreadSpeech extends Service {
         }
         while(position<lines.size()){
             if(offset==0) {
-                currentText=position==prefetchedPosition ? prefetchedText : lines.get(position).text(prefs);
-                prefetchedPosition=-1;prefetchedText=null;
+                currentText=prefetchedText.remove(position);
+                if (currentText == null) currentText=lines.get(position).text(prefs);
             }
             if(offset<currentText.length()){
-                int limit = voicevox == null ? TextToSpeech.getMaxSpeechInputLength() : (firstVoicevoxChunk ? 28 : 120);
+                int limit = voicevox == null ? TextToSpeech.getMaxSpeechInputLength() : voicevoxChunkLimit(offset);
                 int end=chunkEnd(currentText,offset,limit);
                 String text=currentText.substring(offset,end);
                 utterance="reply-"+generation+"-"+position+"-"+offset;
                 chunkStart=offset;
                 offset=end;
                 if (voicevox != null) {
-                    firstVoicevoxChunk=false;
                     voicevox.play(text,this::finishedChunk,()->{Toast.makeText(this,"VOICEVOXで読み上げできませんでした。音声モデルの設定を確認してください",Toast.LENGTH_LONG).show();stopSelf();});
                     prefetchVoicevox(prefs);
                     return;
@@ -460,14 +484,31 @@ public final class ThreadSpeech extends Service {
         if (followsReload()) main.postDelayed(refresh,2000); else stopSelf();
     }
 
+    private static int prefetchCount(SharedPreferences prefs) {
+        return Math.max(0,Math.min(MAX_PREFETCH,prefs.getInt(PREFETCH,DEFAULT_PREFETCH)));
+    }
+
+    private static int voicevoxChunkLimit(int offset) {
+        return offset == 0 ? 28 : 56;
+    }
+
     private void prefetchVoicevox(SharedPreferences prefs) {
-        if (offset < currentText.length()) {
-            voicevox.prefetch(currentText.substring(offset,chunkEnd(currentText,offset,120)));
-        } else if (whole && position+1 < lines.size()) {
-            prefetchedPosition=position+1;
-            prefetchedText=lines.get(prefetchedPosition).text(prefs);
-            if (!prefetchedText.isEmpty()) voicevox.prefetch(prefetchedText.substring(0,chunkEnd(prefetchedText,0,120)));
+        int count=whole ? prefetchCount(prefs) : 0;
+        int last=Math.min(lines.size()-1,position+count);
+        prefetchedText.keySet().removeIf(index -> index <= position || index > last);
+        List<String> upcoming=new ArrayList<>();
+        // Bound the number of prepared audio files even when a response is very long.
+        int maxChunks=Math.max(2,count*2+2);
+        for (int index=position;index<=last && upcoming.size()<maxChunks;index++) {
+            String text=index==position ? currentText : prefetchedText.computeIfAbsent(index,i -> lines.get(i).text(prefs));
+            int start=index==position ? offset : 0;
+            while (start<text.length() && upcoming.size()<maxChunks) {
+                int end=chunkEnd(text,start,voicevoxChunkLimit(start));
+                upcoming.add(text.substring(start,end));
+                start=end;
+            }
         }
+        voicevox.prefetch(upcoming);
     }
 
     private void finishedChunk() {

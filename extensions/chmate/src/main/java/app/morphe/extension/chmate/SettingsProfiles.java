@@ -41,6 +41,7 @@ public final class SettingsProfiles {
         booleanKey(FastUiAnimations.KEY);defaultValue(FastUiAnimations.KEY,true);
         stringKey(SiteMomentumSort.PRIORITY_WORDS);defaultValue(SiteMomentumSort.PRIORITY_WORDS, "");
         numberKey(ThreadSpeech.RATE,50,200);defaultValue(ThreadSpeech.RATE,100);
+        numberKey(ThreadSpeech.PREFETCH,0,10);defaultValue(ThreadSpeech.PREFETCH,ThreadSpeech.DEFAULT_PREFETCH);
         numberKey(ThreadSpeech.PITCH,50,200);defaultValue(ThreadSpeech.PITCH,100);
         booleanKey(PriorityThreadWords.ALWAYS);defaultValue(PriorityThreadWords.ALWAYS,true);
         stringKey(SpeechDictionary.KEY);defaultValue(SpeechDictionary.KEY,"{}");

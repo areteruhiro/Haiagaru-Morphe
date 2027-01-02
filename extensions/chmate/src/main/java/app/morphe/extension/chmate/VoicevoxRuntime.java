@@ -16,7 +16,6 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 import java.util.zip.*;
 
 /** Official VOICEVOX CORE, ONNX Runtime and VVM assets, installed on demand. */
@@ -36,12 +35,26 @@ final class VoicevoxRuntime {
     private static String loadedModel;
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private MediaPlayer player;
-    private File playingFile;
-    private boolean paused, prepared, playing;
-    private String prefetchedKey;
-    private Future<byte[]> prefetched;
-    private volatile int generation;
+    private final ArrayDeque<Clip> queue = new ArrayDeque<>();
+    private Clip active;
+    private boolean paused;
+
+    private final class Clip {
+        final String text, key, model;
+        final int style, rate, pitch;
+        volatile boolean canceled;
+        File file;
+        MediaPlayer player;
+        boolean prepared, playing, error;
+        Runnable done, failed;
+        Clip(String text) {
+            this.text=text;
+            android.content.SharedPreferences prefs=FeatureSwitches.prefs(app);
+            model=prefs.getString(MODEL,""); style=prefs.getInt(STYLE,-1);
+            rate=prefs.getInt(ThreadSpeech.RATE,100); pitch=prefs.getInt(ThreadSpeech.PITCH,100);
+            key=model+":"+style+":"+rate+":"+pitch+":"+text;
+        }
+    }
 
     VoicevoxRuntime(Context context) { app = context.getApplicationContext(); }
     static boolean supported() {
@@ -251,7 +264,7 @@ final class VoicevoxRuntime {
             Object onnx = call(config,"perform",new Class<?>[0]);
             Object jtalk = dictClass.getConstructor(String.class).newInstance(new File(dir,DICT).getPath());
             Object builder = type("blocking.Synthesizer").getMethod("builder",onnxClass,dictClass).invoke(null,onnx,jtalk);
-            call(builder,"cpuNumThreads",new Class<?>[]{int.class},2);
+            call(builder,"cpuNumThreads",new Class<?>[]{int.class},Math.max(2,Math.min(4,Runtime.getRuntime().availableProcessors()/2)));
             synthesizer = call(builder,"build",new Class<?>[0]);
         }
         if (!model.equals(loadedModel)) {
@@ -271,6 +284,9 @@ final class VoicevoxRuntime {
         Class<?> queryClass = type("AudioQuery");
         queryClass.getField("speedScale").setDouble(query,Math.max(50,Math.min(200,rate))/100.0);
         queryClass.getField("pitchScale").setDouble(query,Math.log(Math.max(50,Math.min(200,pitch))/100.0)/Math.log(2)*0.15);
+        // Avoid adding artificial silence on both sides of every short chunk.
+        queryClass.getField("prePhonemeLength").setDouble(query,0.035);
+        queryClass.getField("postPhonemeLength").setDouble(query,0.035);
         Object config = call(synthesizer,"synthesis",new Class<?>[]{queryClass,int.class},query,style);
         return (byte[])call(config,"perform",new Class<?>[0]);
     }
@@ -304,75 +320,120 @@ final class VoicevoxRuntime {
         return prefs.getString(MODEL,"") + ":" + prefs.getInt(STYLE,-1) + ":"
                 + prefs.getInt(ThreadSpeech.RATE,100) + ":" + prefs.getInt(ThreadSpeech.PITCH,100) + ":" + text;
     }
-    private byte[] render(String text) throws Exception {
-        android.content.SharedPreferences prefs = FeatureSwitches.prefs(app);
-        if (!selected(app)) throw new IOException("VOICEVOXの音声モデルを設定してください");
-        return synthesize(app,text,prefs.getString(MODEL,""),prefs.getInt(STYLE,-1),
-                prefs.getInt(ThreadSpeech.RATE,100),prefs.getInt(ThreadSpeech.PITCH,100));
+    private byte[] render(Clip clip) throws Exception {
+        if (!installed(app) || !clip.model.matches("(?:[0-9]+|n0)\\.vvm") || !modelFile(app,clip.model).isFile())
+            throw new IOException("VOICEVOXの音声モデルを設定してください");
+        return synthesize(app,clip.text,clip.model,clip.style,clip.rate,clip.pitch);
     }
-    void prefetch(String text) {
-        cancelPrefetch();
-        prefetchedKey = synthesisKey(text);
-        prefetched = WORK.submit(() -> render(text));
+    /** Keep existing work in playback order and synthesize only newly requested chunks. */
+    void prefetch(List<String> texts) {
+        List<Clip> old=new ArrayList<>(queue);
+        int keep=0;
+        while (keep<old.size() && keep<texts.size() && old.get(keep).key.equals(synthesisKey(texts.get(keep)))) keep++;
+        while (queue.size()>keep) release(queue.removeLast());
+        for (int index=keep;index<texts.size();index++) {
+            Clip clip=new Clip(texts.get(index));
+            queue.addLast(clip);
+            synthesizeClip(clip);
+        }
+        prepare(queue.peekFirst());
     }
-    private void cancelPrefetch() {
-        if (prefetched != null) prefetched.cancel(false);
-        prefetched = null;
-        prefetchedKey = null;
-    }
+
     void play(String text, Runnable done, Runnable failed) {
         warmGeneration++;
-        Future<byte[]> next = Objects.equals(prefetchedKey,synthesisKey(text)) ? prefetched : null;
-        if (next != null) prefetched = null;
-        stop();
-        int ticket = generation;
+        paused=false;
+        if (active!=null) release(active);
+        Clip clip=queue.peekFirst();
+        if (clip!=null && clip.key.equals(synthesisKey(text))) {
+            queue.removeFirst();
+        } else {
+            clearQueue();
+            clip=new Clip(text);
+            synthesizeClip(clip);
+        }
+        active=clip;
+        clip.done=done;
+        clip.failed=failed;
+        if (clip.error) { fail(clip); return; }
+        prepare(clip);
+        startPlayer(clip);
+        prepare(queue.peekFirst());
+    }
+
+    private void synthesizeClip(Clip clip) {
         WORK.execute(() -> {
-            if (ticket != generation) return;
-            File wav = null;
+            if (clip.canceled) return;
+            File wav=null;
             try {
-                byte[] data = next == null ? render(text) : next.get();
-                if (ticket != generation) return;
-                wav = File.createTempFile("voicevox-", ".wav",app.getCacheDir());
-                try (OutputStream out = new FileOutputStream(wav)) { out.write(data); }
-                File file = wav;
+                byte[] data=render(clip);
+                if (clip.canceled) return;
+                wav=File.createTempFile("voicevox-", ".wav",app.getCacheDir());
+                try (OutputStream out=new FileOutputStream(wav)) { out.write(data); }
+                File file=wav;
                 main.post(() -> {
-                    if (ticket != generation) { file.delete(); return; }
-                    try {
-                        playingFile = file; player = new MediaPlayer();
-                        player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                        player.setDataSource(file.getPath());
-                        player.setOnCompletionListener(p -> {
-                            // Keep the synthesized next sentence available to the next play call.
-                            releasePlayer();
-                            done.run();
-                        });
-                        player.setOnErrorListener((p,w,e) -> { stop(); failed.run(); return true; });
-                        player.setOnPreparedListener(p -> {
-                            prepared = true;
-                            if (!paused) startPlayer();
-                        });
-                        player.prepareAsync();
-                    } catch (Exception error) { stop(); failed.run(); }
+                    if (clip.canceled) { file.delete(); return; }
+                    clip.file=file;
+                    if (clip==active || clip==queue.peekFirst()) prepare(clip);
                 });
             } catch (Exception | LinkageError error) {
-                if (wav != null) wav.delete();
+                if (wav!=null) wav.delete();
                 android.util.Log.e("Haiagaru","VOICEVOX synthesis failed",error);
-                main.post(() -> { if (ticket == generation) failed.run(); });
+                main.post(() -> fail(clip));
             }
         });
     }
+
+    /** Prepare the immediate successor during playback, so handoff requires only start(). */
+    private void prepare(Clip clip) {
+        if (clip==null || clip.canceled || clip.error || clip.file==null || clip.player!=null) return;
+        try {
+            MediaPlayer player=new MediaPlayer();
+            clip.player=player;
+            player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            player.setDataSource(clip.file.getPath());
+            player.setOnCompletionListener(p -> {
+                if (clip!=active || clip.canceled) return;
+                Runnable done=clip.done;
+                active=null;
+                release(clip);
+                done.run();
+            });
+            player.setOnErrorListener((p,w,e) -> { fail(clip); return true; });
+            player.setOnPreparedListener(p -> {
+                if (clip.canceled) return;
+                clip.prepared=true;
+                startPlayer(clip);
+            });
+            player.prepareAsync();
+        } catch (Exception error) { fail(clip); }
+    }
+
+    private void fail(Clip clip) {
+        if (clip.canceled) return;
+        clip.error=true;
+        if (clip==active) {
+            Runnable failed=clip.failed;
+            stop();
+            failed.run();
+        }
+    }
+
     void pause() {
-        paused = true;
-        if (playing && player != null) { player.pause(); playing = false; }
+        paused=true;
+        if (active!=null && active.playing) {
+            active.player.pause();
+            active.playing=false;
+        }
     }
     void resume() {
-        paused = false;
-        if (prepared && !playing && player != null) startPlayer();
+        paused=false;
+        startPlayer(active);
     }
-    private void startPlayer() {
-        player.start();
-        playing = true;
+    private void startPlayer(Clip clip) {
+        if (clip==null || clip!=active || paused || !clip.prepared || clip.playing || clip.canceled) return;
+        clip.player.start();
+        clip.playing=true;
     }
     void close() {
         stop();
@@ -388,15 +449,16 @@ final class VoicevoxRuntime {
         } finally { loadedId = null; loadedModel = null; }
     }
     void stop() {
-        generation++;
-        paused = false;
-        cancelPrefetch();
-        releasePlayer();
+        paused=false;
+        if (active!=null) { release(active); active=null; }
+        clearQueue();
     }
-    private void releasePlayer() {
-        prepared = false;
-        playing = false;
-        if (player != null) { player.release(); player = null; }
-        if (playingFile != null) { playingFile.delete(); playingFile = null; }
+    private void clearQueue() {
+        while (!queue.isEmpty()) release(queue.removeFirst());
+    }
+    private void release(Clip clip) {
+        clip.canceled=true;
+        if (clip.player!=null) { clip.player.release(); clip.player=null; }
+        if (clip.file!=null) { clip.file.delete(); clip.file=null; }
     }
 }
